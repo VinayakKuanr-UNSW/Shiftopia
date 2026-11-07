@@ -99,7 +99,8 @@ describe('Swap and Drop Bottom Sheet Drawers', () => {
 
       // Rules section
       expect(screen.getByText('Drop Rules & Guidelines')).toBeInTheDocument();
-      expect(screen.getByText(/Dropped shifts return to the open marketplace/)).toBeInTheDocument();
+      expect(screen.getByText(/goes straight to open bidding.*can’t bid on it again/)).toBeInTheDocument();
+      expect(screen.getByText(/Every drop lowers your reliability score/)).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Keep Shift' }));
       expect(onClose).toHaveBeenCalled();

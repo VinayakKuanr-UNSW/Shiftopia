@@ -1,6 +1,6 @@
 import { cardTokens } from '@/modules/core/ui/primitives/card';
 import React from 'react';
-import { Clock, User, Coffee, Briefcase } from 'lucide-react';
+import { Clock, User, Coffee, Briefcase, ArrowLeftRight } from 'lucide-react';
 import { Badge } from '@/modules/core/ui/primitives/badge';
 import { cn } from '@/modules/core/lib/utils';
 import { Shift } from '@/modules/rosters';
@@ -14,6 +14,7 @@ import {
 } from '@/modules/core/model/employment.types';
 import { useAuth } from '@/platform/auth/useAuth';
 import { resolveGroupVariant, type GroupVariant } from '@/modules/rosters/domain/shift-ui';
+import { tradeChipLabel } from '@/modules/rosters/domain/shift-action-lock';
 
 interface MobileShiftCardProps {
   shiftData: {
@@ -102,6 +103,7 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
   const { shift, groupName, groupColor } = shiftData;
   const { user } = useAuth();
 
+  const tradeLabel = tradeChipLabel(shift.trading_status);
   const colorKey = resolveColorKey(groupColor, groupName);
   const colors = colorClasses[colorKey] || colorClasses.blue;
 
@@ -204,6 +206,15 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
               <span className={cn(cardTokens.meta, 'shrink-0')}>
                 {remunerationLabel}
               </span>
+            )}
+            {tradeLabel && (
+              <Badge
+                variant="outline"
+                className="text-[11px] px-1.5 py-0 shrink-0 border-indigo-500/40 text-indigo-700 dark:text-indigo-300"
+              >
+                <ArrowLeftRight className="h-3 w-3 mr-1" aria-hidden="true" />
+                {tradeLabel}
+              </Badge>
             )}
           </div>
           {(shift as any).name && (shift as any).roleName && (shift as any).name !== (shift as any).roleName && (

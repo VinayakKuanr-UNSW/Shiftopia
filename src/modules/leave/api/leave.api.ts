@@ -7,7 +7,6 @@
 
 import { supabase } from '@/platform/supabase/client';
 import { parseZonedDateTime, SYDNEY_TZ } from '@/modules/core/lib/date.utils';
-import { shiftsCommands } from '@/modules/rosters/api/shifts.commands';
 import { ELECTION_LEAVE_TYPES } from '../model/leave.types';
 import type {
   LeaveBalance,
@@ -19,7 +18,6 @@ import type {
 import { LEAVE_POLICIES } from '../domain/leave-policy';
 import type { EmployeeUnit } from '../domain/leave-approval';
 import { isSecurityRoleName } from '@/modules/compliance/security-role';
-import { isPartialDayToil, rosteredSpanMinutes } from '@/modules/toil/domain/toil-rules';
 
 // ── Balances ─────────────────────────────────────────────────────────────────
 
@@ -365,109 +363,47 @@ export async function createLeaveRequest(
  *
  * The approval itself still succeeds even if the conflict LOOKUP fails.
  */
-export async function approveLeaveRequest(
-  requestId: string,
-  approverId: string,
-): Promise<MutationResult<{
-  /** Unworked part-time and casual shifts, for the caller to unassign. */
-  conflictingShifts: LeaveShiftConflict[];
-  /** Unworked full-time shifts this approval removed. */
-  removedShifts: LeaveShiftConflict[];
-  /** Unworked full-time shifts it tried and failed to remove. */
-  removalFailures: Array<{ conflict: LeaveShiftConflict; reason: string }>;
-  /** Shifts inside the leave dates that had already started (worked or not) — left untouched, for the manager to reconcile. */
-  keptWorked: LeaveShiftConflict[];
-  /** TOIL covering only part of the rostered day: the shifts stay — the person works the rest of it. */
-  keptPartial: LeaveShiftConflict[];
-}>> {
-  const { data: req, error: fetchErr } = await (supabase as any)
-    .from('leave_requests')
-    .select('*')
-    .eq('id', requestId)
-    .single();
+export interface LeaveApprovalOutcome {
+  /** Full-time shifts taken off the roster: drafts deleted, published ones cancelled (code F). */
+  removed: number;
+  /** Part-time / casual shifts unassigned — a published one goes back on bidding. */
+  unassigned: number;
+  /** Shifts inside the leave dates that had already started — left alone, for the manager to reconcile. */
+  kept: number;
+  /** TOIL covering only part of the rostered day: nothing came off the roster. */
+  keptPartialToil: boolean;
+}
 
-  if (fetchErr || !req) return { error: fetchErr?.message ?? 'Request not found' };
-  if (req.status !== 'pending') return { error: `Cannot approve a ${req.status} request` };
-  if (req.employee_id === approverId) return { error: 'Cannot approve your own leave request' };
+/**
+ * Approve a leave request and clear the roster underneath it, in one transaction.
+ *
+ * All of it happens inside `sm_approve_leave`: the permission and status guards,
+ * the balance deduction, and every shift decision. The approval and the shift
+ * changes now succeed or fail together. Before this, the browser approved the
+ * request and then removed shifts one call at a time, so an error, a closed tab
+ * or a dropped connection could leave someone rostered on approved leave — and
+ * once `sm_delete_shift` began refusing published shifts, removing a published
+ * full-time shift failed every time.
+ *
+ * The approver is whoever is signed in: the database reads it from the JWT
+ * rather than trusting an id passed from here.
+ */
+export async function approveLeaveRequest(requestId: string): Promise<MutationResult<LeaveApprovalOutcome>> {
+  const { data, error } = await (supabase as any).rpc('sm_approve_leave', { p_request_id: requestId });
 
-  // No balance check: approving past the balance is leave in advance, and the
-  // trigger now records the deficit instead of flooring it. The review panel
-  // states the resulting balance before the manager presses Approve.
-
-  // Update request status. The `.eq('status','pending')` is the authoritative
-  // guard (the fetch-then-check above is only a fast-path and is TOCTOU): under a
-  // concurrent approve/cancel/reject the UPDATE matches zero rows, so we never
-  // double-deduct balance or resurrect a cancelled/rejected request into approved.
-  const { data: updatedRows, error: updateErr } = await (supabase as any)
-    .from('leave_requests')
-    .update({
-      status: 'approved',
-      approved_by: approverId,
-      approval_date: new Date().toISOString(),
-    })
-    .eq('id', requestId)
-    .eq('status', 'pending')
-    .select('id');
-
-  if (updateErr) return { error: updateErr.message };
-  if (!updatedRows || updatedRows.length === 0) {
-    // Zero rows: someone else decided it first, OR row-level security refused this
-    // caller (no leave.approve where the employee works) — RLS never says which.
-    return { error: 'Nothing changed: this request is no longer pending, or deciding it is outside your access. Refresh and try again.' };
+  if (error) return { error: error.message };
+  if (!data?.success) {
+    return { error: data?.error ?? 'The leave could not be approved. Refresh and try again.' };
   }
 
-  // The DB trigger `trg_leave_balance_deduction` will atomically deduct the balance.
-
-  // Roster-conflict check — best-effort: approval has already succeeded, so
-  // never let a conflict-lookup failure surface as an approval error.
-  let allConflicts: LeaveShiftConflict[] = [];
-  try {
-    allConflicts = await getLeaveShiftConflicts(
-      req.employee_id,
-      req.start_date?.split('T')[0] ?? '',
-      req.end_date?.split('T')[0] ?? '',
-    );
-  } catch (e) {
-    console.error('[leave.api] post-approval conflict check failed:', e);
-  }
-
-  // Started shifts are never touched — worked or not, a shift whose start has
-  // passed is never deleted or unassigned. The manager decides whether the
-  // leave or the shift is wrong.
-  const keptWorked = allConflicts.filter(c => c.started);
-  const unworked = allConflicts.filter(c => !c.started);
-  let fullTime = unworked.filter(c => c.targetEmploymentType === 'FT');
-  let conflictingShifts = unworked.filter(c => c.targetEmploymentType !== 'FT');
-
-  // TOIL is often part of a day ("leave two hours early"). Then nothing comes
-  // off the roster: the person still works the rest of the shift, and any
-  // other job that day is untouched.
-  let keptPartial: LeaveShiftConflict[] = [];
-  if (req.leave_type === 'toil' && isPartialDayToil(Number(req.requested_hours ?? 0), rosteredSpanMinutes(fullTime))) {
-    keptPartial = unworked;
-    fullTime = [];
-    conflictingShifts = [];
-  }
-
-  const removedShifts: LeaveShiftConflict[] = [];
-  const removalFailures: Array<{ conflict: LeaveShiftConflict; reason: string }> = [];
-
-  for (const c of fullTime) {
-    try {
-      // Through the command, which checks permission and refuses a started or
-      // worked shift itself; the `started` filter above keeps those out of this
-      // list in the first place, so they are reported, not failed. Permanent.
-      await shiftsCommands.deleteShift(c.shiftId);
-      removedShifts.push(c);
-    } catch (e) {
-      removalFailures.push({
-        conflict: c,
-        reason: e instanceof Error ? e.message : 'The shift could not be deleted.',
-      });
-    }
-  }
-
-  return { data: { conflictingShifts, removedShifts, removalFailures, keptWorked, keptPartial } };
+  return {
+    data: {
+      removed: Number(data.deleted ?? 0) + Number(data.cancelled ?? 0),
+      unassigned: Number(data.unassigned ?? 0),
+      kept: Number(data.kept ?? 0),
+      keptPartialToil: data.kept_partial_toil === true,
+    },
+  };
 }
 
 /**
@@ -558,39 +494,6 @@ export async function cancelLeaveRequest(requestId: string): Promise<MutationRes
     return { error: 'Nothing changed: this request is no longer pending, so it can no longer be cancelled. Refresh to see its status.' };
   }
   return {};
-}
-
-interface UnassignConflictsResult {
-  /** How many shift IDs were submitted for unassignment. */
-  attempted: number;
-  /** How many actually transitioned to unassigned (the rest were skipped). */
-  succeeded: number;
-}
-
-/**
- * Unassign the part-time / casual shifts that overlap an approved leave range
- * (full-time ones are deleted instead). Through `sm_unassign_shift` — the same
- * command as removing someone on the roster — so a Published shift goes to
- * Bidding and a Draft one simply becomes unassigned.
- *
- * Partial success is normal: a shift already reassigned or moved on by
- * someone else is refused, not fatal, so `succeeded` may be less than
- * `attempted`.
- */
-export async function unassignConflictingShifts(
-  shiftIds: string[],
-): Promise<MutationResult<UnassignConflictsResult>> {
-  if (shiftIds.length === 0) return { data: { attempted: 0, succeeded: 0 } };
-  try {
-    const results = await Promise.all(shiftIds.map(async (id) => {
-      const { data, error } = await (supabase as any).rpc('sm_unassign_shift', { p_shift_id: id });
-      if (error) throw error;
-      return data?.success === true;
-    }));
-    return { data: { attempted: shiftIds.length, succeeded: results.filter(Boolean).length } };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : 'Failed to unassign shifts' };
-  }
 }
 
 // ── Team context ─────────────────────────────────────────────────────────────

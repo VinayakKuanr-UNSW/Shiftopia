@@ -34,6 +34,18 @@ interface SubDeptSummary { id: string; name: string; department_id: string }
  * not the pay level, which belongs to the contract. `eba_level_min/max` is the
  * role's EA band (both null = no EA guidance).
  */
+/** An upcoming cancelled shift, as the My Roster notice shows it. */
+export interface CancelledShiftNotice {
+    id: string;
+    shiftDate: string;
+    startTime: string;
+    endTime: string;
+    reason: string | null;
+    roleName: string | null;
+}
+
+const CANCELLED_NOTICE_LIMIT = 10;
+
 export interface RoleSummary {
     id: string;
     name: string;
@@ -707,6 +719,35 @@ export const shiftsQueries = {
             console.error('Exception in getEmployeeShifts:', error);
             return [];
         }
+    },
+
+    /**
+     * The employee's upcoming shifts that were cancelled (S10). The roster
+     * query above only reads live shifts, so a cancelled one just vanished from
+     * the calendar. `sm_cancel_published_shift` keeps `assigned_employee_id` and
+     * stores the manager's note in `last_modified_reason`; RLS
+     * (`shifts_select_rbac`) lets the assignee read the row in any lifecycle.
+     */
+    async getEmployeeCancelledShifts(employeeId: string, fromDate: string): Promise<CancelledShiftNotice[]> {
+        if (!isValidUuid(employeeId)) return [];
+        const { data, error } = await supabase
+            .from('shifts')
+            .select('id, shift_date, start_time, end_time, last_modified_reason, roles(name)')
+            .eq('assigned_employee_id', employeeId)
+            .eq('lifecycle_status', 'Cancelled')
+            .gte('shift_date', fromDate)
+            .order('shift_date')
+            .order('start_time')
+            .limit(CANCELLED_NOTICE_LIMIT);
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((row) => ({
+            id: row.id,
+            shiftDate: row.shift_date,
+            startTime: row.start_time,
+            endTime: row.end_time,
+            reason: row.last_modified_reason,
+            roleName: (row.roles as { name: string } | null)?.name ?? null,
+        }));
     },
 
     /* ============================================================

@@ -151,26 +151,23 @@ describe('canRevoke', () => {
 
 describe('summarizeApproval', () => {
     it('accounts for every shift', () => {
-        const s = summarizeApproval({ removed: 2, removalFailed: 0, unassignAttempted: 1, unassignSucceeded: 1 });
+        const s = summarizeApproval({ removed: 2, unassigned: 1 });
         expect(s).toEqual({
-            description: '2 full-time shifts removed. 1 shift unassigned — re-offer from the roster.',
+            description: '2 shifts removed. 1 shift unassigned — re-offer from the roster.',
             needsAction: false,
         });
     });
 
-    it('names a shift left under approved leave as needing action', () => {
-        const s = summarizeApproval({ removed: 0, removalFailed: 1, unassignAttempted: 2, unassignSucceeded: 1 });
-        expect(s.needsAction).toBe(true);
-        expect(s.description).toMatch(/2 shifts still rostered — clear them on the roster/);
-    });
-
+    // There is no partial-failure case any more: sm_approve_leave is atomic, so
+    // a shift it cannot clear aborts the approval instead of being reported.
+    // Started shifts kept inside the leave are covered further down.
     it('says so when nothing was rostered', () => {
-        expect(summarizeApproval({ removed: 0, removalFailed: 0, unassignAttempted: 0, unassignSucceeded: 0 }).description)
+        expect(summarizeApproval({ removed: 0, unassigned: 0 }).description)
             .toBe('Nothing was rostered on those dates.');
     });
 
     it('says the shift stays when TOIL covered only part of the day', () => {
-        const s = summarizeApproval({ removed: 0, removalFailed: 0, unassignAttempted: 0, unassignSucceeded: 0, keptPartial: 1 });
+        const s = summarizeApproval({ removed: 0, unassigned: 0, keptPartial: 1 });
         expect(s.description).toBe('1 shift kept — the time in lieu covers part of the day, so shorten it on the roster if the finish changes.');
         expect(s.needsAction).toBe(false);
     });
@@ -201,7 +198,7 @@ describe('splitRequestTabs — Pending / Approved / Rejected', () => {
     });
 
     it('names started shifts kept inside the leave as needing a look', () => {
-        const s = summarizeApproval({ removed: 1, removalFailed: 0, unassignAttempted: 0, unassignSucceeded: 0, keptWorked: 2 });
+        const s = summarizeApproval({ removed: 1, unassigned: 0, keptWorked: 2 });
         expect(s.needsAction).toBe(true);
         expect(s.description).toMatch(/2 shifts inside the leave dates had already started, so they were kept/);
     });

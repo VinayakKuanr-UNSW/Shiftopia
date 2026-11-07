@@ -2,6 +2,8 @@ import React from 'react';
 import { cn } from '@/modules/core/lib/utils';
 import { Shift } from '@/modules/rosters';
 import { resolveGroupVariant } from '@/modules/rosters/domain/shift-ui';
+import { tradeChipLabel } from '@/modules/rosters/domain/shift-action-lock';
+import { ArrowLeftRight } from 'lucide-react';
 
 interface ShiftPillProps {
   shift: Shift;
@@ -85,6 +87,7 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
   // realtime payloads, and the nearest error boundary is at the ROUTE. An
   // unguarded `.slice` on one bad chip therefore unmounts the entire roster
   // rather than degrading that one card.
+  const tradeLabel = tradeChipLabel(shift.trading_status);
   const startTime = shift.start_time?.slice(0, 5) ?? '--:--';
   const endTime = shift.end_time?.slice(0, 5) ?? '--:--';
 
@@ -120,6 +123,9 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
             <span className={cn("text-[11px] font-bold font-mono tabular-nums shrink-0", theme.time)}>
               {startTime} - {endTime}
             </span>
+            {tradeLabel && (
+              <ArrowLeftRight className={cn("h-3 w-3 shrink-0", theme.text)} aria-label={tradeLabel} role="img" />
+            )}
           </div>
           <span className={cn("text-[13px] font-bold leading-tight break-words uppercase tracking-tight", theme.text)}>
             {shift.roles?.name || 'Shift'}
@@ -152,6 +158,9 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
           <span className={cn("text-[11px] font-bold truncate uppercase tracking-tight flex-1", theme.text)}>
             {shift.roles?.name || 'Shift'}
           </span>
+          {tradeLabel && (
+            <ArrowLeftRight className={cn("h-3 w-3 shrink-0", theme.text)} aria-label={tradeLabel} role="img" />
+          )}
         </div>
       )}
 

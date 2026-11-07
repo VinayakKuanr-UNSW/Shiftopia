@@ -10,10 +10,12 @@
  * The previous queue showed a leave type and dates — no name, no balance — and
  * reported roster conflicts only after approval had already landed.
  *
- * APPROVE FINISHES THE JOB. Approval deletes the employee's full-time shifts
- * (in `approveLeaveRequest`); the part-time and casual ones are then unassigned
- * in the same action, so no shift is left under approved leave to mark the
- * employee No-Show. The toast accounts for every one (`summarizeApproval`).
+ * APPROVE FINISHES THE JOB, in one transaction. `sm_approve_leave` approves the
+ * request and clears the roster together: full-time drafts deleted, published
+ * full-time shifts cancelled (code F, employee notified), part-time and casual
+ * ones unassigned back to bidding. No shift is left under approved leave to mark
+ * the employee No-Show, and a refusal leaves the request pending rather than
+ * half-applied. The toast accounts for every one (`summarizeApproval`).
  *
  * TOIL IS THE ONE HARD STOP on balance: it cannot be approved past what is
  * banked (the database refuses it too). And TOIL covering only part of the
@@ -35,7 +37,7 @@ import { formatClockTime } from '@/modules/core/lib/date.utils';
 
 import { LEAVE_TYPE_LABELS, type LeaveRequest } from '../../model/leave.types';
 import {
-    approveLeaveRequest, rejectLeaveRequest, revokeLeaveRequest, unassignConflictingShifts,
+    approveLeaveRequest, rejectLeaveRequest, revokeLeaveRequest,
     type TeamMemberContext,
 } from '../../api/leave.api';
 import {
@@ -134,27 +136,22 @@ export const LeaveReviewDialog: React.FC<LeaveReviewDialogProps> = ({
 
     const approve = async () => {
         setBusy(true);
-        const res = await approveLeaveRequest(request.id, meId);
+        // One call: sm_approve_leave approves the leave and clears the roster in
+        // the same transaction, so there is nothing left to tidy up afterwards.
+        const res = await approveLeaveRequest(request.id);
         if (res.error) {
             setBusy(false);
             toast({ variant: 'destructive', title: 'Could not approve', description: res.error });
             return;
         }
-        const { conflictingShifts = [], removedShifts = [], removalFailures = [], keptWorked = [], keptPartial = [] } = res.data ?? {};
-        let attempted = 0;
-        let succeeded = 0;
-        if (conflictingShifts.length > 0) {
-            const u = await unassignConflictingShifts(conflictingShifts.map(c => c.shiftId));
-            attempted = conflictingShifts.length;
-            succeeded = u.data?.succeeded ?? 0;
-        }
+        const { removed = 0, unassigned = 0, kept = 0, keptPartialToil = false } = res.data ?? {};
         const summary = summarizeApproval({
-            removed: removedShifts.length,
-            removalFailed: removalFailures.length,
-            unassignAttempted: attempted,
-            unassignSucceeded: succeeded,
-            keptWorked: keptWorked.length,
-            keptPartial: keptPartial.length,
+            removed,
+            unassigned,
+            keptWorked: kept,
+            // The database says only THAT part-day TOIL kept the shifts; how many
+            // that was is what this panel already has on screen.
+            keptPartial: keptPartialToil ? ftShifts.length + otherShifts.length : 0,
         });
         setBusy(false);
         toast({

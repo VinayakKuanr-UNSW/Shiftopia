@@ -14,10 +14,16 @@
 \set QUIET on
 \pset footer off
 \pset fieldsep '\t'
+-- Optional: -v ignore_schema=<name> leaves one schema out (the scale bench's own
+-- `bench` schema, when fingerprinting a seeded bench). Default: none.
+\if :{?ignore_schema}
+\else
+\set ignore_schema ''
+\endif
 
 WITH app_ns AS (
     SELECT oid, nspname FROM pg_namespace
-     WHERE nspname NOT LIKE 'pg\_%' AND nspname NOT IN (
+     WHERE nspname NOT LIKE 'pg\_%' AND nspname <> :'ignore_schema' AND nspname NOT IN (
            'information_schema', 'auth', 'storage', 'realtime', 'extensions', 'graphql',
            'graphql_public', 'vault', 'net', 'cron', 'supabase_migrations', 'pgbouncer',
            'pgsodium', 'pgsodium_masks', 'supabase_functions', '_realtime', '_analytics',

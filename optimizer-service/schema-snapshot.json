@@ -12,6 +12,7 @@
     "enforce_skill_match",
     "min_rest_minutes",
     "relax_constraints",
+    "scheduler_mode",
     "split_shift_allowance_cents"
   ],
   "Employee": [
@@ -60,6 +61,7 @@
     "end_time",
     "id",
     "is_public_holiday",
+    "is_public_holiday_next_day",
     "is_saturday",
     "is_sunday",
     "is_training",

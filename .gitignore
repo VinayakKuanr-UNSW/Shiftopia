@@ -118,3 +118,7 @@ graphify-out/
 scratch/
 project-structure.txt
 Faceted Multicolor Loading Ring.png
+
+# Scale bench workdir (scripts/bench/up.sh)
+/.bench/
+/.bench-results/

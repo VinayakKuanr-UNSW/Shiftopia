@@ -8,6 +8,29 @@
 import type { TargetEmploymentType } from '@/modules/core/model/employment.types';
 
 // =============================================================================
+// SCHEDULER MODES (EBA employment & Schedule 3 partitions)
+// =============================================================================
+
+/**
+ * Employment-mode partition for the AutoScheduler (ICC Sydney EBA 2025):
+ *   - 'ALL'         — Legacy mixed-pool solve across all employment types
+ *   - 'FT_STANDARD' — Standard Non-Security Full-Time (cl 35.1, 12.2, 36-43)
+ *   - 'FT_SECURITY' — Full-Time Security (Schedule 3 §3.1 42h/8-week even-time)
+ *   - 'PT'          — Standard Part-Time (cl 12.3, 35.2)
+ *   - 'FPT'         — Flexible Part-Time (cl 12.4, 35.3)
+ *   - 'CASUAL'      — Casual incl. Casual Event Security (cl 12.5, 35.4, Sch 3 §5)
+ */
+export type SchedulerMode =
+    | 'ALL'
+    | 'FT_STANDARD'
+    | 'FT_SECURITY'
+    | 'PT'
+    | 'FPT'
+    | 'CASUAL';
+
+export type SolverSchedulerMode = Exclude<SchedulerMode, 'ALL'>;
+
+// =============================================================================
 // OPTIMIZER REQUEST
 // =============================================================================
 
@@ -39,6 +62,9 @@ export interface OptimizerShift {
     is_sunday?: boolean;
     is_saturday?: boolean;
     is_public_holiday?: boolean;
+    /** The day after `shift_date` is a public holiday: the fairness split
+     *  counts a cross-midnight shift's post-00:00 minutes as PH. */
+    is_public_holiday_next_day?: boolean;
     /** Lower min-engagement floor (training shifts can be 2h vs 3h). */
     is_training?: boolean;
     /**
@@ -247,7 +273,8 @@ export interface OptimizerEmployee {
      * forward-compat the Python service.
      */
     availability_overrides?: AvailabilityOverrideRef[];
-    /** F1: Ledger debts. Positive = penalty for assigning more, Negative = bonus. */
+    /** Casual ledger debts in hours × confidence, keyed by FairnessMetric; casuals only.
+     *  Positive = above their fair share (penalty for assigning more), negative = owed. */
     fairness_debts?: Record<string, number>;
     /** Prior circadian load in EFFECTIVE MINUTES spilling into the horizon's
      *  first ISO week — SC-7's own unit. Supersedes the `initial_fatigue_score
@@ -287,6 +314,8 @@ export interface OptimizerConstraints {
      * truncated silently, and 1113 is exact where 11.13 is not.
      */
     split_shift_allowance_cents?: number;
+    /** Active employment-mode partition (e.g. 'FT_STANDARD'); null/omitted = mixed pool. */
+    scheduler_mode?: SolverSchedulerMode | null;
 }
 
 export interface OptimizeRequest {
@@ -511,6 +540,8 @@ export interface CapacityCheck {
 }
 
 export interface AutoSchedulerResult {
+    /** Employment-mode partition used for this run ('ALL' | 'FT_STANDARD' | ...). */
+    mode?: SchedulerMode;
     optimizerStatus: OptimizerStatus;
     solveTimeMs: number;
     validationTimeMs: number;
@@ -532,9 +563,6 @@ export interface AutoSchedulerResult {
      *  Null/undefined when the optimizer was unreachable or returned no solution
      *  (greedy fallback path). Safe to access with optional-chaining. */
     objective_breakdown?: Record<string, number> | null;
-    /** Org scope echoed from the run input, so commit() can write the F1
-     *  fairness ledger back. Undefined when no org was supplied (ledger off). */
-    organizationId?: string;
     /** F1 ledger health for THIS run (audit F-04). A silently-empty ledger used
      *  to be indistinguishable from "nobody owes anything", so longitudinal
      *  fairness could be off for weeks with no signal. Now every run reports
@@ -554,6 +582,8 @@ export interface AutoSchedulerResult {
  *
  * `applied` is the headline: when false, the roster was built with NO
  * cross-roster fairness at all and the reason says why. `reason`:
+ *   - `not_applicable` — non-casual mode (e.g. FT_STANDARD); fairness ledger is
+ *                        casual-only by design.
  *   - `no_org_scope` — the run carried no organizationId; the ledger is off by
  *     design (not a fault).
  *   - `no_data`      — org scoped, but the ledger has never been computed (or
@@ -563,7 +593,7 @@ export interface AutoSchedulerResult {
  */
 export interface FairnessLedgerRunStatus {
     applied: boolean;
-    reason: 'ok' | 'stale' | 'no_data' | 'no_org_scope' | 'fetch_failed';
+    reason: 'ok' | 'stale' | 'no_data' | 'no_org_scope' | 'fetch_failed' | 'not_applicable';
     /** Employees that carried at least one debt row. */
     employeesWithDebts: number;
     /** `window_end` of the freshest row used, or null. */
