@@ -13,6 +13,8 @@ import {
   type OrganizationOption,
 } from './organizationChoice';
 import { setSentryUser } from '@/platform/observability/sentry';
+import { setActiveVenue } from '@/modules/core/lib/venue';
+import { loadVenues } from '@/modules/core/lib/venue.api';
 
 // Re-export types for backward compatibility with existing imports
 
@@ -159,7 +161,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const fetchPermissions = async () => {
     setIsPermissionsLoading(true);
     try {
-      const permissions = await authService.fetchPermissions();
+      // The venue registry (each organization's timezone and holiday
+      // jurisdiction) loads beside the permissions, so it has landed by the
+      // time the scope-gated pages render and read it.
+      const [permissions] = await Promise.all([authService.fetchPermissions(), loadVenues()]);
       if (permissions) {
         setPermissionObject(permissions);
         console.log('[Auth] Permissions loaded:', {
@@ -444,6 +449,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     return null;
   }, [activeCertificate, permissionObject]);
+
+  // Written during render, not in an effect: children read the active venue
+  // while they render, and effects run child-first. Idempotent.
+  setActiveVenue(accessScope?.organizationId);
 
   return (
     <AuthContext.Provider
