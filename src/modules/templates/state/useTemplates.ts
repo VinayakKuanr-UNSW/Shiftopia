@@ -1025,12 +1025,23 @@ export function useTemplates(): UseTemplatesReturn {
 
         if (templateErr) throw templateErr;
 
+        // The insert trigger seeds the organisation's groups (and Office ›
+        // Administration). The copy takes the original's own instead; keeping
+        // both would break the one-row-per-group key.
+        const { error: seedErr } = await supabase
+          .from('template_groups')
+          .delete()
+          .eq('template_id', newTemplate.id);
+        if (seedErr) throw seedErr;
+
         // Clone groups
         for (const group of original.groups) {
+          if (!group.groupId) throw new Error(`The group "${group.name}" is not on the organisation's list.`);
           const { data: newGroup, error: groupErr } = await supabase
             .from('template_groups')
             .insert({
               template_id: newTemplate.id,
+              group_id: group.groupId,
               name: group.name,
               description: group.description,
               color: group.color,
@@ -1044,10 +1055,12 @@ export function useTemplates(): UseTemplatesReturn {
 
           // Clone subgroups
           for (const subgroup of group.subGroups) {
+            if (!subgroup.subgroupId) throw new Error(`The subgroup "${subgroup.name}" is not on the sub-department's list.`);
             const { data: newSubgroup, error: sgErr } = await supabase
               .from('template_subgroups')
               .insert({
                 group_id: newGroup.id,
+                subgroup_id: subgroup.subgroupId,
                 name: subgroup.name,
                 description: subgroup.description,
                 sort_order: subgroup.sortOrder,
