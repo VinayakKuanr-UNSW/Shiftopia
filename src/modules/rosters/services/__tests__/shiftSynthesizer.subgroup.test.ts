@@ -41,7 +41,6 @@ const GRP_BALLROOM = 'grp-ballroom';
 const GRP_THEATRE = 'grp-theatre';
 const SG_ADMIN = 'sg-admin';
 const SG_BANQUETS = 'sg-banquets';
-const SG_NEW_GENERAL = 'sg-new-general';
 
 /** Helper that builds a chainable PostgREST-like query mock. */
 function queryChain(result: { data: unknown; error: unknown }) {
@@ -133,8 +132,8 @@ describe('shiftSynthesizer dynamic shift-group placement', () => {
     expect(id).toBe(sgTheatre);
   });
 
-  it('creates a General row in shift_subgroups under the first active non-Office group when none exists', async () => {
-    const insertedRows: Array<Record<string, unknown>> = [];
+  it('never creates a subgroup: none outside Office is an error naming Settings', async () => {
+    const insert = vi.fn();
     mockFrom.mockImplementation((table: string) => {
       if (table === 'shift_groups') {
         return queryChain({
@@ -152,11 +151,40 @@ describe('shiftSynthesizer dynamic shift-group placement', () => {
           ],
           error: null,
         });
-        readChain.insert = vi.fn((payload: Record<string, unknown>) => {
-          insertedRows.push(payload);
-          return queryChain({ data: { id: SG_NEW_GENERAL }, error: null });
-        });
+        readChain.insert = insert;
         return readChain;
+      }
+      throw new Error(`Unexpected table queried: ${table}`);
+    });
+
+    await expect(resolveSynthesizerSubgroupId({
+      organizationId: ORG_ID,
+      subDepartmentId: SUBDEPT_ID,
+      isFullTime: false,
+    })).rejects.toThrow(/no active subgroups outside Office.*Settings/);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('falls back from a hinted group with no subgroups to one that has them', async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'shift_groups') {
+        return queryChain({
+          data: [
+            { id: GRP_OFFICE, name: 'Office', system_key: 'office', sort_order: 0 },
+            { id: GRP_THEATRE, name: 'Theatre', system_key: null, sort_order: 5 },
+            { id: GRP_BALLROOM, name: 'Grand Ballroom', system_key: null, sort_order: 10 },
+          ],
+          error: null,
+        });
+      }
+      if (table === 'shift_subgroups') {
+        return queryChain({
+          data: [
+            { id: SG_ADMIN, name: 'Administration', group_id: GRP_OFFICE, system_key: 'administration', sort_order: 0 },
+            { id: SG_BANQUETS, name: 'Banquets', group_id: GRP_BALLROOM, system_key: null, sort_order: 10 },
+          ],
+          error: null,
+        });
       }
       throw new Error(`Unexpected table queried: ${table}`);
     });
@@ -165,18 +193,10 @@ describe('shiftSynthesizer dynamic shift-group placement', () => {
       organizationId: ORG_ID,
       subDepartmentId: SUBDEPT_ID,
       isFullTime: false,
+      preferredGroupHint: 'theatre',
     });
 
-    expect(id).toBe(SG_NEW_GENERAL);
-    expect(insertedRows).toEqual([
-      {
-        organization_id: ORG_ID,
-        sub_department_id: SUBDEPT_ID,
-        group_id: GRP_BALLROOM,
-        name: 'General',
-        sort_order: 0,
-      },
-    ]);
+    expect(id).toBe(SG_BANQUETS);
   });
 
   it('synthesizeAndInsertShifts writes subgroup_id and roster_id: null without legacy group_type or shift_subgroup_id', async () => {

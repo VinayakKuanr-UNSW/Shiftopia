@@ -8,7 +8,6 @@ import {
   Search,
   MoreVertical,
   Pencil,
-  Copy,
   Archive,
   Trash2,
   RotateCw,
@@ -91,7 +90,6 @@ interface TemplateExplorerProps {
   onSelectTemplate: (id: string) => void;
   onOpenTemplate: (id: string) => void;
   onCreateTemplate: () => void;
-  onDuplicateTemplate?: (id: string) => void;
   onDeleteTemplate: (id: string) => void;
   onRenameTemplate?: (id: string, name: string) => Promise<boolean>;
   onArchiveTemplate: (id: string) => void;
@@ -124,7 +122,6 @@ export const TemplateExplorer: React.FC<TemplateExplorerProps> = ({
   onSelectTemplate,
   onOpenTemplate,
   onCreateTemplate,
-  onDuplicateTemplate,
   onDeleteTemplate,
   onRenameTemplate,
   onArchiveTemplate,
@@ -486,13 +483,6 @@ export const TemplateExplorer: React.FC<TemplateExplorerProps> = ({
                               Open Editor
                             </DropdownMenuItem>
 
-                            {onDuplicateTemplate && (
-                              <DropdownMenuItem onClick={() => onDuplicateTemplate(template.id)}>
-                                <Copy className="h-4 w-4 mr-2" />
-                                Duplicate
-                              </DropdownMenuItem>
-                            )}
-
                             {onRenameTemplate && (
                               <DropdownMenuItem onClick={() => handleOpenRename(template)}>
                                 <Pencil className="h-4 w-4 mr-2" />
@@ -610,13 +600,6 @@ export const TemplateExplorer: React.FC<TemplateExplorerProps> = ({
                               <ExternalLink className="h-4 w-4 mr-2" />
                               Open Editor
                             </DropdownMenuItem>
-
-                            {onDuplicateTemplate && (
-                              <DropdownMenuItem onClick={() => onDuplicateTemplate(template.id)}>
-                                <Copy className="h-4 w-4 mr-2" />
-                                Duplicate
-                              </DropdownMenuItem>
-                            )}
 
                             {onRenameTemplate && (
                               <DropdownMenuItem onClick={() => handleOpenRename(template)}>

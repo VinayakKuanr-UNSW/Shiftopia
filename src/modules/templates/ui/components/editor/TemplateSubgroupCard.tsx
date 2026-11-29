@@ -1,15 +1,11 @@
 // src/modules/templates/ui/components/editor/TemplateSubgroupCard.tsx
 // A card component representing a subgroup within a template group
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
     ChevronDown,
     ChevronRight,
-    Copy,
-    Edit2,
-    MoreHorizontal,
     Plus,
-    Trash2,
 } from 'lucide-react';
 import { cn } from '@/modules/core/lib/utils';
 import { Button } from '@/modules/core/ui/primitives/button';
@@ -18,13 +14,6 @@ import {
     CollapsibleContent,
     CollapsibleTrigger,
 } from '@/modules/core/ui/primitives/collapsible';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@/modules/core/ui/primitives/dropdown-menu';
-import { Input } from '@/modules/core/ui/primitives/input';
 import { SubGroup } from '../../../model/templates.types';
 import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 
@@ -33,13 +22,10 @@ interface TemplateSubgroupCardProps {
     groupColor?: string;
     isExpanded?: boolean;
     onToggleExpand?: () => void;
-    onUpdateName?: (name: string) => void;
-    onDelete?: () => void;
-    onClone?: () => void;
     onAddShift?: () => void;
     renderShifts?: (subgroup: SubGroup) => React.ReactNode;
     className?: string;
-    /** A fixed sub-group (Office's Administration): shown as such, with no rename / duplicate / delete. */
+    /** A fixed sub-group (Office's Administration): shown as such. */
     isFixed?: boolean;
 }
 
@@ -48,25 +34,11 @@ export function TemplateSubgroupCard({
     groupColor = 'blue',
     isExpanded = true,
     onToggleExpand,
-    onUpdateName,
-    onDelete,
-    onClone,
     onAddShift,
     renderShifts,
     className,
     isFixed = false,
 }: TemplateSubgroupCardProps) {
-    const hasActions = !!(onUpdateName || onClone || onDelete);
-    const [isEditing, setIsEditing] = useState(false);
-    const [editName, setEditName] = useState(subgroup.name);
-
-    const handleSaveName = () => {
-        if (editName.trim() && onUpdateName) {
-            onUpdateName(editName.trim());
-        }
-        setIsEditing(false);
-    };
-
     // The group's colour as CSS variables on the card root (groupColor is a palette token).
     const toneStyle = groupToneStyle(groupColor);
     const colors = {
@@ -86,25 +58,7 @@ export function TemplateSubgroupCard({
                     className
                 )}
             >
-                {/* Header. Rename is rendered INSTEAD of the trigger, not inside
-                    it: a text input nested in a control cannot be typed into
-                    reliably (every keystroke is also a trigger activation), and
-                    the old stopPropagation only masked that for mouse clicks. */}
                 <div className="flex items-center justify-between gap-1 px-2 py-2 sm:px-3">
-                    {isEditing ? (
-                        <Input
-                            value={editName}
-                            onChange={(e) => setEditName(e.target.value)}
-                            onBlur={handleSaveName}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleSaveName();
-                                if (e.key === 'Escape') setIsEditing(false);
-                            }}
-                            autoFocus
-                            aria-label={`Rename subgroup ${subgroup.name}`}
-                            className="h-11 min-h-[44px] flex-1 text-[14px] sm:text-[13px] font-semibold"
-                        />
-                    ) : (
                         <CollapsibleTrigger asChild>
                             <button
                                 type="button"
@@ -126,7 +80,6 @@ export function TemplateSubgroupCard({
                                 </span>
                             </button>
                         </CollapsibleTrigger>
-                    )}
 
                     <div className="flex shrink-0 items-center gap-0.5">
                         {isFixed && (
@@ -143,45 +96,6 @@ export function TemplateSubgroupCard({
                             >
                                 <Plus className="h-5 w-5" aria-hidden="true" />
                             </Button>
-                        )}
-
-                        {hasActions && (
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button
-                                    variant="ghost"
-                                    aria-label={`Actions for subgroup ${subgroup.name}`}
-                                    className="h-11 w-11 min-h-[44px] min-w-[44px] p-0 text-slate-700 dark:text-slate-300"
-                                >
-                                    <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                {/* Seed from the current name, not whatever it was at
-                                    mount — `editName` initialises once. */}
-                                {onUpdateName && (
-                                    <DropdownMenuItem onClick={() => { setEditName(subgroup.name); setIsEditing(true); }}>
-                                        <Edit2 className="h-4 w-4 mr-2" aria-hidden="true" />
-                                        Rename
-                                    </DropdownMenuItem>
-                                )}
-                                {onClone && (
-                                    <DropdownMenuItem onClick={onClone}>
-                                        <Copy className="h-4 w-4 mr-2" aria-hidden="true" />
-                                        Duplicate
-                                    </DropdownMenuItem>
-                                )}
-                                {onDelete && (
-                                    <DropdownMenuItem
-                                        onClick={onDelete}
-                                        className="text-rose-600 dark:text-rose-400 focus:text-rose-600"
-                                    >
-                                        <Trash2 className="h-4 w-4 mr-2" aria-hidden="true" />
-                                        Delete
-                                    </DropdownMenuItem>
-                                )}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
                         )}
                     </div>
                 </div>

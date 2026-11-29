@@ -4,10 +4,10 @@
 --      one template row per group is enforced
 --   B. it lists every active group of the template's organisation exactly
 --      once, with the list's current name, colour and Office lock
---   C. a group added after the template comes back as 'temp-group-<id>', empty;
---      an archived group shows only where the template still holds it
---   D. saving the view's own output, plus a subgroup in the new group, stores
---      the group's id and links the subgroup in the template's sub-department
+--   C. a group added after the template is in it at once, as a saved row, empty
+--      (20261129100000); an archived group shows only where the template holds it
+--   D. saving the view's own output round-trips; a subgroup the sub-department's
+--      list lacks is refused and creates nothing (20261129100000)
 -- Runs as the system (no JWT). Ends by raising, so every fixture is rolled back.
 --
 -- Expected output (as the error text):  PASSED (rolled back): A B C D
@@ -23,6 +23,7 @@ DECLARE
     v_old    uuid;
     v_bad    integer;
     v_res    record;
+    v_refused boolean := false;
 BEGIN
     -- A
     IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid = 'public.v_template_full'::regclass
@@ -61,37 +62,38 @@ BEGIN
     VALUES (v_tpl.organization_id, 'Phase5 Gone', 'rose', 91, now()) RETURNING id INTO v_old;
     SELECT groups::jsonb INTO v_groups FROM public.v_template_full WHERE id = v_tpl.id;
     IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_groups) e
-                    WHERE e->>'id' = 'temp-group-' || v_new::text
+                    WHERE e->>'id' NOT LIKE 'temp-group-%'
                       AND e->>'groupId' = v_new::text AND jsonb_array_length(e->'subGroups') = 0) THEN
-        RAISE EXCEPTION 'FAILED (rolled back): C — a new group does not appear as temp-group-<id>';
+        RAISE EXCEPTION 'FAILED (rolled back): C — a new group is not in the template as a saved, empty row';
     END IF;
     IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_groups) e WHERE e->>'groupId' = v_old::text) THEN
         RAISE EXCEPTION 'FAILED (rolled back): C — an archived group the template does not hold is listed';
     END IF;
     v_passed := v_passed || 'C ';
 
-    -- D: the editor saves what it read, with one new subgroup in the new group
+    -- D: the editor saves what it read; it cannot add a subgroup of its own
+    SELECT * INTO v_res FROM public.save_template_full(v_tpl.id, v_tpl.version, v_tpl.name, v_tpl.description, v_groups, NULL);
+    IF NOT coalesce(v_res.success, false) THEN
+        RAISE EXCEPTION 'FAILED (rolled back): D — save_template_full refused the view''s own output: %', v_res.error_message;
+    END IF;
+    SELECT * INTO v_tpl FROM public.roster_templates WHERE id = v_tpl.id;
+    SELECT groups::jsonb INTO v_groups FROM public.v_template_full WHERE id = v_tpl.id;
     SELECT jsonb_agg(CASE WHEN e->>'groupId' = v_new::text
                           THEN jsonb_set(e, '{subGroups}', jsonb_build_array(jsonb_build_object(
                                    'id', 'temp-sub-1', 'name', 'Phase5 Bar', 'sortOrder', 0, 'shifts', '[]'::jsonb)))
                           ELSE e END)
       INTO v_groups
       FROM jsonb_array_elements(v_groups) e;
-    SELECT * INTO v_res FROM public.save_template_full(v_tpl.id, v_tpl.version, v_tpl.name, v_tpl.description, v_groups, NULL);
-    IF NOT coalesce(v_res.success, false) THEN
-        RAISE EXCEPTION 'FAILED (rolled back): D — save_template_full refused the view''s own output: %', v_res.error_message;
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.template_groups tg
-                     JOIN public.template_subgroups ts ON ts.group_id = tg.id
-                     JOIN public.shift_subgroups x     ON x.id = ts.subgroup_id
-                    WHERE tg.template_id = v_tpl.id AND tg.group_id = v_new
-                      AND x.group_id = v_new AND x.sub_department_id = v_tpl.sub_department_id
-                      AND x.name = 'Phase5 Bar') THEN
-        RAISE EXCEPTION 'FAILED (rolled back): D — the new group or its subgroup was not stored against the list';
-    END IF;
-    SELECT groups::jsonb INTO v_groups FROM public.v_template_full WHERE id = v_tpl.id;
-    IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_groups) e WHERE e->>'id' LIKE 'temp-group-%' AND e->>'groupId' = v_new::text) THEN
-        RAISE EXCEPTION 'FAILED (rolled back): D — after saving, the new group still reads as unsaved';
+    BEGIN
+        SELECT * INTO v_res FROM public.save_template_full(v_tpl.id, v_tpl.version, v_tpl.name, v_tpl.description, v_groups, NULL);
+        v_refused := NOT coalesce(v_res.success, false);
+    EXCEPTION WHEN check_violation THEN
+        v_refused := true;
+    END;
+    IF NOT v_refused
+       OR EXISTS (SELECT 1 FROM public.shift_subgroups
+                   WHERE sub_department_id = v_tpl.sub_department_id AND name = 'Phase5 Bar') THEN
+        RAISE EXCEPTION 'FAILED (rolled back): D — a template save added a subgroup to the list';
     END IF;
     v_passed := v_passed || 'D';
 

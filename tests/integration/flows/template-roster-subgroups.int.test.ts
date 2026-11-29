@@ -3,14 +3,15 @@
  *
  * Groups belong to the organisation (`shift_groups`), sub-groups belong to the
  * sub-department under a group (`shift_subgroups`), and shifts point straight at
- * `subgroup_id`. Every sub-group operation stays inside the sub-department and
- * organisation it targets, enforces Office → Administration locking, blocks
- * archiving while upcoming shifts exist, and requires `roster.edit` or
- * `template.manage` in scope.
+ * `subgroup_id`. Only the organisation's Administrator changes the lists; every
+ * sub-group operation stays inside the sub-department and organisation it
+ * targets, enforces Office → Administration locking, and blocks archiving while
+ * upcoming shifts exist. A template carries exactly its sub-department's list:
+ * it never adds a subgroup of its own.
  *
- * Callers: G2 is the gamma of S2 (target sub-department); G is the gamma of S1
- * (same department, different sub-department); D is the department's delta
- * (view-only); X is an employee.
+ * Callers: Z is the organisation's zeta (Administrator); G2 is the gamma of S2
+ * (target sub-department); G is the gamma of S1 (same department, different
+ * sub-department); D is the department's delta (view-only); X is an employee.
  *
  * Works both on Phases 1+2+5+6prep and after Phase 8 retires the legacy
  * `rosters` / `roster_groups` / `roster_subgroups` tables.
@@ -142,13 +143,13 @@ beforeEach(() => {
 
 describe('managing sub-department shift_subgroups over HTTP', () => {
     it('enforces case-insensitive uniqueness inside a group and relabels across shifts on rename', async () => {
-        const dup = await personaClient('G2')
+        const dup = await personaClient('Z')
             .from('shift_subgroups')
             .update({ name: 'pm base' })
             .eq('id', SG_TH_AM);
         expect(dup.error?.code).toBe('23505');
 
-        const renamed = await personaClient('G2')
+        const renamed = await personaClient('Z')
             .from('shift_subgroups')
             .update({ name: '  Morning  ' })
             .eq('id', SG_TH_AM);
@@ -162,7 +163,7 @@ describe('managing sub-department shift_subgroups over HTTP', () => {
     });
 
     it('blocks archiving while upcoming shifts exist, and blocks deleting any referenced subgroup', async () => {
-        const archBlocked = await personaClient('G2')
+        const archBlocked = await personaClient('Z')
             .from('shift_subgroups')
             .update({ archived_at: new Date().toISOString() })
             .eq('id', SG_TH_AM);
@@ -171,13 +172,13 @@ describe('managing sub-department shift_subgroups over HTTP', () => {
         // Delete only the future shift; the past shift remains, so archiving is now allowed,
         // while hard-deleting is still refused by FK integrity.
         db(`DELETE FROM public.shifts WHERE id = '${SH_TH_F}'`);
-        const delBlocked = await personaClient('G2')
+        const delBlocked = await personaClient('Z')
             .from('shift_subgroups')
             .delete()
             .eq('id', SG_TH_AM);
         expect(delBlocked.error?.code).toBe('23503');
 
-        const archived = await personaClient('G2')
+        const archived = await personaClient('Z')
             .from('shift_subgroups')
             .update({ archived_at: new Date().toISOString() })
             .eq('id', SG_TH_AM);
@@ -187,6 +188,7 @@ describe('managing sub-department shift_subgroups over HTTP', () => {
 
     it.each([
         ['X', 'an employee'],
+        ['G2', 'the gamma of S2 itself — the list is the Administrator\'s'],
         ['G', 'the gamma of another sub-department'],
         ['D', 'the department\'s delta — view-only'],
     ] as const)('refuses %s (%s) from inserting, renaming, or deleting subgroups in S2', async (p, _who) => {
@@ -203,23 +205,23 @@ describe('managing sub-department shift_subgroups over HTTP', () => {
 
 describe('Office keeps one locked sub-group, Administration', () => {
     it('refuses another Office sub-group, even through the table', async () => {
-        const r = await personaClient('G2').from('shift_subgroups').insert({
+        const r = await personaClient('Z').from('shift_subgroups').insert({
             organization_id: ORG, sub_department_id: S2, group_id: GRP_OFF, name: 'Front desk',
         });
         expect(r.error?.code).toBe('23514');
     });
 
     it('refuses renaming, archiving, or deleting Administration', async () => {
-        const ren = await personaClient('G2').from('shift_subgroups').update({ name: 'Ops' }).eq('id', SG_OFF_ADMIN);
+        const ren = await personaClient('Z').from('shift_subgroups').update({ name: 'Ops' }).eq('id', SG_OFF_ADMIN);
         expect(ren.error?.code).toBe('23514');
 
-        const arch = await personaClient('G2')
+        const arch = await personaClient('Z')
             .from('shift_subgroups')
             .update({ archived_at: new Date().toISOString() })
             .eq('id', SG_OFF_ADMIN);
         expect(arch.error?.code).toBe('23514');
 
-        const del = await personaClient('G2').from('shift_subgroups').delete().eq('id', SG_OFF_ADMIN);
+        const del = await personaClient('Z').from('shift_subgroups').delete().eq('id', SG_OFF_ADMIN);
         expect(del.error?.code).toBe('23514');
         expect(exists('shift_subgroups', SG_OFF_ADMIN)).toBe(true);
     });
@@ -236,17 +238,71 @@ describe('Office keeps one locked sub-group, Administration', () => {
     });
 });
 
+describe('a template carries exactly its sub-department\'s list', () => {
+    const templateSubgroups = (id: string) => db(`
+        SELECT tg.group_id::text, ts.subgroup_id::text
+          FROM public.template_subgroups ts JOIN public.template_groups tg ON tg.id = ts.group_id
+         WHERE tg.template_id = '${id}' ORDER BY 1, 2`);
+    const activeList = () => db(`
+        SELECT x.group_id::text, x.id::text
+          FROM public.shift_subgroups x JOIN public.shift_groups g ON g.id = x.group_id
+         WHERE x.sub_department_id = '${S2}' AND x.archived_at IS NULL AND g.archived_at IS NULL
+         ORDER BY 1, 2`);
+
+    it('is born with every active subgroup, and gains one the Administrator adds later', async () => {
+        db(`INSERT INTO public.roster_templates (id, name, organization_id, department_id, sub_department_id, status)
+            VALUES ('${T1}', 'Int T1', '${ORG}', '${D1}', '${S2}', 'draft')`);
+        expect(templateSubgroups(T1)).toEqual(activeList());
+
+        const added = await personaClient('Z').from('shift_subgroups').insert({
+            organization_id: ORG, sub_department_id: S2, group_id: GRP_TH, name: 'Front Desk',
+        }).select('id').single();
+        expect(added.error).toBeNull();
+        expect(templateSubgroups(T1)).toContainEqual([GRP_TH, added.data!.id]);
+        expect(templateSubgroups(T1)).toEqual(activeList());
+    });
+
+    it('keeps its structure when a manager deletes or renames it; deleting the template removes it', async () => {
+        db(`INSERT INTO public.roster_templates (id, name, organization_id, department_id, sub_department_id, status)
+            VALUES ('${T1}', 'Int T1', '${ORG}', '${D1}', '${S2}', 'draft')`);
+        const [[tsg, tg]] = db(`
+            SELECT ts.id, tg.id FROM public.template_subgroups ts JOIN public.template_groups tg ON tg.id = ts.group_id
+             WHERE tg.template_id = '${T1}' AND ts.subgroup_id = '${SG_TH_AM}'`);
+
+        await personaClient('G2').from('template_subgroups').delete().eq('id', tsg);
+        await personaClient('G2').from('template_groups').delete().eq('id', tg);
+        await personaClient('G2').from('template_subgroups').update({ name: 'Hijacked', subgroup_id: SG_TH_PM }).eq('id', tsg);
+        expect(db(`SELECT name, subgroup_id FROM public.template_subgroups WHERE id = '${tsg}'`)).toEqual([['AM Base', SG_TH_AM]]);
+        expect(exists('template_groups', tg)).toBe(true);
+        expect(templateSubgroups(T1)).toEqual(activeList());
+
+        db(`DELETE FROM public.roster_templates WHERE id = '${T1}'`);
+        expect(exists('template_subgroups', tsg)).toBe(false);
+        expect(exists('template_groups', tg)).toBe(false);
+    });
+
+    it('cannot invent a subgroup the list does not have', () => {
+        db(`INSERT INTO public.roster_templates (id, name, organization_id, department_id, sub_department_id, status)
+            VALUES ('${T1}', 'Int T1', '${ORG}', '${D1}', '${S2}', 'draft')`);
+        expect(() => db(`
+            INSERT INTO public.template_subgroups (group_id, name)
+            SELECT id, 'Unused Bar' FROM public.template_groups WHERE template_id = '${T1}' AND group_id = '${GRP_TH}'
+        `)).toThrow(/no subgroup called "Unused Bar"/);
+        expect(db(`SELECT count(*) FROM public.shift_subgroups
+                    WHERE sub_department_id = '${S2}' AND lower(name) = 'unused bar'`)).toEqual([['0']]);
+    });
+});
+
 describe('a second template adds on top', () => {
-    function makeTemplate(id: string, name: string, subGroup: string) {
+    // Each template is born holding Theatre › AM Base; the shift goes in there.
+    function makeTemplate(id: string, name: string) {
         db(`
             INSERT INTO public.roster_templates (id, name, organization_id, department_id, sub_department_id, status)
             VALUES ('${id}', '${name}', '${ORG}', '${D1}', '${S2}', 'draft');
-            WITH sg AS (
-                INSERT INTO public.template_subgroups (group_id, name)
-                SELECT id, '${subGroup}' FROM public.template_groups WHERE template_id = '${id}' AND group_id = '${GRP_TH}'
-                RETURNING id)
             INSERT INTO public.template_shifts (subgroup_id, start_time, end_time, target_employment_type, day_of_week)
-            SELECT id, '14:00', '17:00', 'Casual', NULL FROM sg;
+            SELECT ts.id, '14:00', '17:00', 'Casual', NULL
+              FROM public.template_subgroups ts JOIN public.template_groups tg ON tg.id = ts.group_id
+             WHERE tg.template_id = '${id}' AND ts.subgroup_id = '${SG_TH_AM}';
         `);
     }
     const apply = (templateId: string) => personaClient('G2').rpc('apply_template_to_date_range_v2', {
@@ -263,9 +319,9 @@ describe('a second template adds on top', () => {
           LEFT JOIN public.shifts s ON s.subgroup_id = x.id AND s.shift_date = '${F2}'
          WHERE x.sub_department_id = '${S2}' AND x.group_id = '${GRP_TH}' AND lower(x.name) = 'am base'`)[0];
 
-    it('merges by name whatever the case, stacks, previews honestly, and undoes one application', async () => {
-        makeTemplate(T1, 'Int T1', 'am base');
-        makeTemplate(T2, 'Int T2', 'AM BASE');
+    it('lands in the one list subgroup, stacks, previews honestly, and undoes one application', async () => {
+        makeTemplate(T1, 'Int T1');
+        makeTemplate(T2, 'Int T2');
 
         expect((await preview(T1)).data).toMatchObject({ would_create: 1, already_applied: 0, duplicates: 0 });
         const a1 = await apply(T1);

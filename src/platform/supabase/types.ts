@@ -6711,10 +6711,6 @@ export type Database = {
         Args: { p_employee_id: string; p_org_id: string }
         Returns: boolean
       }
-      can_manage_shift_subgroups: {
-        Args: { p_sub_dept_id: string }
-        Returns: boolean
-      }
       can_read_certificates_in: { Args: { p_org_id: string }; Returns: boolean }
       can_read_rate_card: { Args: { p_card_id: string }; Returns: boolean }
       can_view_contract: { Args: { p_contract_id: string }; Returns: boolean }

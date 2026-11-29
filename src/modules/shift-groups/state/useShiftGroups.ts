@@ -3,14 +3,14 @@
  * the writes on them. Every screen that colours or labels a shift reads groups
  * through SHIFT_GROUPS_KEY, so a rename or recolour here refreshes them all.
  *
- * canManage mirrors the database: groups need org.manage (zeta in this
- * organisation); subgroups need roster.edit there (gamma in the sub-department,
- * or zeta in the organisation). The database still decides; this only hides
- * controls that would be refused.
+ * canManage mirrors the database: groups and subgroups both need org.manage
+ * (the organisation's Administrator). Managers work inside the list they are
+ * given, on rosters and templates alike. The database still decides; this only
+ * hides controls that would be refused.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/platform/auth/useAuth';
-import { allowsOrgManageIn, allowsShiftWriteAt } from '@/platform/auth/accessSuites';
+import { allowsOrgManageIn } from '@/platform/auth/accessSuites';
 import {
     createShiftGroup, createShiftSubgroup, listShiftGroups, listShiftSubgroups,
     updateShiftGroup, updateShiftSubgroup,
@@ -104,7 +104,7 @@ export function useShiftSubgroups(subDepartmentId: string | null) {
         subgroups: query.data ?? [],
         isLoading: query.isLoading,
         error: query.error,
-        canManage: allowsShiftWriteAt(user?.certificates, { organizationId, subDepartmentId }),
+        canManage: allowsOrgManageIn(user?.certificates, organizationId),
         create,
         update,
         reorder,

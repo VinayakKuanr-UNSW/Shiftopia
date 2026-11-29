@@ -87,22 +87,24 @@ describe('shift_subgroups — scoped, trimmed, and non-empty', () => {
     `)[0][0];
 
     it('refuses a blank subgroup name', async () => {
-        const r = await personaClient('G2').from('shift_subgroups').insert({
+        const r = await personaClient('Z').from('shift_subgroups').insert({
             organization_id: ORG, sub_department_id: SUB_S2, group_id: theatreGroupId(), name: '   ',
         });
         expect(r.error?.code).toBe('23514');
     });
 
-    it('trims valid subgroup names and refuses callers outside the sub-department scope', async () => {
+    it('trims valid subgroup names and refuses everyone but the Administrator', async () => {
         const gId = theatreGroupId();
         db(`DELETE FROM public.shift_subgroups WHERE sub_department_id = '${SUB_S2}' AND lower(name) = 'int toolbar'`);
 
-        const denied = await personaClient('G').from('shift_subgroups').insert({
-            organization_id: ORG, sub_department_id: SUB_S2, group_id: gId, name: 'Int Toolbar',
-        });
-        expect(denied.error?.code).toBe('42501');
+        for (const p of ['G', 'G2'] as const) {
+            const denied = await personaClient(p).from('shift_subgroups').insert({
+                organization_id: ORG, sub_department_id: SUB_S2, group_id: gId, name: 'Int Toolbar',
+            });
+            expect(denied.error?.code).toBe('42501');
+        }
 
-        const ok = await personaClient('G2').from('shift_subgroups').insert({
+        const ok = await personaClient('Z').from('shift_subgroups').insert({
             organization_id: ORG, sub_department_id: SUB_S2, group_id: gId, name: '  Int Toolbar  ',
         }).select('name').single();
         expect(ok.error).toBeNull();
@@ -131,14 +133,20 @@ describe('apply_template_to_date_range_v2 — the caller is the actor', () => {
         `)[0][0];
         db(`
             DELETE FROM public.roster_templates WHERE id = '${T9}';
+            INSERT INTO public.shift_groups (organization_id, name, color, sort_order)
+            VALUES ('${ORG}', 'Theatre', 'red', 2)
+            ON CONFLICT (organization_id, lower(name)) DO NOTHING;
+            INSERT INTO public.shift_subgroups (organization_id, sub_department_id, group_id, name)
+            SELECT '${ORG}', '${SUB_S2}', id, 'Int Actor' FROM public.shift_groups
+             WHERE organization_id = '${ORG}' AND lower(name) = 'theatre'
+            ON CONFLICT (sub_department_id, group_id, lower(name)) DO NOTHING;
+            -- The template is born with its sub-department's subgroups, Int Actor among them.
             INSERT INTO public.roster_templates (id, name, organization_id, department_id, sub_department_id, status)
             VALUES ('${T9}', 'Int T9', '${ORG}', '${D1}', '${SUB_S2}', 'draft');
-            WITH sg AS (
-                INSERT INTO public.template_subgroups (group_id, name)
-                SELECT id, 'Int Actor' FROM public.template_groups WHERE template_id = '${T9}' AND name = 'Theatre'
-                RETURNING id)
             INSERT INTO public.template_shifts (subgroup_id, start_time, end_time, target_employment_type, day_of_week)
-            SELECT id, '14:00', '17:00', 'Casual', NULL FROM sg;
+            SELECT ts.id, '14:00', '17:00', 'Casual', NULL
+              FROM public.template_subgroups ts JOIN public.template_groups tg ON tg.id = ts.group_id
+             WHERE tg.template_id = '${T9}' AND ts.name = 'Int Actor';
         `);
 
         const r = await personaClient('G2').rpc('apply_template_to_date_range_v2', {

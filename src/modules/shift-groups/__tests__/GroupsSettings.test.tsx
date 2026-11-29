@@ -65,7 +65,8 @@ describe('GroupsSettings', () => {
         expect(screen.getByText('Convention Centre')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Rename|Archive|Move/ })).not.toBeInTheDocument();
         expect(screen.queryByRole('textbox', { name: 'New group name' })).not.toBeInTheDocument();
-        expect(screen.getByText(/Only your organisation's Administrator/)).toBeInTheDocument();
+        expect(screen.getByText(/Only your organisation's Administrator can change groups/)).toBeInTheDocument();
+        expect(screen.getByText(/Only your organisation's Administrator can change subgroups/)).toBeInTheDocument();
     });
 
     it('asks before archiving, and archives only on confirm', async () => {

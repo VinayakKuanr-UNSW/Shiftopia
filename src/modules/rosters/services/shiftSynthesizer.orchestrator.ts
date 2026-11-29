@@ -116,14 +116,14 @@ async function fetchActiveShiftGroups(organizationId: string): Promise<ActiveShi
 }
 
 /**
- * Resolve (or create a `'General'` row in `shift_subgroups` for) the subgroup
- * a synthesized shift belongs in:
+ * Resolve the existing subgroup a synthesized shift belongs in. It never creates
+ * one: the catalogue is the organisation Administrator's (Settings).
  *  - Full-time (`isFullTime === true`) → locked Office / Administration subgroup
  *    (`system_key = 'office'` / `'administration'`).
- *  - Non-FT → active non-Office group matching `preferredGroupHint` (by id or
- *    normalised name) if any, else first active non-Office group that already
- *    has a subgroup in `subDepartmentId`, else first active non-Office group —
- *    creating a `'General'` row in `shift_subgroups` only if none exists.
+ *  - Non-FT → the active non-Office group matching `preferredGroupHint` (by id
+ *    or normalised name) when it has a subgroup in `subDepartmentId`, else the
+ *    first active non-Office group that does; within it `'General'`, else its
+ *    first subgroup. No such subgroup at all is an error naming the fix.
  */
 export async function resolveSynthesizerSubgroupId(
   params: ResolveSynthesizerSubgroupParams,
@@ -174,34 +174,22 @@ export async function resolveSynthesizerSubgroupId(
       )
     : undefined;
 
+  const hasSubgroups = (g: ActiveShiftGroupRow) => subgroups.some((sg) => sg.group_id === g.id);
   const targetGroup =
-    hintedGroup
-    ?? nonOfficeGroups.find((g) => subgroups.some((sg) => sg.group_id === g.id))
-    ?? nonOfficeGroups[0];
+    (hintedGroup && hasSubgroups(hintedGroup) ? hintedGroup : undefined)
+    ?? nonOfficeGroups.find(hasSubgroups);
+  if (!targetGroup) {
+    throw new Error(
+      `Cannot place synthesized shift: sub-department ${params.subDepartmentId} has no active subgroups outside Office. ` +
+      `The organisation's Administrator adds them in Settings.`,
+    );
+  }
 
   const groupSubgroups = subgroups.filter((sg) => sg.group_id === targetGroup.id);
-  const existingSubgroup =
+  return (
     groupSubgroups.find((sg) => sg.name.trim().toLowerCase() === 'general')
-    ?? groupSubgroups[0];
-  if (existingSubgroup) {
-    return existingSubgroup.id;
-  }
-
-  const { data: created, error: createErr } = await supabase
-    .from('shift_subgroups')
-    .insert({
-      organization_id: params.organizationId,
-      sub_department_id: params.subDepartmentId,
-      group_id: targetGroup.id,
-      name: 'General',
-      sort_order: 0,
-    })
-    .select('id')
-    .single();
-  if (createErr || !created) {
-    throw new Error(`Failed to create default shift subgroup: ${createErr?.message}`);
-  }
-  return created.id;
+    ?? groupSubgroups[0]
+  ).id;
 }
 
 function subgroupResolutionKey(shift: SynthesizedShift): string {

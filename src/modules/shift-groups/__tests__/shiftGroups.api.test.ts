@@ -19,7 +19,7 @@ describe('shiftGroupErrorMessage', () => {
 
     it('turns a refused or silent write into who may do it', () => {
         expect(shiftGroupErrorMessage({ code: '42501' }, 'group')).toMatch(/Administrator/);
-        expect(shiftGroupErrorMessage({ code: 'PERMISSION_DENIED' }, 'subgroup')).toMatch(/sub-department/);
+        expect(shiftGroupErrorMessage({ code: 'PERMISSION_DENIED' }, 'subgroup')).toMatch(/Administrator can change its subgroups/);
     });
 
     it('never returns an empty message', () => {

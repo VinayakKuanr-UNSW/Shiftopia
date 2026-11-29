@@ -9,10 +9,8 @@ import {
   TemplateShift,
   getTemplateStats,
 } from '../../model/templates.types';
-import { AddSubGroupDialog } from '@/modules/rosters/ui/dialogs/AddSubGroupDialog';
 import { OFFICE_SUBGROUP_NAME } from '@/modules/rosters/domain/subgroupRules';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
-import { EditSubGroupDialog } from '@/modules/rosters/ui/dialogs/EditSubGroupDialog';
 import ShiftCard from './ShiftCard';
 import { EnhancedAddShiftModal } from '@/modules/rosters';
 import { TemplateGroupCard } from './editor/TemplateGroupCard';
@@ -29,20 +27,6 @@ interface TemplateEditorProps {
   onBack: () => void;
   onSaveChanges: () => Promise<boolean>;
   onUpdateStatus: (id: string, status: string) => Promise<boolean>;
-  onAddSubgroup: (groupId: string | number, name: string) => void;
-  onUpdateSubgroup: (
-    groupId: string | number,
-    subgroupId: string | number,
-    updates: Partial<SubGroup>
-  ) => void;
-  onDeleteSubgroup: (
-    groupId: string | number,
-    subgroupId: string | number
-  ) => void;
-  onCloneSubgroup: (
-    groupId: string | number,
-    subgroupId: string | number
-  ) => void;
   onAddShift: (
     groupId: string | number,
     subgroupId: string | number,
@@ -68,10 +52,6 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
   hasUnsavedChanges,
   onBack,
   onSaveChanges,
-  onAddSubgroup,
-  onUpdateSubgroup,
-  onDeleteSubgroup,
-  onCloneSubgroup,
   onAddShift,
   onUpdateShift,
   onDeleteShift,
@@ -89,24 +69,6 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
   const [expandedSubgroups, setExpandedSubgroups] = useState<Set<string>>(
     new Set()
   );
-
-  // Dialog states
-  const [addSubGroupOpen, setAddSubGroupOpen] = useState(false);
-  const [addSubGroupTarget, setAddSubGroupTarget] = useState<
-    string | number | null
-  >(null);
-  const [editSubGroupOpen, setEditSubGroupOpen] = useState(false);
-  const [editSubGroupTarget, setEditSubGroupTarget] = useState<{
-    groupId: string | number;
-    subGroup: SubGroup;
-  } | null>(null);
-
-  // Helper to get group name
-  const getTargetGroupName = () => {
-    if (!addSubGroupTarget) return '';
-    const group = template.groups.find(g => g.id === addSubGroupTarget);
-    return group ? group.name : '';
-  };
 
   // Shift modal states
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
@@ -247,24 +209,6 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
     setShiftModalContext(null);
   };
 
-  const handleAddSubGroup = (name: string) => {
-    if (addSubGroupTarget !== null) {
-      onAddSubgroup(addSubGroupTarget, name);
-    }
-    setAddSubGroupTarget(null);
-  };
-
-  const handleEditSubGroup = (name: string) => {
-    if (editSubGroupTarget) {
-      onUpdateSubgroup(
-        editSubGroupTarget.groupId,
-        editSubGroupTarget.subGroup.id,
-        { name }
-      );
-    }
-    setEditSubGroupTarget(null);
-  };
-
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
@@ -291,16 +235,9 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
               group={group}
               isExpanded={expandedGroups.has(group.id)}
               onToggleExpand={() => toggleGroup(group.id)}
-              // Office has one fixed sub-group, as on the roster: nothing to add.
-              // An archived group keeps what it holds but takes nothing new.
-              onAddSubgroup={hasFixedSubgroup(group) || group.archived ? undefined : () => {
-                if (isReadOnly) return;
-                setAddSubGroupTarget(group.id);
-                setAddSubGroupOpen(true);
-              }}
               note={hasFixedSubgroup(group)
                 ? `Always one sub-group, ${OFFICE_SUBGROUP_NAME}, matching the roster.`
-                : group.archived ? 'Archived in Settings: restore it there to add subgroups.' : undefined}
+                : group.archived ? 'Archived in Settings: its shifts stay, nothing new is added.' : undefined}
               renderSubgroups={(grp) =>
                 grp.subGroups.map((subGroup) => {
                   const subKey = `${grp.id}-${subGroup.id}`;
@@ -312,21 +249,6 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
                       isExpanded={expandedSubgroups.has(subKey)}
                       onToggleExpand={() => toggleSubgroup(subKey)}
                       isFixed={hasFixedSubgroup(grp)}
-                      onUpdateName={
-                        !isReadOnly && !hasFixedSubgroup(grp)
-                          ? (name) => onUpdateSubgroup(grp.id, subGroup.id, { name })
-                          : undefined
-                      }
-                      onDelete={
-                        !isReadOnly && !hasFixedSubgroup(grp)
-                          ? () => onDeleteSubgroup(grp.id, subGroup.id)
-                          : undefined
-                      }
-                      onClone={
-                        !isReadOnly && !hasFixedSubgroup(grp)
-                          ? () => onCloneSubgroup(grp.id, subGroup.id)
-                          : undefined
-                      }
                       onAddShift={
                         !isReadOnly
                           ? () => openAddShiftModal(grp, subGroup)
@@ -391,22 +313,6 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
           ))}
         </div>
       </ScrollArea>
-
-      {/* Dialogs */}
-      <AddSubGroupDialog
-        open={addSubGroupOpen}
-        onOpenChange={setAddSubGroupOpen}
-        onAddSubGroup={(_groupId, name) => handleAddSubGroup(name)}
-        groupId={addSubGroupTarget || ''}
-        groupName={getTargetGroupName()}
-      />
-
-      <EditSubGroupDialog
-        open={editSubGroupOpen}
-        onOpenChange={setEditSubGroupOpen}
-        subGroupName={editSubGroupTarget?.subGroup.name || ''}
-        onEditSubGroup={handleEditSubGroup}
-      />
 
       {
         shiftModalOpen && shiftModalContext && (

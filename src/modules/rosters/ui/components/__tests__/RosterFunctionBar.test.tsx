@@ -6,9 +6,11 @@
  *    keyboard: the buttons are aria-disabled (focusable), not `disabled` (out
  *    of the tab order, so the tooltip with the reason could never open).
  *  - A gated control does nothing when activated.
- *  - Templates and Add Subgroup act on ONE roster: with several departments /
- *    sub-departments in scope they used to take the first, silently. The page
- *    now passes an id only when the scope names exactly one (soleId).
+ *  - Templates act on ONE roster: with several departments in scope it used
+ *    to take the first, silently. The page now passes an id only when the
+ *    scope names exactly one (soleId).
+ *  - Subgroups are the organisation's catalogue, managed in Settings only: the
+ *    roster has no Add Subgroup control.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
@@ -65,8 +67,8 @@ describe('RosterFunctionBar — view-only manager', () => {
         const props = renderBar({ canEdit: false });
 
         const writes = screen.getAllByRole('button', { name: /view-only access/i });
-        // Add Subgroup, Auto-Schedule, Templates, DnD, Bulk.
-        expect(writes).toHaveLength(5);
+        // Auto-Schedule, Templates, DnD, Bulk.
+        expect(writes).toHaveLength(4);
         for (const b of writes) {
             expect(b).toHaveAttribute('aria-disabled', 'true');
             expect(b).not.toBeDisabled();
@@ -79,25 +81,30 @@ describe('RosterFunctionBar — view-only manager', () => {
     });
 });
 
+describe('RosterFunctionBar — subgroups come from Settings', () => {
+    it('offers no way to add a subgroup, whatever the scope or access', () => {
+        renderBar();
+
+        expect(screen.queryByRole('button', { name: /add subgroup/i })).toBeNull();
+    });
+});
+
 describe('RosterFunctionBar — one roster at a time', () => {
-    it('gates Templates and Add Subgroup when no single department / sub-department is in scope', () => {
+    it('gates Templates when no single department is in scope', () => {
         useRosterStore.setState({ selectedDepartmentIds: [DEPT, 'dept-2'], selectedSubDepartmentIds: [SUB, 'sub-2'] });
         renderBar({ selectedDepartmentId: null, selectedSubDepartmentId: null });
 
         const templates = screen.getByRole('button', { name: /templates — select one department first/i });
-        const addSubgroup = screen.getByRole('button', { name: /add subgroup — select one sub-department first/i });
         expect(templates).toHaveAttribute('aria-disabled', 'true');
-        expect(addSubgroup).toHaveAttribute('aria-disabled', 'true');
 
         // Auto-Schedule works over the whole scope, so several departments are fine.
         const auto = screen.getByRole('button', { name: /^auto-schedule$/i });
         expect(auto).not.toHaveAttribute('aria-disabled');
     });
 
-    it('enables them when exactly one is in scope', () => {
+    it('enables Templates when exactly one is in scope', () => {
         renderBar();
 
-        expect(screen.getByRole('button', { name: /^add subgroup$/i })).not.toHaveAttribute('aria-disabled');
         expect(screen.getByRole('button', { name: /^templates — apply/i })).not.toHaveAttribute('aria-disabled');
     });
 

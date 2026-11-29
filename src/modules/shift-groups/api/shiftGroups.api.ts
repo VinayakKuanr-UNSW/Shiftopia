@@ -1,8 +1,7 @@
 /**
  * Reads and writes of the organisation's group list and a sub-department's
- * subgroup list. Plain table access: RLS decides who may write (groups: the
- * organisation's Administrator; subgroups: whoever edits rosters or manages
- * templates there), and triggers enforce the rest (names trimmed and unique,
+ * subgroup list. Plain table access: RLS decides who may write (both: the
+ * organisation's Administrator), and triggers enforce the rest (names trimmed and unique,
  * Office and Administration locked, archive refused while upcoming shifts
  * remain). A write RLS refuses touches no row, so every targeted write asks for
  * the count and goes through assertWrote.
@@ -197,7 +196,7 @@ export function shiftGroupErrorMessage(error: unknown, what: 'group' | 'subgroup
         case 'PERMISSION_DENIED':
             return what === 'group'
                 ? "Only this organisation's Administrator can change its groups. Refresh and try again."
-                : "You can't change subgroups in this sub-department, or it no longer exists. Refresh and try again.";
+                : "Only this organisation's Administrator can change its subgroups. Refresh and try again.";
         default:
             return message
                 ? `The ${what} could not be saved: ${message}`
