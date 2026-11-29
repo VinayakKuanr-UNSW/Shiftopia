@@ -15,17 +15,16 @@
 
 CREATE FUNCTION pg_temp.g_shift(t record, d date, st time, en time, emp uuid, confirmed boolean) RETURNS uuid
 LANGUAGE plpgsql AS $f$
-DECLARE v_roster uuid; v_sub uuid; v_id uuid;
+DECLARE v_sub uuid; v_id uuid;
 BEGIN
-  SELECT r.id INTO v_roster FROM public.rosters r
-   WHERE r.department_id = t.department_id AND r.sub_department_id = t.sub_department_id
-     AND d BETWEEN r.start_date AND r.end_date LIMIT 1;
-  SELECT rs.id INTO v_sub FROM public.roster_subgroups rs JOIN public.roster_groups rg ON rg.id = rs.roster_group_id
-   WHERE rg.roster_id = v_roster AND rg.external_id NOT ILIKE '%office%' ORDER BY rs.id LIMIT 1;
-  INSERT INTO public.shifts (roster_id, roster_subgroup_id, organization_id, department_id, sub_department_id, role_id,
+  -- The team's first active subgroup on the sub-department's list.
+  SELECT x.id INTO v_sub FROM public.shift_subgroups x JOIN public.shift_groups g ON g.id = x.group_id
+   WHERE x.sub_department_id = t.sub_department_id AND g.system_key IS NULL
+     AND x.archived_at IS NULL AND g.archived_at IS NULL ORDER BY x.id LIMIT 1;
+  INSERT INTO public.shifts (subgroup_id, organization_id, department_id, sub_department_id, role_id,
          target_employment_type, shift_date, start_time, end_time, lifecycle_status, assignment_status,
          assigned_employee_id, assignment_outcome, bidding_status, fulfillment_status, is_cancelled)
-  VALUES (v_roster, v_sub, t.organization_id, t.department_id, t.sub_department_id, t.role_id, t.target,
+  VALUES (v_sub, t.organization_id, t.department_id, t.sub_department_id, t.role_id, t.target,
           d, st, en, 'Published',
           CASE WHEN emp IS NULL THEN 'unassigned' ELSE 'assigned' END::public.shift_assignment_status,
           emp,
@@ -58,9 +57,9 @@ BEGIN
          IS DISTINCT FROM public.fn_normalize_employment_type('Full Time')
      AND NOT EXISTS (SELECT 1 FROM public.shifts o WHERE o.assigned_employee_id = uc.user_id
                       AND o.shift_date BETWEEN d1 - 2 AND d1 + 2)
-     AND EXISTS (SELECT 1 FROM public.rosters r
-                  WHERE r.department_id = uc.department_id AND r.sub_department_id = uc.sub_department_id
-                    AND d1 BETWEEN r.start_date AND r.end_date)
+     AND EXISTS (SELECT 1 FROM public.shift_subgroups x JOIN public.shift_groups g ON g.id = x.group_id
+                   WHERE x.sub_department_id = uc.sub_department_id AND g.system_key IS NULL
+                     AND x.archived_at IS NULL AND g.archived_at IS NULL)
    GROUP BY 1, 2, 3, 4, 5
    LIMIT 1;
   IF t IS NULL THEN RAISE EXCEPTION 'SKIPPED: no rostered team with a free contract holder'; END IF;

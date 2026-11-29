@@ -14,7 +14,7 @@ DECLARE
   v_ts      record;
   v_bil     record;
 BEGIN
-  -- A real future assigned shift: its roster, contract and times already pass
+  -- A real future assigned shift: its subgroup, contract and times already pass
   -- the placement / overlap / shape guards. Remove it (triggers off) and
   -- re-INSERT an identical copy as live (triggers on).
   SELECT s.* INTO v_src
@@ -34,13 +34,13 @@ BEGIN
 
   -- ── 1. INSERT born live -> pair created and linked ───────────────────────
   INSERT INTO public.shifts (
-    roster_id, roster_subgroup_id, organization_id, department_id, sub_department_id, role_id,
+    subgroup_id, organization_id, department_id, sub_department_id, role_id,
     shift_date, start_time, end_time, paid_break_minutes, unpaid_break_minutes, unpaid_breaks,
     break_start, break_end, assigned_employee_id, user_contract_id,
     target_employment_type, target_requires_flexible,
     lifecycle_status, assignment_status, assignment_outcome, is_cancelled
   ) VALUES (
-    v_src.roster_id, v_src.roster_subgroup_id, v_src.organization_id, v_src.department_id, v_src.sub_department_id, v_src.role_id,
+    v_src.subgroup_id, v_src.organization_id, v_src.department_id, v_src.sub_department_id, v_src.role_id,
     v_src.shift_date, v_src.start_time, v_src.end_time, v_src.paid_break_minutes, v_src.unpaid_break_minutes, v_src.unpaid_breaks,
     v_src.break_start, v_src.break_end, v_src.assigned_employee_id, v_src.user_contract_id,
     v_src.target_employment_type, v_src.target_requires_flexible,

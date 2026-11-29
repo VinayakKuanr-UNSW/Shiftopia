@@ -1245,6 +1245,11 @@ export function useShiftFormOrchestrator({
                             sub_department_id: basePayloadWithUtc.sub_department_id || '',
                             remuneration_level: basePayloadWithUtc.remuneration_level || null,
                             subgroup_id: resolvedSubgroupId,
+                            // Planning target, in the SAME edit as subgroup_id: moving
+                            // into or out of Office changes both, and the Office rule
+                            // refuses either one alone.
+                            target_employment_type: basePayloadWithUtc.target_employment_type,
+                            target_requires_flexible: basePayloadWithUtc.target_requires_flexible,
                             // Grouping
                             display_order: basePayloadWithUtc.display_order ?? 0,
                             // Timezone — start_at/end_at are recomputed by the
@@ -1320,29 +1325,6 @@ export function useShiftFormOrchestrator({
                                 showOpFailure(unassignResult);
                                 return;
                             }
-                        }
-
-                        // 3) Planning target. NOT part of the gateway's `edit`
-                        // whitelist — `_apply_shift_op_write` does not carry these
-                        // keys, so sending them in gatewayPayload would be silently
-                        // dropped. They drive no FSM transition, so they take the
-                        // same direct-update path as the other planning fields (see
-                        // `excludedPayload` in shifts.commands.ts). Only written when
-                        // actually changed, to avoid a redundant round-trip on every
-                        // edit.
-                        const prevTarget = existingShift.target_employment_type ?? undefined;
-                        const prevFlexible = existingShift.target_requires_flexible ?? false;
-                        const nextTarget = basePayloadWithUtc.target_employment_type;
-                        const nextFlexible = basePayloadWithUtc.target_requires_flexible;
-
-                        if (nextTarget !== prevTarget || nextFlexible !== prevFlexible) {
-                            await updateShiftMutation.mutateAsync({
-                                shiftId: existingShift.id,
-                                updates: {
-                                    target_employment_type: nextTarget,
-                                    target_requires_flexible: nextFlexible,
-                                },
-                            });
                         }
 
                         onMutationSuccess();
