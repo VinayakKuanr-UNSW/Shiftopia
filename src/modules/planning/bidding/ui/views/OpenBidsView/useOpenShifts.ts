@@ -8,6 +8,7 @@ import { parseZonedDateTime } from '@/modules/core/lib/date.utils';
 import { shiftZone } from '@/modules/core/lib/venue';
 import { determineShiftState } from '@/modules/rosters/domain/shift-state.utils';
 import { computeShiftUrgency, isOnBidding } from '@/modules/rosters/domain/bidding-urgency';
+import { resolveBidShiftGroup } from '../../utils/bid-dept-styles';
 import type { ManagerBidShift, BidToggle } from './types';
 
 /** Stable empty array so `data ?? EMPTY` doesn't allocate on every render. */
@@ -93,14 +94,7 @@ export function useManagerBidShifts(filters: ManagerBidFilters): UseManagerBidSh
           ? `${assignedProfile.first_name || ''} ${assignedProfile.last_name || ''}`.trim()
           : undefined;
 
-        const rawSub = (s as any).roster_subgroup;
-        const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
-        const rawRg = sub?.roster_groups ?? sub?.roster_group;
-        const rg = Array.isArray(rawRg) ? rawRg[0] : rawRg;
-
-        const groupType = rg?.external_id || (s as any).group_type || undefined;
-        const subGroupName = sub?.name || (s as any).sub_group_name || 'General';
-        const group = rg?.name || (s as any).group || 'General';
+        const { groupId, groupName: group, subGroupName } = resolveBidShiftGroup(s);
 
         return {
           // Spread the raw row FIRST (same idiom as swaps' `mapDbShift`).
@@ -146,7 +140,8 @@ export function useManagerBidShifts(filters: ManagerBidFilters): UseManagerBidSh
           organizationId: s.organization_id,
           departmentId: s.department_id,
           subDepartmentId: s.sub_department_id,
-          groupType,
+          groupId,
+          groupType: groupId ?? group,
           group,
           subGroupName,
           subGroup: subGroupName,

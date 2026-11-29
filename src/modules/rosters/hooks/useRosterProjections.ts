@@ -122,12 +122,9 @@ export function useRosterProjections(input: ProjectionInput): ProjectionResult {
   const [workerStats, setWorkerStats] = useState(syncStats);
 
   useEffect(() => {
-    // People mode must still project the employee roster when the selected
-    // window has no shifts. The worker accepts an empty shift list and builds
-    // employee-only rows from `employees`; returning early here previously
-    // made the UI report employees in the toolbar while rendering an empty
-    // table body.
-    if (shifts.length === 0 && activeMode !== 'people') {
+    // People mode and Group mode must still project their skeleton (employees
+    // or active org groups/subgroups) when the selected window has no shifts.
+    if (shifts.length === 0 && activeMode !== 'people' && activeMode !== 'group') {
       setWorkerPeople(null);
       setWorkerGroup(null);
       setWorkerEvents(null);

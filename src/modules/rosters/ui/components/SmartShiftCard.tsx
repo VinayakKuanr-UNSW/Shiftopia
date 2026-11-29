@@ -36,7 +36,6 @@ import {
     getShiftUIContext, 
     getLockState, 
     getShiftStatusIcons,
-    resolveGroupVariant,
 } from '../../domain/shift-ui';
 import { EditingPresenceBadge } from './EditingPresenceBadge';
 import { useShiftPresence } from '../presence/ShiftEditingPresenceProvider';
@@ -54,6 +53,8 @@ import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
 import { formatClockTime } from '@/modules/core/lib/date.utils';
 import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
 // ============================================================================
 // TYPES & HELPERS
@@ -78,6 +79,7 @@ interface SmartShiftCardProps {
     isDragging?: boolean;
     isDragOver?: boolean;
     headerAction?: React.ReactNode;
+    /** A palette colour, or the shift's group (id, name or legacy key). Defaults to the shift's own group. */
     groupColor?: string;
     /** Human-readable group name for the breadcrumb (e.g. "Convention Centre"). */
     groupName?: string;
@@ -105,21 +107,8 @@ interface SmartShiftCardProps {
     isPeopleMode?: boolean;
 }
 
-const GROUP_COLORS: Record<string, { header: string; accent: string; text: string; badge: string }> = {
-    blue: { header: 'bg-blue-600 dark:bg-blue-600', accent: 'border-blue-500/30', text: 'text-white', badge: 'bg-white/20 dark:bg-white/10' },
-    green: { header: 'bg-emerald-600 dark:bg-emerald-600', accent: 'border-emerald-500/30', text: 'text-white', badge: 'bg-white/20 dark:bg-white/10' },
-    red: { header: 'bg-red-600 dark:bg-red-600', accent: 'border-red-500/30', text: 'text-white', badge: 'bg-white/20 dark:bg-white/10' },
-    orange: { header: 'bg-orange-600 dark:bg-orange-600', accent: 'border-orange-500/30', text: 'text-white', badge: 'bg-white/20 dark:bg-white/10' },
-    purple: { header: 'bg-purple-600 dark:bg-purple-600', accent: 'border-purple-500/30', text: 'text-white', badge: 'bg-white/20 dark:bg-white/10' },
-    amber: { header: 'bg-amber-500 dark:bg-amber-500', accent: 'border-amber-500/30', text: 'text-white', badge: 'bg-white/20 dark:bg-white/10' },
-    cyan: { header: 'bg-cyan-600 dark:bg-cyan-600', accent: 'border-cyan-500/30', text: 'text-white', badge: 'bg-white/20 dark:bg-white/10' },
-    convention_centre: { header: 'bg-blue-600', accent: 'border-blue-500/30', text: 'text-white', badge: 'bg-white/20' },
-    exhibition_centre: { header: 'bg-emerald-600', accent: 'border-emerald-500/30', text: 'text-white', badge: 'bg-white/20' },
-    theatre: { header: 'bg-red-600', accent: 'border-red-500/30', text: 'text-white', badge: 'bg-white/20' },
-    the_cutaway: { header: 'bg-amber-500', accent: 'border-amber-500/30', text: 'text-white', badge: 'bg-white/20' },
-    office: { header: 'bg-cyan-600', accent: 'border-cyan-500/30', text: 'text-white', badge: 'bg-white/20' },
-    default_yellow: { header: 'bg-amber-400', accent: 'border-amber-400/30', text: 'text-amber-950', badge: 'bg-black/10' },
-};
+/** Full-card accents in the shift's group colour (variables set on the card root). */
+const CARD_TONE = { header: 'bg-[rgb(var(--gc))]', text: 'text-white', badge: 'bg-white/20 dark:bg-white/10' } as const;
 
 
 /**
@@ -128,12 +117,11 @@ const GROUP_COLORS: Record<string, { header: string; accent: string; text: strin
  * clears 4.5:1 contrast (an opacity fade made them unreadable in light mode).
  */
 type RowTone = { row: string; primary: string; secondary: string; divider: string };
-const ROW_TONES: Record<string, RowTone> = {
-    convention: { row: 'bg-blue-50 hover:bg-blue-100 border-blue-200 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 dark:border-blue-400/20', primary: 'text-blue-950 dark:text-blue-50', secondary: 'text-blue-900/80 dark:text-blue-100/80', divider: 'bg-blue-300/60 dark:bg-white/10' },
-    exhibition: { row: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 dark:border-emerald-400/20', primary: 'text-emerald-950 dark:text-emerald-50', secondary: 'text-emerald-900/80 dark:text-emerald-100/80', divider: 'bg-emerald-300/60 dark:bg-white/10' },
-    theatre: { row: 'bg-red-50 hover:bg-red-100 border-red-200 dark:bg-red-500/15 dark:hover:bg-red-500/25 dark:border-red-400/20', primary: 'text-red-950 dark:text-red-50', secondary: 'text-red-900/80 dark:text-red-100/80', divider: 'bg-red-300/60 dark:bg-white/10' },
-    cutaway: { row: 'bg-amber-50 hover:bg-amber-100 border-amber-200 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:border-amber-400/20', primary: 'text-amber-950 dark:text-amber-50', secondary: 'text-amber-900/80 dark:text-amber-100/80', divider: 'bg-amber-300/60 dark:bg-white/10' },
-    office: { row: 'bg-cyan-50 hover:bg-cyan-100 border-cyan-200 dark:bg-cyan-500/15 dark:hover:bg-cyan-500/25 dark:border-cyan-400/20', primary: 'text-cyan-950 dark:text-cyan-50', secondary: 'text-cyan-900/80 dark:text-cyan-100/80', divider: 'bg-cyan-300/60 dark:bg-white/10' },
+const GROUP_ROW_TONE: RowTone = {
+    row: 'bg-[rgb(var(--gc)/0.08)] hover:bg-[rgb(var(--gc)/0.15)] border-[rgb(var(--gc)/0.25)] dark:bg-[rgb(var(--gc)/0.15)] dark:hover:bg-[rgb(var(--gc)/0.25)] dark:border-[rgb(var(--gc)/0.2)]',
+    primary: 'text-slate-900 dark:text-slate-50',
+    secondary: 'text-slate-700 dark:text-slate-200',
+    divider: 'bg-[rgb(var(--gc)/0.35)] dark:bg-white/10',
 };
 const PAST_ROW_TONE: RowTone = { row: 'bg-slate-100 border-slate-200 dark:bg-slate-800/70 dark:border-white/5', primary: 'text-slate-600 dark:text-slate-300', secondary: 'text-slate-500 dark:text-slate-400', divider: 'bg-slate-300 dark:bg-white/10' };
 
@@ -212,7 +200,7 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
     isPast,
     isDnDActive,
     headerAction,
-    groupColor = 'default_yellow',
+    groupColor,
     className,
     editors,
 }) => {
@@ -250,22 +238,11 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
     const statusStr = getNormalizedStatus(shift);
     const isPublished = statusStr === 'published';
 
-    const groupVariant = useMemo(() => {
-        const gc = (groupColor || '').toLowerCase();
-        if (gc.includes('convention') || gc === 'blue') return 'convention';
-        if (gc.includes('exhibition') || gc === 'emerald' || gc === 'green') return 'exhibition';
-        if (gc.includes('theatre') || gc === 'red' || gc === 'rose') return 'theatre';
-        if (gc.includes('cutaway') || gc === 'amber' || gc === 'yellow') return 'cutaway';
-        if (gc.includes('office') || gc === 'cyan') return 'office';
-
-        const raw = (shift as any).rawShift || shift;
-        const resolved = resolveGroupVariant(
-            raw,
-            raw.departments?.name || raw.department_name || raw.departmentName,
-            raw.sub_departments?.name || raw.sub_group_name || raw.subGroupName || raw.roles?.name
-        );
-        return resolved !== 'default' ? resolved : 'convention';
-    }, [groupColor, shift]);
+    const groupIndex = useShiftGroupIndex();
+    const toneStyle = useMemo(
+        () => groupToneStyle(resolveGroupColor(groupColor, (shift as any).rawShift || shift, groupIndex)),
+        [groupColor, shift, groupIndex],
+    );
 
 
     const raw = (shift as any).rawShift || shift;
@@ -281,10 +258,11 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
         return roleName;
     }, [roleName, subDept]);
 
-    const tone = isPast ? PAST_ROW_TONE : ROW_TONES[groupVariant] ?? ROW_TONES.convention;
+    const tone = isPast ? PAST_ROW_TONE : GROUP_ROW_TONE;
 
     return (
         <CardShell
+            style={toneStyle}
             className={cn(
                 'relative group/card cursor-pointer w-full select-none transition-colors duration-150 border-b last:border-b-0',
                 tone.row,
@@ -395,15 +373,17 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
     isPast,
     isDnDActive,
     headerAction,
-    groupColor = 'default_yellow',
+    groupColor,
     className,
     showStatusIcons,
     isPeopleMode = false,
 }) => {
-    const colors = useMemo(
-        () => GROUP_COLORS[groupColor] || GROUP_COLORS.default_yellow,
-        [groupColor],
+    const groupIndex = useShiftGroupIndex();
+    const toneStyle = useMemo(
+        () => groupToneStyle(resolveGroupColor(groupColor, shift, groupIndex)),
+        [groupColor, shift, groupIndex],
     );
+    const colors = CARD_TONE;
     const employeeName = shift.assigned_employee_id ? (shift as any).assigned_profiles ? `${(shift as any).assigned_profiles.first_name} ${(shift as any).assigned_profiles.last_name}` : 'Assigned' : null;
     const roleName = shift.roles?.name || 'No Role';
     const hasComplianceIssue = compliance && compliance.status !== 'compliant';
@@ -451,15 +431,15 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
                 : 'bg-slate-500 text-white dark:bg-slate-600';
         }
         return cn(
-            colors.header,
+            isDraft ? 'bg-[rgb(var(--gc)/0.4)] backdrop-blur-[2px]' : colors.header,
             colors.text,
-            isDraft ? 'bg-opacity-40 backdrop-blur-[2px]' : 'bg-opacity-100'
         );
     }, [isPast, isDraft, colors.header, colors.text]);
 
     if (isPeopleMode) {
         return (
             <CardShell
+                style={toneStyle}
                 className={cn(
                     'relative group/card cursor-pointer rounded-xl overflow-hidden border border-border bg-card',
                     'transition-[border-color,box-shadow,transform,background-color] duration-300',
@@ -525,7 +505,7 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
                             <div className="flex-1 min-w-0">
                                 <p className="text-[13px] font-bold text-foreground truncate">{roleName}</p>
                                 <p className="text-[11px] text-muted-foreground truncate">
-                                    {shift.roster_subgroup?.name || shift.sub_group_name || 'Shift'}
+                                    {shift.shift_subgroup?.name || shift.sub_group_name || 'Shift'}
                                 </p>
                             </div>
                         </div>
@@ -594,6 +574,7 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
 
     return (
         <CardShell
+            style={toneStyle}
             className={cn(
                 'relative group/card cursor-pointer rounded-xl overflow-hidden bg-card',
                 'transition-[border-color,box-shadow,transform,background-color] duration-300',
@@ -621,7 +602,7 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
                             {stateDisplay.id}
                         </span>
                         <span className="text-[11px] font-bold uppercase tracking-widest truncate opacity-80">
-                            {shift.roster_subgroup?.name || shift.sub_group_name || 'Shift'}
+                            {shift.shift_subgroup?.name || shift.sub_group_name || 'Shift'}
                         </span>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -663,7 +644,7 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
                         <div className="flex-1 min-w-0">
                             <p className="text-[13px] font-bold text-foreground truncate">{isPeopleMode ? roleName : (employeeName || 'Unassigned')}</p>
                             <p className="text-[11px] text-muted-foreground truncate">
-                                {isPeopleMode ? (shift.roster_subgroup?.name || shift.sub_group_name || 'Shift') : roleName}
+                                {isPeopleMode ? (shift.shift_subgroup?.name || shift.sub_group_name || 'Shift') : roleName}
                             </p>
                         </div>
                     </div>

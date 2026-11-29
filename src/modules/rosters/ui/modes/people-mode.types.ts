@@ -59,7 +59,9 @@ export interface EmployeeDragItem {
 
 export interface ShiftDragItem {
   shiftId: string;
-  sourceGroupType: string | 'unassigned'; // Can be TemplateGroupType or 'people-mode'
+  sourceGroupId?: string;
+  sourceSubGroupId?: string;
+  sourceGroupType: string | 'unassigned'; // Legacy/mode tag (e.g. 'people-mode' or groupId)
   sourceSubGroup: string;
   shiftDate: string;
   startTime: string;

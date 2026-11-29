@@ -26,6 +26,7 @@ import {
 } from '@/modules/core/ui/primitives/dropdown-menu';
 import { Input } from '@/modules/core/ui/primitives/input';
 import { SubGroup } from '../../../model/templates.types';
+import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 
 interface TemplateSubgroupCardProps {
     subgroup: SubGroup;
@@ -66,39 +67,18 @@ export function TemplateSubgroupCard({
         setIsEditing(false);
     };
 
-    const colorClasses: Record<string, { bg: string; border: string; text: string }> = {
-        blue: {
-            bg: 'bg-blue-500/15 dark:bg-blue-900/40',
-            border: 'border-blue-500/30',
-            text: 'text-blue-700 dark:text-blue-300',
-        },
-        green: {
-            bg: 'bg-emerald-500/15 dark:bg-emerald-900/40',
-            border: 'border-emerald-500/30',
-            text: 'text-emerald-700 dark:text-emerald-300',
-        },
-        red: {
-            bg: 'bg-red-500/15 dark:bg-red-900/40',
-            border: 'border-red-500/30',
-            text: 'text-red-700 dark:text-red-300',
-        },
-        amber: {
-            bg: 'bg-amber-500/15 dark:bg-amber-900/40',
-            border: 'border-amber-500/30',
-            text: 'text-amber-700 dark:text-amber-300',
-        },
-        cyan: {
-            bg: 'bg-cyan-500/15 dark:bg-cyan-900/40',
-            border: 'border-cyan-500/30',
-            text: 'text-cyan-700 dark:text-cyan-300',
-        },
+    // The group's colour as CSS variables on the card root (groupColor is a palette token).
+    const toneStyle = groupToneStyle(groupColor);
+    const colors = {
+        bg: 'bg-[rgb(var(--gc)/0.15)] dark:bg-[rgb(var(--gc)/0.2)]',
+        border: 'border-[rgb(var(--gc)/0.3)]',
+        text: GROUP_TONE.text,
     };
-
-    const colors = colorClasses[groupColor] || colorClasses.blue;
 
     return (
         <Collapsible open={isExpanded} onOpenChange={onToggleExpand}>
             <div
+                style={toneStyle}
                 className={cn(
                     'rounded-lg border',
                     colors.bg,

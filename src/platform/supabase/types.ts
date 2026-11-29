@@ -3332,6 +3332,7 @@ export type Database = {
           required_headcount: number
           roster_group_id: string
           sort_order: number | null
+          subgroup_id: string
           updated_at: string | null
         }
         Insert: {
@@ -3342,6 +3343,7 @@ export type Database = {
           required_headcount?: number
           roster_group_id: string
           sort_order?: number | null
+          subgroup_id?: string
           updated_at?: string | null
         }
         Update: {
@@ -3352,9 +3354,17 @@ export type Database = {
           required_headcount?: number
           roster_group_id?: string
           sort_order?: number | null
+          subgroup_id?: string
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "roster_subgroups_subgroup_id_fkey"
+            columns: ["subgroup_id"]
+            isOneToOne: false
+            referencedRelation: "shift_subgroups"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "roster_subgroups_roster_group_id_fkey"
             columns: ["roster_group_id"]
@@ -3932,6 +3942,50 @@ export type Database = {
           },
         ]
       }
+      shift_groups: {
+        Row: {
+          archived_at: string | null
+          color: string
+          created_at: string
+          id: string
+          name: string
+          organization_id: string
+          sort_order: number
+          system_key: string | null
+          updated_at: string
+        }
+        Insert: {
+          archived_at?: string | null
+          color?: string
+          created_at?: string
+          id?: string
+          name: string
+          organization_id: string
+          sort_order?: number
+          system_key?: string | null
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          color?: string
+          created_at?: string
+          id?: string
+          name?: string
+          organization_id?: string
+          sort_order?: number
+          system_key?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_groups_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shift_licenses: {
         Row: {
           created_at: string | null
@@ -4057,6 +4111,73 @@ export type Database = {
             columns: ["skill_id"]
             isOneToOne: false
             referencedRelation: "skills"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_subgroups: {
+        Row: {
+          archived_at: string | null
+          created_at: string
+          group_id: string
+          id: string
+          min_headcount: number
+          name: string
+          organization_id: string
+          required_headcount: number
+          sort_order: number
+          sub_department_id: string
+          system_key: string | null
+          updated_at: string
+        }
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          group_id: string
+          id?: string
+          min_headcount?: number
+          name: string
+          organization_id: string
+          required_headcount?: number
+          sort_order?: number
+          sub_department_id: string
+          system_key?: string | null
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          group_id?: string
+          id?: string
+          min_headcount?: number
+          name?: string
+          organization_id?: string
+          required_headcount?: number
+          sort_order?: number
+          sub_department_id?: string
+          system_key?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_subgroups_group_fkey"
+            columns: ["group_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "shift_groups"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "shift_subgroups_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_subgroups_sub_department_id_fkey"
+            columns: ["sub_department_id"]
+            isOneToOne: false
+            referencedRelation: "sub_departments"
             referencedColumns: ["id"]
           },
         ]
@@ -4206,14 +4327,15 @@ export type Database = {
           required_licenses: Json | null
           required_skills: Json | null
           role_id: string | null
-          roster_id: string
-          roster_subgroup_id: string
+          roster_id: string | null
+          roster_subgroup_id: string | null
           scheduled_length_minutes: number | null
           shift_date: string
           shift_group_id: string | null
           start_at: string | null
           start_time: string
-          sub_department_id: string | null
+          sub_department_id: string
+          subgroup_id: string
           synthesis_run_id: string | null
           tags: Json | null
           target_employment_type: string
@@ -4269,14 +4391,15 @@ export type Database = {
           required_licenses?: Json | null
           required_skills?: Json | null
           role_id?: string | null
-          roster_id: string
-          roster_subgroup_id: string
+          roster_id?: string | null
+          roster_subgroup_id?: string | null
           scheduled_length_minutes?: number | null
           shift_date: string
           shift_group_id?: string | null
           start_at?: string | null
           start_time: string
-          sub_department_id?: string | null
+          sub_department_id: string
+          subgroup_id?: string
           synthesis_run_id?: string | null
           tags?: Json | null
           target_employment_type: string
@@ -4332,14 +4455,15 @@ export type Database = {
           required_licenses?: Json | null
           required_skills?: Json | null
           role_id?: string | null
-          roster_id?: string
-          roster_subgroup_id?: string
+          roster_id?: string | null
+          roster_subgroup_id?: string | null
           scheduled_length_minutes?: number | null
           shift_date?: string
           shift_group_id?: string | null
           start_at?: string | null
           start_time?: string
-          sub_department_id?: string | null
+          sub_department_id?: string
+          subgroup_id?: string
           synthesis_run_id?: string | null
           tags?: Json | null
           target_employment_type?: string
@@ -4357,6 +4481,13 @@ export type Database = {
           version?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "shifts_subgroup_scope_fkey"
+            columns: ["subgroup_id", "organization_id", "sub_department_id"]
+            isOneToOne: false
+            referencedRelation: "shift_subgroups"
+            referencedColumns: ["id", "organization_id", "sub_department_id"]
+          },
           {
             foreignKeyName: "fk_shifts_assigned_profile"
             columns: ["assigned_employee_id"]
@@ -4758,7 +4889,7 @@ export type Database = {
           rolled_back_at: string | null
           rolled_back_by: string | null
           rolled_back_count: number | null
-          roster_id: string
+          roster_id: string | null
           shift_date: string
           status: Database["public"]["Enums"]["synthesis_run_status"]
           sub_department_id: string | null
@@ -4776,7 +4907,7 @@ export type Database = {
           rolled_back_at?: string | null
           rolled_back_by?: string | null
           rolled_back_count?: number | null
-          roster_id: string
+          roster_id?: string | null
           shift_date: string
           status?: Database["public"]["Enums"]["synthesis_run_status"]
           sub_department_id?: string | null
@@ -4794,7 +4925,7 @@ export type Database = {
           rolled_back_at?: string | null
           rolled_back_by?: string | null
           rolled_back_count?: number | null
-          roster_id?: string
+          roster_id?: string | null
           shift_date?: string
           status?: Database["public"]["Enums"]["synthesis_run_status"]
           sub_department_id?: string | null
@@ -4833,6 +4964,7 @@ export type Database = {
           color: string | null
           created_at: string | null
           description: string | null
+          group_id: string
           icon: string | null
           id: string
           name: string
@@ -4844,6 +4976,7 @@ export type Database = {
           color?: string | null
           created_at?: string | null
           description?: string | null
+          group_id?: string
           icon?: string | null
           id?: string
           name: string
@@ -4855,6 +4988,7 @@ export type Database = {
           color?: string | null
           created_at?: string | null
           description?: string | null
+          group_id?: string
           icon?: string | null
           id?: string
           name?: string
@@ -4863,6 +4997,13 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "template_groups_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "shift_groups"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "template_groups_template_id_fkey"
             columns: ["template_id"]
@@ -4996,6 +5137,7 @@ export type Database = {
           id: string
           name: string
           sort_order: number | null
+          subgroup_id: string
           updated_at: string | null
         }
         Insert: {
@@ -5005,6 +5147,7 @@ export type Database = {
           id?: string
           name: string
           sort_order?: number | null
+          subgroup_id?: string
           updated_at?: string | null
         }
         Update: {
@@ -5014,9 +5157,17 @@ export type Database = {
           id?: string
           name?: string
           sort_order?: number | null
+          subgroup_id?: string
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "template_subgroups_subgroup_id_fkey"
+            columns: ["subgroup_id"]
+            isOneToOne: false
+            referencedRelation: "shift_subgroups"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "template_subgroups_group_id_fkey"
             columns: ["group_id"]
@@ -6477,6 +6628,10 @@ export type Database = {
         Args: { p_employee_id: string; p_org_id: string }
         Returns: boolean
       }
+      can_manage_shift_subgroups: {
+        Args: { p_sub_dept_id: string }
+        Returns: boolean
+      }
       can_read_certificates_in: { Args: { p_org_id: string }; Returns: boolean }
       can_view_contract: { Args: { p_contract_id: string }; Returns: boolean }
       can_view_employee_schedule: {
@@ -7042,11 +7197,16 @@ export type Database = {
           assigned_shifts: number
           cancelled_shifts: number
           draft_shifts: number
-          group_type: string
+          group_color: string
+          group_id: string
+          group_name: string
+          group_sort: number
           open_shifts: number
           published_shifts: number
           shift_date: string
           sub_group_name: string
+          subgroup_id: string
+          subgroup_sort: number
           total_net_minutes: number
           total_shifts: number
           unique_employees: number
@@ -7446,6 +7606,7 @@ export type Database = {
           p_shift_group_id?: string
           p_shift_id: string
           p_sub_group_name?: string
+          p_subgroup_id?: string
           p_user_id?: string
         }
         Returns: Json

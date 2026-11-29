@@ -2,13 +2,16 @@ import { TemplateGroupType } from '../domain/shift.entity';
 import type { TargetEmploymentType } from '@/modules/core/model/employment.types';
 
 export interface CreateShiftData {
-    roster_id: string;
+    roster_id?: string | null;
     department_id: string;
     shift_date: string;
     start_time: string;
     end_time: string;
     organization_id?: string | null;
     sub_department_id?: string | null;
+    /** Dynamic shift-groups catalogue subgroup PK (`shift_subgroups.id`). */
+    subgroup_id?: string | null;
+    /** @deprecated Legacy group/subgroup fields — omitted when `subgroup_id` is supplied. */
     group_type?: TemplateGroupType | null;
     sub_group_name?: string | null;
     display_order?: number;

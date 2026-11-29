@@ -1,7 +1,7 @@
 /**
  * EditingPresenceBadge — ADVISORY "another manager is editing this shift" pill.
  *
- * Renders a small amber pill (the_cutaway amber language) when OTHER managers
+ * Renders a small amber pill when OTHER managers
  * are present on a shift. Purely advisory — it surfaces who is poking at the
  * card so two managers don't silently clobber each other. The server-side
  * version CAS remains the real write guarantee; this badge gates nothing.
@@ -50,7 +50,7 @@ export function EditingPresenceBadge({
           className={cn(
             'inline-flex items-center gap-1 rounded-full border px-2 py-0.5',
             'text-[11px] font-bold uppercase tracking-wide leading-none',
-            // the_cutaway amber language — light + dark pairing.
+            // Amber tone — light + dark pairing.
             'bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-300',
             className,
           )}

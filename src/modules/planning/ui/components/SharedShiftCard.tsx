@@ -27,10 +27,10 @@ import {
     getLiveRuleBadges,
     getPayrollRuleBadges,
     isShiftAssigned,
-    resolveGroupVariant,
 } from '@/modules/rosters/domain/shift-ui';
+import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 import { ShiftRuleHeader } from '@/modules/rosters/ui/components/ShiftRuleHeader';
-import { GROUP_DISPLAY_NAMES } from '@/modules/rosters/domain/projections/constants';
 import { fmtToil } from '@/modules/toil/domain/toil-rules';
 
 export type ShiftIdentityField =
@@ -56,7 +56,8 @@ interface SharedShiftCardProps {
     timerText?: string | null;
     isExpired?: boolean;
     lifecycleStatus?: string;
-    groupVariant?: 'convention' | 'exhibition' | 'theatre' | 'cutaway' | 'office' | 'default';
+    /** The shift's group — its id, name or legacy key, or a shift-shaped row. Defaults to shiftData. */
+    groupRef?: unknown;
     isPast?: boolean;
     statusIcons?: React.ReactNode;
     footerActions?: React.ReactNode;
@@ -92,7 +93,6 @@ interface SharedShiftCardProps {
     /** When true, passes showPayrollRules to ShiftRuleHeader. */
     showPayrollRules?: boolean;
     /** Custom hex color (e.g. from groupColor) to style the department accent bar and theme */
-    customColor?: string;
     /** Timesheet approval status from database ('approved', 'auto_approved', 'pending', 'rejected', 'draft') */
     timesheetStatus?: string;
     /** Control which collapsible sections are expanded by default */
@@ -157,7 +157,7 @@ interface SharedShiftCardProps {
      * the same prop, so the card could never show both.
      */
     subDepartment?: string;
-    /** Roster group ("Theatre"). Derived from `shiftData.group_type` when omitted. */
+    /** Roster group (e.g. "Harbour Terrace"). Derived from the live shift group when omitted. */
     group?: string;
     /** When true, moves topContent (selection slot, history button, etc.) to the bottom row alongside footerActions */
     moveTopContentToBottom?: boolean;
@@ -284,7 +284,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
     timerText,
     isExpired,
     lifecycleStatus = 'Published',
-    groupVariant = 'default',
+    groupRef,
     isPast = false,
     statusIcons,
     footerActions,
@@ -307,7 +307,6 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
     requiredEngagementMinutes,
     toilMinutes,
     showPayrollRules,
-    customColor,
     timesheetStatus,
     defaultExpandedSections,
     hideActualClocking = false,
@@ -342,87 +341,10 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
         }
     }, [rawTimesheetStatus]);
 
-    const effectiveColor = customColor || shiftData?.groupColor || shiftData?.group_color;
-
-    const resolvedVariant = React.useMemo(() => {
-        if (groupVariant && groupVariant !== 'default') return groupVariant;
-        return resolveGroupVariant(
-            shiftData,
-            department || organization,
-            subGroup || role
-        );
-    }, [groupVariant, shiftData, department, organization, subGroup, role]);
-
-    // Premium Department Color Styling (Badges)
-    const getTheme = () => {
-        const base = 'dept-card-glass-base';
-        const variantToUse = resolvedVariant !== 'default' ? resolvedVariant : groupVariant;
-
-        switch (variantToUse) {
-            case 'convention': return { 
-                badge: 'dept-badge-convention', 
-                cardBg: `${base} dept-card-glass-convention`,
-                accent: 'text-blue-500',
-                color: '#2563eb',
-                secondary: '#3b82f6',
-                atmosphere: ['#1d4ed8', '#2563eb', '#60a5fa'],
-            };
-            case 'exhibition': return { 
-                badge: 'dept-badge-exhibition', 
-                cardBg: `${base} dept-card-glass-exhibition`,
-                accent: 'text-emerald-500',
-                color: '#10b981',
-                secondary: '#059669',
-                atmosphere: ['#059669', '#10b981', '#34d399'],
-            };
-            case 'theatre': return { 
-                badge: 'dept-badge-theatre', 
-                cardBg: `${base} dept-card-glass-theatre`,
-                accent: 'text-rose-500',
-                color: '#ef4444',
-                secondary: '#dc2626',
-                atmosphere: ['#991b1b', '#ef4444', '#f87171'],
-            };
-            case 'cutaway': return { 
-                badge: 'dept-badge-cutaway', 
-                cardBg: `${base} dept-card-glass-cutaway`,
-                accent: 'text-amber-500',
-                color: '#d97706',
-                secondary: '#f59e0b',
-                atmosphere: ['#b45309', '#d97706', '#fbbf24'],
-            };
-            case 'office': return {
-                badge: 'dept-badge-office',
-                cardBg: `${base} dept-card-glass-office`,
-                accent: 'text-cyan-500',
-                color: '#0891b2',
-                secondary: '#06b6d4',
-                atmosphere: ['#0e7490', '#0891b2', '#22d3ee'],
-            };
-            default:
-                if (effectiveColor) {
-                    return {
-                        badge: 'dept-badge-default',
-                        cardBg: `${base} dept-card-glass-default`,
-                        accent: 'text-primary',
-                        color: effectiveColor,
-                        secondary: effectiveColor,
-                        atmosphere: [effectiveColor, effectiveColor, effectiveColor],
-                    };
-                }
-                // Not a sixth group colour: only reached when a shift maps to
-                // none of the five (logged by groupVariantFor). Neutral slate,
-                // never purple — purple here is how Office read as purple.
-                return {
-                    badge: 'dept-badge-default',
-                    cardBg: `${base} dept-card-glass-default`,
-                    accent: 'text-muted-foreground',
-                    color: '#64748b',
-                    secondary: '#94a3b8',
-                    atmosphere: ['#475569', '#64748b', '#94a3b8'],
-                };
-        }
-    };
+    // The group's colour, carried as CSS variables on the card root (neutral
+    // when the shift is in none of the organisation's groups).
+    const shiftGroup = useShiftGroupOf(groupRef ?? shiftData);
+    const toneStyle = groupToneStyle(shiftGroup?.color);
 
     const isNested = variant === 'nested';
     const isTimecard = variant === 'timecard';
@@ -438,8 +360,12 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
      */
     const identityGridCells = React.useMemo(() => {
         if (!identityGrid) return null;
-        const groupType = shiftData?.group_type ?? shiftData?.groupType;
         const str = (v?: string | null) => (v?.trim() ? v : null);
+        const rawSub = (shiftData as any)?.shift_subgroup;
+        const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
+        const rawSg = sub?.shift_groups;
+        const sg = Array.isArray(rawSg) ? rawSg[0] : rawSg;
+
         const byField: Record<ShiftIdentityField, { label: string; value: React.ReactNode }> = {
             org: { label: 'Org', value: str(organization) ?? str(shiftData?.organizations?.name) },
             dept: { label: 'Dept', value: str(department) ?? str(shiftData?.departments?.name) },
@@ -448,18 +374,10 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                 label: 'Group',
                 value:
                     str(group) ??
+                    str(shiftGroup?.name) ??
                     str(shiftData?.group) ??
-                    str(shiftData?.roster_group_name) ??
-                    (() => {
-                        const rawSub = (shiftData as any)?.roster_subgroup;
-                        const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
-                        const rawRg = sub?.roster_groups ?? sub?.roster_group;
-                        const rg = Array.isArray(rawRg) ? rawRg[0] : rawRg;
-                        return rg?.name ? str(rg.name) : null;
-                    })() ??
-                    (groupType
-                        ? GROUP_DISPLAY_NAMES[groupType as keyof typeof GROUP_DISPLAY_NAMES] ?? groupType
-                        : null),
+                    str(shiftData?.group_name) ??
+                    str(sg?.name),
             },
             subGroup: {
                 label: 'Sub-Group',
@@ -468,12 +386,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                     str(shiftData?.sub_group_name) ??
                     str(shiftData?.subGroupName) ??
                     str(shiftData?.subGroup) ??
-                    str(shiftData?.roster_subgroup_name) ??
-                    (() => {
-                        const rawSub = (shiftData as any)?.roster_subgroup;
-                        const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
-                        return sub?.name ? str(sub.name) : null;
-                    })(),
+                    str(sub?.name),
             },
             role: { label: 'Role', value: str(role) ?? str(shiftData?.roles?.name) },
             // An unfilled shift is a real state, not a missing value, so it reads
@@ -500,13 +413,13 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
         return order.map((field) => byField[field]).filter(Boolean);
     }, [
         identityGrid, identityFields, organization, department, subDepartment, group, subGroup, role,
-        employeeName, shiftData,
+        employeeName, shiftData, shiftGroup,
     ]);
     // Several of these cards can share a page (an offers inbox, a swap list),
     // so the collapsible regions need ids that are unique per instance for
     // aria-controls to resolve to the right panel.
     const sectionIdBase = React.useId();
-    const theme = getTheme();
+    const theme = { cardBg: 'dept-card-glass-base group-card-glass' };
 
     const breadcrumbs = (
         <div className={cn(
@@ -628,7 +541,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                     !isFlat && cn(cardTokens.shell, cardTokens.pad, 'border'),
                     // No border. `isFlat` has always promised to remove it, but
                     // it added `border border-border/40` — and the width was
-                    // all the `.dept-card-glass-*` rules needed, since they set
+                    // all the group glass rules needed, since they set
                     // `border-<colour>` with `!important`. The result was a
                     // coloured hairline down the left and along the bottom of
                     // every embedded card, tracking the container's radius
@@ -636,9 +549,10 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                     isFlat && 'rounded-xl p-4 border-0 dept-card-glass-flat',
                     className
                 )}
-                style={!isFlat ? {
-                    borderColor: isCardPast ? 'rgba(100, 116, 139, 0.25)' : `${theme.color}40`,
-                } : undefined}
+                style={{
+                    ...toneStyle,
+                    ...(!isFlat && { borderColor: isCardPast ? 'rgba(100, 116, 139, 0.25)' : 'rgb(var(--gc) / 0.25)' }),
+                }}
             >
                 {/* Header: Role & Assignee Subtitle. Omitted entirely when the
                     caller leads with `identityCells` — those carry the same
@@ -1204,6 +1118,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                 onClick && !isFlat && !isCardPast && cardTokens.interactive,
                 className
             )}
+            style={toneStyle}
         >
             {content}
         </div>

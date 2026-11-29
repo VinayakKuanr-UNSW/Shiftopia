@@ -6,7 +6,7 @@ import {
   Loader2,
   MoreHorizontal,
   Edit2,
-  Trash2,
+  Archive,
   Ban,
   ChevronDown,
   ChevronRight,
@@ -38,19 +38,12 @@ import { useAllTemplates } from '@/modules/templates/hooks/queries/useTemplateQu
 
 import {
   RenameSubGroupDialog,
-  DeleteSubGroupDialog
+  ArchiveSubGroupDialog,
 } from '@/modules/rosters/ui/dialogs/SubGroupActionsDialogs';
-import {
-  describeSubgroupDeletion,
-  describeSubgroupRename,
-  formatRange,
-} from '@/modules/rosters/ui/dialogs/rosterChangeCopy';
-import {
-  deleteRosterSubgroup,
-  renameRosterSubgroup,
-  type SubgroupScope,
-} from '@/modules/rosters/api/rosterSubgroups.api';
-import { hasFixedSubgroup } from '@/modules/rosters/domain/subgroupRules';
+import { hasFixedSubgroup, isLockedSubgroup } from '@/modules/rosters/domain/subgroupRules';
+import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
+import { soleId } from '@/platform/auth/scope-narrowing';
 import { SmartShiftCard, type ComplianceInfo } from '@/modules/rosters/ui/components/SmartShiftCard';
 import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCardOverflowMenu';
 // Named import, not `import * as`: react-refresh cannot reliably re-bind a
@@ -60,10 +53,7 @@ import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCard
 import { RosterCellAddButton } from '@/modules/rosters/ui/components/RosterCellAddButton';
 import { GroupStatsSummary } from '@/modules/rosters/ui/components/GroupStatsSummary';
 import { RosterEmptyState } from '@/modules/rosters/ui/components/RosterEmptyState';
-import {
-  Shift,
-  TemplateGroupType,
-} from '@/modules/rosters/api/shifts.api';
+import { Shift, isValidUuid } from '@/modules/rosters/api/shifts.api';
 import { useRosterStructure } from '@/modules/rosters/state/useRosterStructure';
 import { useToast } from '@/modules/core/hooks/use-toast';
 import { useTheme } from '@/modules/core/contexts/ThemeContext';
@@ -77,7 +67,7 @@ import {
   patchLists,
 } from '@/modules/rosters/state/useRosterShifts';
 import {
-  useDeleteSubGroup,
+  useArchiveSubGroup,
   useRenameSubGroup,
 } from '@/modules/rosters/state/useRosterMutations';
 import { computeShiftUrgency, isOnBidding } from '../../domain/bidding-urgency';
@@ -111,7 +101,6 @@ import { isShiftLocked } from '@/modules/rosters/domain/shift-locking.utils';
 
 import { canDragShift, canDropOnTarget } from '@/modules/rosters/utils/dnd.utils';
 import { ToastAction } from '@/modules/core/ui/primitives/toast';
-import { ALL_GROUP_TYPES } from '@/modules/rosters/domain/projections/constants';
 import { ShiftExpandDialog } from '@/modules/rosters/ui/dialogs/ShiftExpandDialog';
 import { ShiftAuditDialog } from '@/modules/rosters/ui/dialogs/ShiftAuditDialog';
 import { CancelShiftDialog, type CancelShiftTarget } from '@/modules/rosters/ui/dialogs/CancelShiftDialog';
@@ -131,7 +120,8 @@ type DragItem = ShiftDragItem;
 
 interface DraggableShiftCardProps {
   shift: ShiftDisplay;
-  groupType: TemplateGroupType | 'unassigned';
+  groupId: string;
+  subGroupId: string;
   subGroupName: string;
   children: React.ReactNode;
   disabled?: boolean;
@@ -142,7 +132,8 @@ interface DraggableShiftCardProps {
 
 const DraggableShiftCardActive: React.FC<DraggableShiftCardProps> = React.memo(({
   shift,
-  groupType,
+  groupId,
+  subGroupId,
   subGroupName,
   children,
   disabled,
@@ -152,7 +143,9 @@ const DraggableShiftCardActive: React.FC<DraggableShiftCardProps> = React.memo((
     type: DND_SHIFT_TYPE,
     item: {
       shiftId: shift.id,
-      sourceGroupType: groupType,
+      sourceGroupId: groupId,
+      sourceSubGroupId: subGroupId,
+      sourceGroupType: groupId,
       sourceSubGroup: subGroupName,
       shiftDate: shift.rawShift.shift_date,
       startTime: shift.startTime,
@@ -164,7 +157,7 @@ const DraggableShiftCardActive: React.FC<DraggableShiftCardProps> = React.memo((
     collect: (monitor) => ({
       isDragging: monitor.isDragging(),
     }),
-  }), [shift.id, groupType, subGroupName, disabled, shift.status, shift.isCancelled]);
+  }), [shift.id, groupId, subGroupId, subGroupName, disabled, shift.status, shift.isCancelled]);
 
   return (
     <div
@@ -193,13 +186,25 @@ const DraggableShiftCard: React.FC<DraggableShiftCardProps> = ({ active = true, 
 // DROPPABLE CELL WRAPPER
 // ============================================================================
 
-interface DroppableCellProps {
-  groupType: TemplateGroupType | 'unassigned';
-  subGroupName: string;
+interface ShiftDropTarget {
   groupId: string;
+  groupName: string;
+  groupColor: string;
   subGroupId: string;
+  subGroupName: string;
   date: string;
-  onDrop: (item: DragItem, targetGroupType: TemplateGroupType | 'unassigned', targetSubGroup: string, targetDate: string, targetGroupId: string, targetSubGroupId: string) => void;
+  isUnassigned?: boolean;
+}
+
+interface DroppableCellProps {
+  groupId: string;
+  groupName: string;
+  groupColor: string;
+  isUnassigned?: boolean;
+  subGroupId: string;
+  subGroupName: string;
+  date: string;
+  onDrop: (item: DragItem, target: ShiftDropTarget) => void;
   children: React.ReactNode;
   className?: string;
   disabled?: boolean;
@@ -211,10 +216,12 @@ interface DroppableCellProps {
 }
 
 const DroppableCellActive: React.FC<DroppableCellProps> = ({
-  groupType,
-  subGroupName,
   groupId,
+  groupName,
+  groupColor,
+  isUnassigned,
   subGroupId,
+  subGroupName,
   date,
   onDrop,
   children,
@@ -234,10 +241,12 @@ const DroppableCellActive: React.FC<DroppableCellProps> = ({
     accept: DND_SHIFT_TYPE,
     drop: (item: DragItem) => {
       if (disabled) return;
-      const movingGroup = item.sourceGroupType !== groupType || item.sourceSubGroup !== subGroupName;
+      const movingGroup = item.sourceSubGroupId
+        ? item.sourceSubGroupId !== subGroupId
+        : (item.sourceGroupType !== groupId || item.sourceSubGroup !== subGroupName);
       const movingDate = item.shiftDate !== date;
       if (movingGroup || movingDate) {
-        onDrop(item, groupType, subGroupName, date, groupId, subGroupId);
+        onDrop(item, { groupId, groupName, groupColor, subGroupId, subGroupName, date, isUnassigned });
       }
     },
     canDrop: (item: DragItem) => {
@@ -259,7 +268,7 @@ const DroppableCellActive: React.FC<DroppableCellProps> = ({
       isOver: monitor.isOver(),
       canDrop: monitor.canDrop(),
     }),
-  }), [groupType, subGroupName, groupId, subGroupId, date, onDrop, disabled, isPastDate]);
+  }), [groupId, groupName, groupColor, isUnassigned, subGroupId, subGroupName, date, onDrop, disabled, isPastDate]);
 
   return (
     <div
@@ -384,13 +393,15 @@ interface GroupModeViewProps {
   templateStartDate?: Date;
   templateEndDate?: Date;
   onNavigateToMonth?: (date: Date) => void;
-  onAddShift?: (
-    groupName: string,
-    subGroupName: string,
-    groupColor: string,
-    date?: Date,
-    rosterId?: string
-  ) => void;
+  onAddShift?: (target: {
+    groupId: string;
+    groupName: string;
+    subGroupId: string;
+    subGroupName: string;
+    groupColor: string;
+    date?: Date;
+    subDepartmentId?: string;
+  }) => void;
   // Bulk Mode
   isBulkMode: boolean;
   /** Shifts data from parent useRosterShifts hook. Required for presentational mode. */
@@ -410,8 +421,11 @@ interface GroupModeViewProps {
 interface VisualGroup {
   id: string;
   name: string;
-  type: TemplateGroupType | 'unassigned';
   color: string;
+  sortOrder: number;
+  systemKey: 'office' | null;
+  archived?: boolean;
+  isUnassigned?: boolean;
   subGroups: VisualSubGroup[];
   /** Phase-2: staffing coverage from projection (used by CoverageSignalBar) */
   coverage?: CoverageHealth;
@@ -422,6 +436,10 @@ interface VisualGroup {
 interface VisualSubGroup {
   id: string;
   name: string;
+  subDepartmentId?: string | null;
+  subDepartmentName?: string | null;
+  systemKey?: 'administration' | null;
+  archived?: boolean;
   shifts: Record<string, ShiftDisplay[]>;
 }
 
@@ -437,7 +455,7 @@ interface ShiftDisplay {
   isOnBidding: boolean;
   isTrading: boolean;
   isCancelled: boolean;
-  groupColor: string; // For shift card coloring
+  groupColor: string; // Palette token for shift card coloring
   subGroup?: string; // Added for card display
   assignedEmployeeId?: string | null;
   rawShift: Shift;
@@ -446,107 +464,11 @@ interface ShiftDisplay {
   assignmentOutcome?: string;
 }
 
-/* ============================================================
-   GROUP COLOR CONFIG - Used for shift cards
-   ============================================================ */
-const GROUP_COLORS: Record<TemplateGroupType, {
-  card: string;
-  cardBorder: string;
-  badge: string;
-  accent: string;
-}> = {
-  convention_centre: {
-    card: 'bg-blue-500/10 hover:bg-blue-500/15',
-    cardBorder: 'border-l-blue-500',
-    badge: 'bg-blue-100 text-blue-700 border-blue-200',
-    accent: 'blue',
-  },
-  exhibition_centre: {
-    card: 'bg-emerald-500/10 hover:bg-emerald-500/15',
-    cardBorder: 'border-l-emerald-500',
-    badge: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    accent: 'emerald',
-  },
-  theatre: {
-    card: 'bg-red-500/10 hover:bg-red-500/15',
-    cardBorder: 'border-l-red-500',
-    badge: 'bg-red-100 text-red-700 border-red-200',
-    accent: 'red',
-  },
-  the_cutaway: {
-    card: 'bg-amber-500/10 hover:bg-amber-500/15',
-    cardBorder: 'border-l-amber-500',
-    badge: 'bg-amber-100 text-amber-700 border-amber-200',
-    accent: 'amber',
-  },
-  office: {
-    card: 'bg-cyan-500/10 hover:bg-cyan-500/15',
-    cardBorder: 'border-l-cyan-500',
-    badge: 'bg-cyan-100 text-cyan-700 border-cyan-200',
-    accent: 'cyan',
-  },
-};
-
-/* ============================================================
-   GLASSMORPHISM STYLES
-   ============================================================ */
-const GLASS_STYLES: Record<TemplateGroupType, {
-  container: string;
-  header: string;
-  headerText: string;
-  accent: string;
-}> = {
-  convention_centre: {
-    container: 'bg-white dark:bg-blue-500/5 backdrop-blur-xl border border-blue-200 dark:border-blue-500/20 shadow-sm',
-    header: 'bg-gradient-to-r from-blue-700 to-blue-600 dark:from-blue-600/90 dark:to-blue-500/80 backdrop-blur-md border-b border-blue-400/30',
-    headerText: 'text-white',
-    accent: 'blue',
-  },
-  exhibition_centre: {
-    container: 'bg-white dark:bg-emerald-500/5 backdrop-blur-xl border border-emerald-200 dark:border-emerald-500/20 shadow-sm',
-    header: 'bg-gradient-to-r from-emerald-700 to-emerald-600 dark:from-emerald-600/90 dark:to-emerald-500/80 backdrop-blur-md border-b border-emerald-400/30',
-    headerText: 'text-white',
-    accent: 'emerald',
-  },
-  theatre: {
-    container: 'bg-white dark:bg-red-500/5 backdrop-blur-xl border border-red-200 dark:border-red-500/20 shadow-sm',
-    header: 'bg-gradient-to-r from-red-700 to-red-600 dark:from-red-600/90 dark:to-red-500/80 backdrop-blur-md border-b border-red-400/30',
-    headerText: 'text-white',
-    accent: 'red',
-  },
-  the_cutaway: {
-    container: 'bg-white dark:bg-amber-500/5 backdrop-blur-xl border border-amber-200 dark:border-amber-500/20 shadow-sm',
-    header: 'bg-gradient-to-r from-amber-700 to-amber-600 dark:from-amber-600/90 dark:to-amber-500/80 backdrop-blur-md border-b border-amber-400/30',
-    headerText: 'text-white',
-    accent: 'amber',
-  },
-  office: {
-    container: 'bg-white dark:bg-cyan-500/5 backdrop-blur-xl border border-cyan-200 dark:border-cyan-500/20 shadow-sm',
-    header: 'bg-gradient-to-r from-cyan-800 to-cyan-700 dark:from-cyan-600/90 dark:to-cyan-500/80 backdrop-blur-md border-b border-cyan-400/30',
-    headerText: 'text-white',
-    accent: 'cyan',
-  },
-};
-
-// Unassigned group style (separate to avoid type conflicts)
-const UNASSIGNED_GLASS_STYLE = {
-  container: 'bg-white dark:bg-gray-500/5 backdrop-blur-xl border border-slate-300 dark:border-gray-500/30 border-dashed shadow-sm',
-  header: 'bg-gradient-to-r from-slate-700 to-slate-600 dark:from-gray-600/90 dark:to-gray-500/80 backdrop-blur-md border-b border-slate-400/30 dark:border-gray-400/30',
-  headerText: 'text-white',
-  accent: 'gray',
-};
-
-// Default sub-groups per group type - Empty by default, populated by templates
-
-// Human-readable group names
-const GROUP_DISPLAY_NAMES: Record<TemplateGroupType | 'unassigned', string> = {
-  convention_centre: 'Convention Centre',
-  exhibition_centre: 'Exhibition Centre',
-  theatre: 'Theatre',
-  the_cutaway: 'The Cutaway',
-  office: 'Office',
-  unassigned: 'Unassigned',
-};
+/** Shared CSS-variable container & header classes for any 14-token group colour. */
+const DYNAMIC_GROUP_CONTAINER =
+  'bg-white dark:bg-[rgb(var(--gc)/0.05)] backdrop-blur-xl border border-[rgb(var(--gc)/0.3)] dark:border-[rgb(var(--gc)/0.2)] shadow-sm';
+const DYNAMIC_GROUP_HEADER =
+  'bg-gradient-to-r from-[rgb(var(--gc-strong))] to-[rgb(var(--gc))] dark:from-[rgb(var(--gc)/0.9)] dark:to-[rgb(var(--gc)/0.75)] backdrop-blur-md border-b border-[rgb(var(--gc)/0.35)]';
 
 /* ============================================================
    COVERAGE SIGNAL BAR — segmented LED strip for group headers
@@ -680,14 +602,16 @@ interface GroupSectionProps {
     date: Date
   ) => React.ReactNode;
   handleAddShift: (group: VisualGroup, subGroup: VisualSubGroup, date: Date) => void;
-  handleShiftDrop: (item: DragItem, targetGroupType: TemplateGroupType | 'unassigned', targetSubGroup: string, targetDate: string, targetGroupId: string, targetSubGroupId: string) => void;
+  handleShiftDrop: (item: DragItem, target: ShiftDropTarget) => void;
   handleEmployeeDrop: (shiftId: string, dragItem: EmployeeDragItem) => void;
-  setActiveSubGroup: (subGroup: { id: string; name: string; groupExternalId: string } | null) => void;
+  setActiveSubGroup: (subGroup: { id: string; name: string; groupName: string } | null) => void;
   setIsRenameOpen: (open: boolean) => void;
-  setIsDeleteOpen: (open: boolean) => void;
+  setIsArchiveOpen: (open: boolean) => void;
   getSubGroupTemplateLabel: (subGroup: VisualSubGroup) => string | null;
-  /** Why Rename / Delete are unavailable right now, or null when they are. */
+  /** Why Rename / Archive are unavailable right now, or null when they are. */
   subGroupActionsBlockedReason: string | null;
+  /** True when >1 sub-department (or all) is in scope, so colliding subgroup names show their sub-department. */
+  isMultiSubDepartmentView: boolean;
 
   // Persisted collapse props
   isInitiallyCollapsed: boolean;
@@ -712,14 +636,18 @@ const GroupSection: React.FC<GroupSectionProps> = ({
   handleEmployeeDrop,
   setActiveSubGroup,
   setIsRenameOpen,
-  setIsDeleteOpen,
+  setIsArchiveOpen,
   getSubGroupTemplateLabel,
   subGroupActionsBlockedReason,
+  isMultiSubDepartmentView,
   isInitiallyCollapsed,
   onToggleCollapse,
   jurisdiction,
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(isInitiallyCollapsed);
+  const groupIndex = useShiftGroupIndex();
+  const liveColor = group.isUnassigned ? null : (groupIndex.byId.get(group.id)?.color ?? group.color);
+  const toneStyle = useMemo(() => groupToneStyle(liveColor), [liveColor]);
 
   // Sync with prop changes
   useEffect(() => {
@@ -734,14 +662,23 @@ const GroupSection: React.FC<GroupSectionProps> = ({
     });
   };
 
-  const glassStyle = group.type === 'unassigned'
-    ? UNASSIGNED_GLASS_STYLE
-    : GLASS_STYLES[group.type as TemplateGroupType] ?? UNASSIGNED_GLASS_STYLE;
+  const duplicateSubGroupNames = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const sg of group.subGroups) {
+      const key = sg.name.trim().toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const dups = new Set<string>();
+    for (const [key, count] of counts) {
+      if (count > 1) dups.add(key);
+    }
+    return dups;
+  }, [group.subGroups]);
 
   const summaryCellsForGroup = useMemo((): any[] => {
     if (!summaryData) return [];
-    return Array.from(summaryData.values()).filter((cell: any) => cell.group_type === group.type);
-  }, [summaryData, group.type]);
+    return Array.from(summaryData.values()).filter((cell: any) => cell.group_id === group.id);
+  }, [summaryData, group.id]);
 
   const totalShifts: number = useMemo(() => {
     if (summaryData) {
@@ -779,24 +716,26 @@ const GroupSection: React.FC<GroupSectionProps> = ({
 
 
   const filteredShiftsForStats = useMemo(() =>
-    externalShifts.filter(s => s.group_type === group.type),
-    [externalShifts, group.type]
+    externalShifts.filter(s => (s.group_id ?? s.shift_subgroup?.group_id ?? null) === group.id),
+    [externalShifts, group.id]
   );
 
   return (
     <div
       className={cn(
         'rounded-2xl overflow-hidden [contain:layout]',
-        glassStyle.container,
+        DYNAMIC_GROUP_CONTAINER,
+        group.isUnassigned && 'border-dashed',
         !isCollapsed && isShiftsLoading && group.subGroups.length === 0 ? 'min-h-[420px]' : ''
       )}
       style={{
+        ...toneStyle,
         contentVisibility: 'auto' as any,
         containIntrinsicSize: isCollapsed ? 'auto 54px' : 'auto 600px',
       }}
     >
       {/* Group Header with Collapse Toggle + Stats */}
-      <div className={cn('px-5 py-3', glassStyle.header)}>
+      <div className={cn('px-5 py-3', DYNAMIC_GROUP_HEADER)}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             {/* Collapse Toggle Button */}
@@ -813,10 +752,15 @@ const GroupSection: React.FC<GroupSectionProps> = ({
               )}
             </button>
             <div className="w-3 h-3 rounded-full bg-white shadow-sm" />
-            <div>
-              <h3 className={cn('text-[15px] font-bold tracking-wide leading-tight drop-shadow-sm', glassStyle.headerText)}>
+            <div className="flex items-center gap-2">
+              <h3 className="text-[15px] font-bold tracking-wide leading-tight drop-shadow-sm text-white">
                 {group.name}
               </h3>
+              {group.archived && (
+                <Badge className="bg-white/20 border-white/30 text-white text-[11px] font-semibold px-1.5 py-0">
+                  Archived
+                </Badge>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -937,6 +881,17 @@ const GroupSection: React.FC<GroupSectionProps> = ({
               }
               renderRow={(subGroup) => {
                 const templateLabel = getSubGroupTemplateLabel(subGroup);
+                const showSubDeptTag = Boolean(
+                  subGroup.subDepartmentName &&
+                  (isMultiSubDepartmentView || duplicateSubGroupNames.has(subGroup.name.trim().toLowerCase())),
+                );
+                const canMutateSubGroup =
+                  !hasFixedSubgroup(group) &&
+                  !isLockedSubgroup(subGroup) &&
+                  !group.isUnassigned &&
+                  !group.archived &&
+                  !subGroup.archived &&
+                  isValidUuid(subGroup.id);
                 return (
                   <>
                     <div role="cell" className="sticky left-0 z-20 border-r border-slate-300 dark:border-border px-4 py-3 sticky-subgroup-cell shadow-[2px_0_6px_-2px_rgba(0,0,0,0.15)] transition-colors group">
@@ -945,6 +900,14 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                           <span className="text-[13px] font-semibold text-slate-800 dark:text-foreground/90 group-hover:text-slate-950 dark:group-hover:text-foreground transition-colors overflow-hidden text-ellipsis whitespace-nowrap">
                             {subGroup.name}
                           </span>
+                          {showSubDeptTag && (
+                            <span
+                              className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[160px] leading-tight mt-0.5"
+                              title={`Sub-department: ${subGroup.subDepartmentName}`}
+                            >
+                              {subGroup.subDepartmentName}
+                            </span>
+                          )}
                           {templateLabel && (
                             <span
                               className="text-[11px] font-normal italic text-slate-600 dark:text-slate-400/70 truncate max-w-[130px] leading-tight mt-0.5"
@@ -954,8 +917,8 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                             </span>
                           )}
                         </div>
-                        {/* Office has one fixed sub-group (Administration): nothing to rename, clone or delete. */}
-                        {!hasFixedSubgroup(group.type) && (
+                        {/* Office's locked Administration subgroup (system_key) cannot be renamed or archived. */}
+                        {canMutateSubGroup && (
                         <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
@@ -978,7 +941,7 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                               setActiveSubGroup({
                                 id: subGroup.id,
                                 name: subGroup.name,
-                                groupExternalId: group.type || ''
+                                groupName: group.name,
                               });
                               setIsRenameOpen(true);
                             }}
@@ -988,19 +951,19 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                           </DropdownMenuItem>
                           <DropdownMenuSeparator className="bg-white/10" />
                           <DropdownMenuItem
-                            className="gap-2 text-red-500 focus:text-red-500 focus:bg-red-500/10 cursor-pointer"
+                            className="gap-2 text-amber-400 focus:text-amber-300 focus:bg-amber-500/10 cursor-pointer"
                             disabled={!!subGroupActionsBlockedReason}
                             onClick={() => {
                               setActiveSubGroup({
                                 id: subGroup.id,
                                 name: subGroup.name,
-                                groupExternalId: group.type || ''
+                                groupName: group.name,
                               });
-                              setIsDeleteOpen(true);
+                              setIsArchiveOpen(true);
                             }}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Delete
+                            <Archive className="h-3.5 w-3.5" />
+                            Archive
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -1051,13 +1014,15 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                           // Active Cell Content - Shifts and Add button
                           <DroppableCell
                             active={isDnDModeActive}
-                            groupType={group.type}
-                            subGroupName={subGroup.name}
                             groupId={group.id}
+                            groupName={group.name}
+                            groupColor={liveColor ?? group.color}
+                            isUnassigned={group.isUnassigned}
                             subGroupId={subGroup.id}
+                            subGroupName={subGroup.name}
                             date={dateKey}
                             onDrop={handleShiftDrop}
-                            disabled={isBulkMode || !canEdit || cellIsPast || !isDnDModeActive}
+                            disabled={isBulkMode || !canEdit || cellIsPast || !isDnDModeActive || !!group.archived || !!subGroup.archived}
                             className="flex flex-col gap-1.5 min-h-[80px] h-full relative"
                           >
                             <GroupCellShiftList
@@ -1071,7 +1036,8 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                                 <DraggableShiftCard
                                   active={isDnDModeActive}
                                   shift={shift}
-                                  groupType={group.type}
+                                  groupId={group.id}
+                                  subGroupId={subGroup.id}
                                   subGroupName={subGroup.name}
                                   disabled={
                                     isBulkMode ||
@@ -1276,7 +1242,7 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   }, [externalShifts]);
 
   const handleShiftDrop = useCallback(
-    async (item: DragItem, targetGroupType: TemplateGroupType | 'unassigned', targetSubGroup: string, targetDate: string, targetGroupId: string, targetSubGroupId: string) => {
+    async (item: DragItem, target: ShiftDropTarget) => {
       // Find the shift in our data
       const shift = externalShiftsRef.current.find(s => s.id === item.shiftId);
       if (!shift) {
@@ -1288,6 +1254,8 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
         return;
       }
 
+      const movingToRealSubgroup = !target.isUnassigned && isValidUuid(target.subGroupId);
+
       // ── Optimistic cache update (instant UI feedback) ──
       const snapshot = snapshotLists(queryClient);
       patchLists(queryClient, (old) =>
@@ -1295,28 +1263,28 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
           s.id === item.shiftId
             ? {
               ...s,
-              ...(targetDate !== item.shiftDate ? { shift_date: targetDate } : {}),
-              group_type: targetGroupType === 'unassigned' ? null : targetGroupType,
-              sub_group_name: targetSubGroup === 'Unassigned' ? null : targetSubGroup,
-              shift_group_id: targetGroupType === 'unassigned' ? null : targetGroupId,
+              ...(target.date !== item.shiftDate ? { shift_date: target.date } : {}),
+              ...(movingToRealSubgroup ? {
+                subgroup_id: target.subGroupId,
+                group_id: target.groupId,
+                group_name: target.groupName,
+                group_color: target.groupColor,
+                sub_group_name: target.subGroupName,
+              } : {}),
             }
             : s,
         ) as any,
       );
 
       // --- Compliance-gated check for ALL shifts on date change ---
-      // Routes through the unified executeAssignShift command which runs:
-      //   Assigned shifts: full V2 compliance (all 12 rules incl. R01 overlap)
-      //   Unassigned shifts: skeleton compliance (R02 min duration, R08 meal break)
-      if (targetDate !== item.shiftDate) {
+      if (target.date !== item.shiftDate) {
         const result = await executeAssignShift({
           shiftId: shift.id,
           employeeId: undefined as any,   // preserve current assignment
-          targetDate,
+          targetDate: target.date,
         });
 
         if (!result.success) {
-          // ── Rollback: compliance rejected the move ──
           rollbackLists(queryClient, snapshot);
           toast({
             title: 'Move Blocked',
@@ -1326,7 +1294,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
           return;
         }
 
-        // Surface advisory warnings (non-blocking)
         if (result.advisories && result.advisories.length > 0) {
           toast({
             title: 'Warning',
@@ -1336,29 +1303,19 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
       }
 
       try {
-        // Capture previous state for Undo
         const prevData = {
-          groupType: shift.group_type || null,
-          subGroupName: shift.sub_group_name || null,
-          shiftGroupId: shift.shift_group_id || null,
-          rosterSubgroupId: (shift as any).roster_subgroup_id || shift.shift_subgroup_id || null,
+          subgroupId: shift.subgroup_id ?? shift.shift_subgroup?.id ?? null,
           shiftDate: shift.shift_date || null,
         };
 
-        // If the shift is dropped into the 'unassigned' bucket in Group Mode, 
-        // we do NOT want to null out its roster_subgroup_id / group_type as this violates NOT NULL constraints.
-        // It simply gets unassigned from whatever employee or stays unassigned.
-        await shiftsCommands.moveShift(item.shiftId, {
-          groupType: targetGroupType === 'unassigned' ? undefined : targetGroupType,
-          subGroupName: targetSubGroup === 'Unassigned' ? undefined : targetSubGroup,
-          shiftGroupId: targetGroupType === 'unassigned' ? undefined : targetGroupId,
-          rosterSubgroupId: targetGroupType === 'unassigned' ? undefined : targetSubGroupId,
-          // Date change already applied by executeAssignShift above — only pass
-          // non-date group metadata changes to moveShift to avoid double-write.
-          shiftDate: null,
-        });
+        if (movingToRealSubgroup) {
+          await shiftsCommands.moveShift(item.shiftId, {
+            subgroupId: target.subGroupId,
+            // Date change already applied by executeAssignShift above.
+            shiftDate: null,
+          });
+        }
 
-        // Store for Undo
         setLastShiftMove({
           shiftId: item.shiftId,
           prevData,
@@ -1366,7 +1323,7 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
 
         toast({
           title: 'Shift Moved',
-          description: `Shift moved to ${targetGroupType === 'unassigned' ? 'Unassigned' : GROUP_DISPLAY_NAMES[targetGroupType]} / ${targetSubGroup}${targetDate !== item.shiftDate ? ` on ${targetDate}` : ''}`,
+          description: `Shift moved to ${target.groupName} / ${target.subGroupName}${target.date !== item.shiftDate ? ` on ${target.date}` : ''}`,
           action: (
             <ToastAction altText="Undo" onClick={handleUndoMove}>
               Undo
@@ -1374,7 +1331,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
           ),
         });
       } catch (error) {
-        // ── Rollback: moveShift failed ──
         rollbackLists(queryClient, snapshot);
         toast({
           title: 'Failed to move shift',
@@ -1382,12 +1338,12 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
           variant: 'destructive',
         });
       } finally {
-        // Always reconcile with the server
         queryClient.invalidateQueries({ queryKey: shiftKeys.lists });
+        queryClient.invalidateQueries({ queryKey: shiftKeys.summaries });
         queryClient.invalidateQueries({ queryKey: shiftKeys.detail(item.shiftId) });
       }
     },
-    [queryClient, toast]
+    [queryClient, toast, setLastShiftMove, handleUndoMove]
   );
 
   // ==================== REFS FOR CLOSURE STABILITY ====================
@@ -1528,11 +1484,11 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   const [emergencyAlertMessage] = useState('');
 
   // ==================== SUB-GROUP ACTIONS STATE ====================
-  const [activeSubGroup, setActiveSubGroup] = useState<{ id: string, name: string, groupExternalId: string } | null>(null);
+  const [activeSubGroup, setActiveSubGroup] = useState<{ id: string; name: string; groupName: string } | null>(null);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isArchiveOpen, setIsArchiveOpen] = useState(false);
 
-  const deleteSubGroupMutation = useDeleteSubGroup();
+  const archiveSubGroupMutation = useArchiveSubGroup();
   const renameSubGroupMutation = useRenameSubGroup();
 
 
@@ -1613,32 +1569,19 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
     }
   );
 
-  // Sub-group Rename / Delete act on ONE sub-department's roster. With
-  // several in scope the grid merges their rows, and acting on "the first" would
-  // quietly change one team and not the others — so the actions ask for one.
-  const singleSubDepartmentId = selectedSubDepartmentIds.length === 1 ? selectedSubDepartmentIds[0] : null;
+  // Sub-group Rename / Archive act on ONE sub-department's list. Require exactly
+  // one sub-department in scope so we never silently target one team out of many.
+  const singleSubDepartmentId = soleId(selectedSubDepartmentIds);
+  const isMultiSubDepartmentView = selectedSubDepartmentIds.length !== 1;
   const subGroupActionsBlockedReason = useMemo((): string | null => {
-    if (!organizationId || !departmentId || selectedDepartmentIds.length > 1) {
-      return 'Choose one department to change its sub-groups.';
+    if (!organizationId) {
+      return 'Choose an organisation to change its sub-groups.';
     }
     if (!singleSubDepartmentId) {
       return 'Choose one sub-department in the scope filter to change its sub-groups.';
     }
-    if (!dateRangeStart || !dateRangeEnd) return 'There are no days in view.';
     return null;
-  }, [organizationId, departmentId, selectedDepartmentIds.length, singleSubDepartmentId, dateRangeStart, dateRangeEnd]);
-
-  const subGroupScopeFor = (groupExternalId: string): SubgroupScope | null =>
-    subGroupActionsBlockedReason || !organizationId || !departmentId || !singleSubDepartmentId || !dateRangeStart || !dateRangeEnd
-      ? null
-      : {
-          organizationId,
-          departmentId,
-          subDepartmentId: singleSubDepartmentId,
-          groupExternalId,
-          startDate: dateRangeStart,
-          endDate: dateRangeEnd,
-        };
+  }, [organizationId, singleSubDepartmentId]);
 
   // Surface only roster fetch errors to the console. Earlier diagnostic logs
   // here mapped over the entire roster structures array on every effect run,
@@ -1693,165 +1636,133 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
     return result;
   }, [templateMap]);
 
-  // Helper to get formatted group name
-  const getGroupName = (externalId: string | null, name: string) => {
-    if (externalId && GROUP_DISPLAY_NAMES[externalId as TemplateGroupType]) {
-      return GROUP_DISPLAY_NAMES[externalId as TemplateGroupType];
-    }
-    return name;
-  };
-
-  // ==================== BUILD VISUAL GROUPS (DYNAMIC) ====================
+  // ==================== BUILD VISUAL GROUPS (FALLBACK BEFORE WORKER) ====================
   const buildVisualGroupsFromShifts = (shifts: Shift[]): VisualGroup[] => {
+    const groupsById = new Map<string, VisualGroup>();
+    const groupIdBySubgroupId = new Map<string, string>();
+    const hasStructure = rosterStructures.some(r => r.groups.length > 0);
 
-    // 1. Build a unified structure map from the fetched roster structures
-    const groupsMap = new Map<string, {
-      id: string;
-      name: string;
-      externalId: string | null;
-      type: TemplateGroupType;
-      sortOrder: number;
-      subGroups: Map<string, { id: string; name: string; sortOrder: number }>;
-    }>();
-
-    const toCanonicalKey = (name: string, externalId: string | null): string => {
-      if (externalId && (ALL_GROUP_TYPES as string[]).includes(externalId)) {
-        return externalId;
-      }
-      return name.trim().toLowerCase().replace(/\s+/g, '_');
-    };
-
-    const ensureGroup = (id: string, name: string, externalId: string | null, sortOrder: number) => {
-      const key = toCanonicalKey(name, externalId);
-      if (!groupsMap.has(key)) {
-        let type: TemplateGroupType = 'convention_centre';
-        if ((ALL_GROUP_TYPES as string[]).includes(key)) {
-          type = key as TemplateGroupType;
-        }
-        groupsMap.set(key, {
-          id,
-          name,
-          externalId,
-          type,
-          sortOrder,
-          subGroups: new Map()
-        });
-      } else {
-        const existing = groupsMap.get(key)!;
-        if (!existing.externalId && externalId) existing.externalId = externalId;
-        if ((!existing.id || existing.id === null) && id) existing.id = id;
-      }
-      return groupsMap.get(key)!;
-    };
-
-    // Initialize with standard ICC Sydney groups
-    ALL_GROUP_TYPES.forEach((type, idx) => {
-      ensureGroup(null as any, GROUP_DISPLAY_NAMES[type], type, idx);
-    });
-
-    // Populate structure from API data
-    rosterStructures.forEach(roster => {
-      roster.groups.forEach(group => {
-        const groupEntry = ensureGroup(group.id, group.name, group.externalId, group.sortOrder);
-        group.subGroups.forEach(sg => {
-          if (!groupEntry.subGroups.has(sg.name)) {
-            groupEntry.subGroups.set(sg.name, {
-              id: sg.id,
-              name: sg.name,
-              sortOrder: sg.sortOrder
-            });
-          }
-        });
-      });
-    });
-
-    const visualGroups: VisualGroup[] = [];
-    const sortedGroups = Array.from(groupsMap.values()).sort((a, b) => a.sortOrder - b.sortOrder);
-
-    sortedGroups.forEach(groupDef => {
-      const subGroups: VisualSubGroup[] = [];
-      const subGroupMap = new Map<string, { id: string, name: string, shifts: Record<string, ShiftDisplay[]> }>();
-
-      groupDef.subGroups.forEach(sg => {
-        subGroupMap.set(sg.name, { id: sg.id, name: sg.name, shifts: {} });
-      });
-
-      const groupShifts = shifts.filter(shift => {
-        const sType = (shift.group_type as TemplateGroupType) || 'convention_centre';
-        return sType === groupDef.type;
-      });
-
-      groupShifts.forEach(shift => {
-        const subGroupName = shift.sub_group_name || 'General';
-        if (!subGroupMap.has(subGroupName)) {
-          subGroupMap.set(subGroupName, {
-            id: `adhoc-${groupDef.type}-${subGroupName}`,
-            name: subGroupName,
-            shifts: {}
+    // 1. Seed from the organisation's active shift_groups + scoped shift_subgroups.
+    for (const structure of rosterStructures) {
+      for (const g of structure.groups) {
+        if (!groupsById.has(g.id)) {
+          groupsById.set(g.id, {
+            id: g.id,
+            name: g.name,
+            color: g.color,
+            sortOrder: g.sortOrder,
+            systemKey: g.systemKey,
+            archived: g.archivedAt !== null,
+            isUnassigned: false,
+            subGroups: [],
           });
         }
-
-        const sgEntry = subGroupMap.get(subGroupName)!;
-        const dateKey = shift.shift_date;
-        if (!sgEntry.shifts[dateKey]) sgEntry.shifts[dateKey] = [];
-
-        const assignedProfile = (shift as any).assigned_profiles || (shift as any).profiles;
-        let employeeName = assignedProfile
-          ? `${assignedProfile.first_name || ''} ${assignedProfile.last_name || ''}`.trim()
-          : undefined;
-
-        if (!employeeName && shift.assigned_employee_id && profileMap[shift.assigned_employee_id]) {
-          const p = profileMap[shift.assigned_employee_id];
-          employeeName = `${p.first_name} ${p.last_name}`.trim();
+        const vg = groupsById.get(g.id)!;
+        for (const sg of g.subGroups) {
+          groupIdBySubgroupId.set(sg.id, g.id);
+          if (!vg.subGroups.some(x => x.id === sg.id)) {
+            vg.subGroups.push({
+              id: sg.id,
+              name: sg.name,
+              subDepartmentId: sg.subDepartmentId,
+              subDepartmentName: sg.subDepartmentName ?? null,
+              systemKey: sg.systemKey,
+              archived: sg.archivedAt !== null,
+              shifts: {},
+            });
+          }
         }
-        if (!employeeName && shift.assigned_employee_id) employeeName = 'Assigned';
+      }
+    }
 
-        // S3: Published + assigned + assignment_outcome IS NULL (awaiting acceptance)
-        // S4: Published + assigned + assignment_outcome === 'confirmed'
-        // Do not synthesize stale values — keep null as-is.
-        const assignmentOutcome = (shift as any).assignment_outcome ?? null;
+    // 2. Place shifts by group_id + subgroup_id.
+    for (const shift of shifts) {
+      const subId = shift.subgroup_id ?? shift.shift_subgroup?.id ?? null;
+      const grpId =
+        shift.group_id ??
+        shift.shift_subgroup?.group_id ??
+        (subId ? groupIdBySubgroupId.get(subId) ?? null : null) ??
+        'unassigned';
 
-        const isPublished = ['Published', 'InProgress', 'Completed'].includes(shift.lifecycle_status || '');
-        const isDraft = shift.lifecycle_status === 'Draft';
+      let vg = groupsById.get(grpId);
+      if (!vg) {
+        const isUnassigned = grpId === 'unassigned';
+        vg = {
+          id: grpId,
+          name: isUnassigned ? 'Unassigned' : (shift.group_name ?? shift.shift_subgroup?.shift_groups?.name ?? 'Unknown Group'),
+          color: isUnassigned ? 'slate' : (shift.group_color ?? shift.shift_subgroup?.shift_groups?.color ?? 'slate'),
+          sortOrder: isUnassigned ? Number.MAX_SAFE_INTEGER : (shift.group_sort ?? Number.MAX_SAFE_INTEGER - 1),
+          systemKey: isUnassigned ? null : (shift.group_system_key ?? null),
+          archived: !isUnassigned && hasStructure,
+          isUnassigned,
+          subGroups: [],
+        };
+        groupsById.set(grpId, vg);
+      }
 
-        // Lock calculation: Check if shift start time is in the past
-        const isLocked = isShiftLocked(shift.shift_date, shift.start_time, 'roster_management', shiftZone(shift));
+      const sgName = shift.sub_group_name || shift.shift_subgroup?.name || 'General';
+      const sgKey = subId ?? `adhoc-${grpId}-${sgName}`;
+      let vsg = vg.subGroups.find(x => x.id === sgKey);
+      if (!vsg) {
+        vsg = {
+          id: sgKey,
+          name: sgName,
+          subDepartmentId: shift.sub_department_id ?? null,
+          subDepartmentName: shift.sub_departments?.name ?? null,
+          systemKey: shift.subgroup_system_key ?? null,
+          archived: !vg.isUnassigned && hasStructure && Boolean(subId),
+          shifts: {},
+        };
+        vg.subGroups.push(vsg);
+      }
 
-        sgEntry.shifts[dateKey].push({
-          id: shift.id,
-          employeeName,
-          status: getShiftStatus(shift),
-          startTime: shift.start_time,
-          endTime: shift.end_time,
-          role: (shift as any).roles?.name || 'Shift',
-          isPublished,
-          isDraft: isPublished ? false : isDraft,
-          isOnBidding: isOnBidding(shift.bidding_status),
-          isUrgent: isOnBidding(shift.bidding_status) && computeShiftUrgency(shift.shift_date, shift.start_time) === 'urgent',
-          isTrading: !!shift.trade_requested_at,
-          isCancelled: shift.is_cancelled,
-          groupColor: groupDef.type,
-          subGroup: subGroupName,
-          assignmentOutcome,
-          assignedEmployeeId: shift.assigned_employee_id,
-          rawShift: shift,
-          isLocked: isLocked, // Pass explicit lock status
-        });
+      const dateKey = shift.shift_date;
+      if (!vsg.shifts[dateKey]) vsg.shifts[dateKey] = [];
+
+      const assignedProfile = (shift as any).assigned_profiles || (shift as any).profiles;
+      let employeeName = assignedProfile
+        ? `${assignedProfile.first_name || ''} ${assignedProfile.last_name || ''}`.trim()
+        : undefined;
+
+      if (!employeeName && shift.assigned_employee_id && profileMap[shift.assigned_employee_id]) {
+        const p = profileMap[shift.assigned_employee_id];
+        employeeName = `${p.first_name} ${p.last_name}`.trim();
+      }
+      if (!employeeName && shift.assigned_employee_id) employeeName = 'Assigned';
+
+      const assignmentOutcome = (shift as any).assignment_outcome ?? null;
+      const isPublished = ['Published', 'InProgress', 'Completed'].includes(shift.lifecycle_status || '');
+      const isDraft = shift.lifecycle_status === 'Draft';
+      const isLocked = isShiftLocked(shift.shift_date, shift.start_time, 'roster_management', shiftZone(shift));
+
+      vsg.shifts[dateKey].push({
+        id: shift.id,
+        employeeName,
+        status: getShiftStatus(shift),
+        startTime: shift.start_time,
+        endTime: shift.end_time,
+        role: (shift as any).roles?.name || 'Shift',
+        isPublished,
+        isDraft: isPublished ? false : isDraft,
+        isOnBidding: isOnBidding(shift.bidding_status),
+        isUrgent: isOnBidding(shift.bidding_status) && computeShiftUrgency(shift.shift_date, shift.start_time) === 'urgent',
+        isTrading: !!shift.trade_requested_at,
+        isCancelled: shift.is_cancelled,
+        groupColor: vg.color,
+        subGroup: sgName,
+        assignmentOutcome,
+        assignedEmployeeId: shift.assigned_employee_id,
+        rawShift: shift,
+        isLocked,
       });
+    }
 
-      subGroupMap.forEach(sg => subGroups.push(sg));
-      subGroups.sort((a, b) => a.name.localeCompare(b.name));
-
-      visualGroups.push({
-        id: groupDef.id,
-        name: getGroupName(groupDef.externalId, groupDef.name),
-        type: groupDef.type,
-        color: GLASS_STYLES[groupDef.type]?.accent || 'gray',
-        subGroups
+    return Array.from(groupsById.values())
+      .filter(g => !g.isUnassigned || g.subGroups.some(sg => Object.keys(sg.shifts).length > 0))
+      .sort((a, b) => {
+        if (Boolean(a.isUnassigned) !== Boolean(b.isUnassigned)) return a.isUnassigned ? 1 : -1;
+        return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
       });
-    });
-
-    return visualGroups;
   };
 
   const getShiftStatus = (shift: Shift): ShiftDisplay['status'] => {
@@ -1861,34 +1772,28 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
     return 'Open';
   };
 
-
-  // ==================== BUILD VISUAL GROUPS (BUCKET VIEW / SUMMARY) ====================
-  // Scalability path: in the Group-mode default Bucket View the grid renders
-  // aggregate GroupSummaryCells only and never individual shift cards, so the
-  // parent skips the heavy per-shift fetch. We therefore derive the ROW
-  // structure (groups + subgroups) from the already-fetched aggregate summary
-  // instead of from `shifts` — merging the distinct (group_type, sub_group_name)
-  // pairs present in the summary with the three default template groups so the
-  // templates always render even when empty. Per-cell totals still resolve via
-  // the existing `summaryData.get(`${dateKey}::${group.type}::${subGroup.name}`)`
-  // lookup in the render path; rows just need to exist without shift data.
-
   // ==================== DERIVE VISUAL GROUPS VIA MEMO ====================
   const visualGroups = useMemo((): VisualGroup[] => {
-    // Bucket View: build rows from the aggregate summary (no shift fetch).
-    // Phase-2: when projection snapshot is available, map directly from it.
-    // Filtering is already applied upstream by useRosterProjections/applyAdvancedFilters.
     if (projection) {
       return projection.groups.map((pg): VisualGroup => ({
         id: pg.id,
         name: pg.name,
-        type: pg.type,
-        color: pg.colors.accent,
-        coverage: pg.stats.totalShifts > 0 ? { ratio: pg.stats.assignedShifts / pg.stats.totalShifts, pct: Math.min(100, Math.round((pg.stats.assignedShifts / pg.stats.totalShifts) * 100)), label: '', colorClass: '', bgClass: '' } : undefined,
+        color: pg.color,
+        sortOrder: pg.sortOrder,
+        systemKey: pg.systemKey,
+        archived: pg.archived,
+        isUnassigned: pg.isUnassigned,
+        coverage: pg.stats.totalShifts > 0
+          ? { ratio: pg.stats.assignedShifts / pg.stats.totalShifts, pct: Math.min(100, Math.round((pg.stats.assignedShifts / pg.stats.totalShifts) * 100)), label: '', colorClass: '', bgClass: '' }
+          : undefined,
         totalHours: pg.stats.totalHours,
         subGroups: pg.subGroups.map((psg): VisualSubGroup => ({
           id: psg.id,
           name: psg.name,
+          subDepartmentId: psg.subDepartmentId ?? null,
+          subDepartmentName: psg.subDepartmentName ?? null,
+          systemKey: psg.systemKey ?? null,
+          archived: psg.archived,
           shifts: Object.fromEntries(
             Object.entries(psg.shiftsByDate).map(([date, pShifts]) => [
               date,
@@ -1904,8 +1809,7 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
                 isOnBidding: ps.isOnBidding,
                 isTrading: ps.isTrading,
                 isCancelled: ps.isCancelled,
-                // groupColor stores the TemplateGroupType key so renderShiftCard can look up GROUP_COLORS
-                groupColor: ps.groupType ?? 'convention_centre',
+                groupColor: ps.groupColor ?? pg.color,
                 subGroup: ps.subGroupName ?? undefined,
                 assignedEmployeeId: ps.employeeId,
                 rawShift: ps.raw,
@@ -1918,12 +1822,9 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
       }));
     }
 
-    // Legacy fallback — used when projection is not yet available. Filtered by
-    // the shared applyAdvancedFilters (its inline copy skipped trading, role and
-    // search, so this branch filtered differently from every other view).
     if (!visibleShifts) return buildVisualGroupsFromShifts([]);
     return buildVisualGroupsFromShifts(visibleShifts);
-  }, [projection, visibleShifts, rosterStructures, profileMap, summaryData, isDnDModeActive]);
+  }, [projection, visibleShifts, rosterStructures, profileMap]);
 
   // ==================== AUTO-COLLAPSE PAST GROUPS ====================
   // A group is "all-past" when every date in the current view window falls
@@ -1957,7 +1858,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
     subGroup: VisualSubGroup,
     date: Date,
     launchSource: 'grid' | 'global' | 'edit' = 'grid',
-    specificRosterId?: string
   ): ShiftContext => {
     return {
       mode: 'group',
@@ -1965,12 +1865,11 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
       date: format(date, 'yyyy-MM-dd'),
       organizationId: organizationIdRef.current,
       organizationName: organizationNameRef.current,
-      rosterId: specificRosterId || rosterIdRef.current,
+      rosterId: rosterIdRef.current,
       departmentId: departmentIdRef.current,
       departmentName: departmentNameRef.current,
-      subDepartmentId: subDepartmentIdRef.current,
-      subDepartmentName: subDepartmentNameRef.current,
-      group_type: group.type,
+      subDepartmentId: subGroup.subDepartmentId ?? subDepartmentIdRef.current,
+      subDepartmentName: subGroup.subDepartmentName ?? subDepartmentNameRef.current,
       groupId: group.id,
       groupName: group.name,
       groupColor: group.color,
@@ -1984,14 +1883,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   const handleAddShift = async (group: VisualGroup, subGroup: VisualSubGroup, date: Date) => {
     if (!canEdit) return;
 
-
-
-    // Check if date is in the past
-    // Logic:
-    // 1. If date < today, warn user (unless overridden or admin)
-    // 2. If date is today, allow
-    // 3. If date > today, allow
-
     if (isPastInTimezone(date)) {
       toast({
         title: 'Past Date',
@@ -2000,25 +1891,21 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
       });
       return;
     }
-    // a. Check if `rosterStructures` has a roster for this specific date
-    // b. If not, Lazy Create it (or reuse existing draft)
-    // c. Pass the ID to the modal context
-
-    const dateKey = format(date, 'yyyy-MM-dd');
-    const specificRoster = rosterStructures.find(r => dateKey >= r.startDate && dateKey <= r.endDate);
-    // May be undefined on a day nobody has scheduled yet. That is no longer a
-    // blocker: sm_create_shift resolves (and creates) the day's roster from
-    // org/dept/sub-dept + shift_date via sm_resolve_roster. Passing it when we DO
-    // know it keeps the explicit path, which stacks onto the roster the grid is
-    // already showing instead of re-deriving it.
-    const specificRosterId = specificRoster?.rosterId || rosterId;
 
     if (onAddShift) {
-      onAddShift(group.name, subGroup.name, group.color, date, specificRosterId);
+      onAddShift({
+        groupId: group.id,
+        groupName: group.name,
+        subGroupId: subGroup.id,
+        subGroupName: subGroup.name,
+        groupColor: group.color,
+        date,
+        subDepartmentId: subGroup.subDepartmentId ?? undefined,
+      });
       return;
     }
 
-    const context = buildShiftContext(group, subGroup, date, 'grid', specificRosterId);
+    const context = buildShiftContext(group, subGroup, date, 'grid');
     startTransition(() => {
       openShiftForm({ context });
     });
@@ -2186,10 +2073,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
     // Strict Locking Check (Includes past TIME on current day + 4h rule)
     const isLocked = shift.isLocked;
 
-    const groupConfig = GROUP_COLORS[shift.groupColor as TemplateGroupType] || GROUP_COLORS.convention_centre;
-    const accentColor = groupConfig.accent === 'emerald' ? 'green' : groupConfig.accent;
-
-
     const hasStarted = hasStartedInTimezone(shift.rawShift.shift_date, shift.startTime, shiftZone(shift.rawShift));
 
     const menu = (
@@ -2238,7 +2121,7 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
             employeeName: shift.employeeName,
           } as Shift}
           variant="compact"
-          groupColor={accentColor}
+          groupColor={group.isUnassigned ? undefined : group.id}
           compliance={complianceMap?.[shift.id]}
           headerAction={!isBulkMode ? menu : undefined}
           isSelected={isBulkMode && selectedV8ShiftIdsSet.has(shift.id)}
@@ -2263,12 +2146,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   // gives the browser an LCP candidate within the first React commit.
   // The parent page already overlays a "Loading shifts…" indicator on top.
 
-  const activeSubGroupScope = activeSubGroup ? subGroupScopeFor(activeSubGroup.groupExternalId) : null;
-  const activeSubGroupScopeLabel = activeSubGroupScope
-    ? `${GROUP_DISPLAY_NAMES[activeSubGroupScope.groupExternalId as TemplateGroupType] ?? activeSubGroupScope.groupExternalId} · ` +
-      formatRange(activeSubGroupScope.startDate, activeSubGroupScope.endDate)
-    : '';
-
   // ==================== MAIN RENDER ====================
   return (
     <>
@@ -2288,7 +2165,7 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
             <div className="p-4 md:p-5 space-y-6">
               {visualGroups.map((group) => (
                 <GroupSection
-                  key={group.type}
+                  key={group.id}
                   group={group}
                   dates={dates}
                   isShiftsLoading={isShiftsLoading}
@@ -2305,9 +2182,10 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
                   handleEmployeeDrop={handleEmployeeDrop}
                   setActiveSubGroup={setActiveSubGroup}
                   setIsRenameOpen={setIsRenameOpen}
-                  setIsDeleteOpen={setIsDeleteOpen}
+                  setIsArchiveOpen={setIsArchiveOpen}
                   getSubGroupTemplateLabel={getSubGroupTemplateLabel}
                   subGroupActionsBlockedReason={subGroupActionsBlockedReason}
+                  isMultiSubDepartmentView={isMultiSubDepartmentView}
                   isInitiallyCollapsed={effectiveCollapsed.has(group.id)}
                   onToggleCollapse={handleToggleGroupCollapse}
                   jurisdiction={jurisdiction}
@@ -2447,36 +2325,25 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
 
 
 
-      {/* SubGroup Actions Dialogs — each previews the change (dry run) before making it */}
-      {activeSubGroup && activeSubGroupScope && (
+      {/* SubGroup Actions Dialogs — write straight to `shift_subgroups` */}
+      {activeSubGroup && (
         <>
           <RenameSubGroupDialog
             currentName={activeSubGroup.name}
-            scopeLabel={activeSubGroupScopeLabel}
+            groupName={activeSubGroup.groupName}
             isOpen={isRenameOpen}
             onOpenChange={setIsRenameOpen}
-            onPreview={async (newName) =>
-              describeSubgroupRename(
-                await renameRosterSubgroup(activeSubGroupScope, activeSubGroup.name, newName, true),
-                activeSubGroup.name,
-                newName,
-              )}
             onRename={async (newName) => {
-              await renameSubGroupMutation.mutateAsync({ scope: activeSubGroupScope, oldName: activeSubGroup.name, newName });
+              await renameSubGroupMutation.mutateAsync({ id: activeSubGroup.id, newName });
             }}
           />
-          <DeleteSubGroupDialog
+          <ArchiveSubGroupDialog
             subGroupName={activeSubGroup.name}
-            scopeLabel={activeSubGroupScopeLabel}
-            isOpen={isDeleteOpen}
-            onOpenChange={setIsDeleteOpen}
-            onPreview={async () =>
-              describeSubgroupDeletion(
-                await deleteRosterSubgroup(activeSubGroupScope, activeSubGroup.name, true),
-                activeSubGroup.name,
-              )}
+            groupName={activeSubGroup.groupName}
+            isOpen={isArchiveOpen}
+            onOpenChange={setIsArchiveOpen}
             onConfirm={async () => {
-              await deleteSubGroupMutation.mutateAsync({ scope: activeSubGroupScope, name: activeSubGroup.name });
+              await archiveSubGroupMutation.mutateAsync({ id: activeSubGroup.id, name: activeSubGroup.name });
             }}
           />
         </>

@@ -6,13 +6,15 @@ import { AlertCircle, Maximize2 } from 'lucide-react';
 import { getPublicHolidayName } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
 import { isPastInTimezone } from '@/modules/core/lib/date.utils';
+import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { RosterCellAddButton } from './RosterCellAddButton';
 
 interface GroupSummaryCellProps {
   date: Date;
   groupName: string;
   summary: RosterSummaryCellDTO | undefined;
-  accent: string; // 'blue' | 'emerald' | 'red' | 'gray' | 'amber' | 'cyan'
+  /** Palette token from `shift_groups.color` (any of the 14 tokens, or neutral fallback). */
+  accent: string;
   onClick: () => void;
   canEdit?: boolean;
   isBulkMode?: boolean;
@@ -42,16 +44,7 @@ const GroupSummaryCellImpl: React.FC<GroupSummaryCellProps> = ({
   jurisdiction: jurisdictionProp,
 }) => {
   const jurisdiction = useJurisdiction({ jurisdiction: jurisdictionProp });
-  const colorMap: Record<string, { bg: string; text: string; bar: string; border: string; hover: string }> = {
-    blue: { bg: 'bg-blue-500/10', text: 'text-blue-700 dark:text-blue-400', bar: 'bg-blue-500', border: 'border-blue-400/40 dark:border-blue-500/20', hover: 'hover:bg-blue-500/15 hover:border-blue-500/40' },
-    emerald: { bg: 'bg-emerald-500/10', text: 'text-emerald-700 dark:text-emerald-400', bar: 'bg-emerald-500', border: 'border-emerald-400/40 dark:border-emerald-500/20', hover: 'hover:bg-emerald-500/15 hover:border-emerald-500/40' },
-    red: { bg: 'bg-red-500/10', text: 'text-red-700 dark:text-red-400', bar: 'bg-red-500', border: 'border-red-400/40 dark:border-red-500/20', hover: 'hover:bg-red-500/15 hover:border-red-500/40' },
-    amber: { bg: 'bg-amber-500/10', text: 'text-amber-700 dark:text-amber-400', bar: 'bg-amber-500', border: 'border-amber-400/40 dark:border-amber-500/20', hover: 'hover:bg-amber-500/15 hover:border-amber-500/40' },
-    cyan: { bg: 'bg-cyan-500/10', text: 'text-cyan-700 dark:text-cyan-400', bar: 'bg-cyan-500', border: 'border-cyan-400/40 dark:border-cyan-500/20', hover: 'hover:bg-cyan-500/15 hover:border-cyan-500/40' },
-    gray: { bg: 'bg-slate-500/10', text: 'text-slate-700 dark:text-slate-400', bar: 'bg-slate-500', border: 'border-slate-400/40 dark:border-slate-500/20', hover: 'hover:bg-slate-500/15 hover:border-slate-500/40' },
-  };
-
-  const colors = colorMap[accent] || colorMap.gray;
+  const toneStyle = groupToneStyle(accent);
   const holidayName = getPublicHolidayName(date, jurisdiction);
   // Without this the cell announces as an unnamed "button" — the visible content
   // is icons and abbreviations, none of which identifies the group or the date it belongs to.
@@ -92,12 +85,13 @@ const GroupSummaryCellImpl: React.FC<GroupSummaryCellProps> = ({
   return (
     <Component
       onClick={handleCellClick}
+      style={toneStyle}
       aria-label={`Open ${groupName} roster details for ${dateLabel}: ${total_shifts} shift${total_shifts === 1 ? '' : 's'}`}
       className={cn(
         "w-full rounded-xl border p-3 flex flex-col gap-2.5 transition-all group relative text-left",
-        colors.bg,
-        holidayName ? "border-amber-500/40" : colors.border,
-        !isBulkMode && colors.hover,
+        "bg-[rgb(var(--gc)/0.10)]",
+        holidayName ? "border-amber-500/40" : "border-[rgb(var(--gc)/0.35)] dark:border-[rgb(var(--gc)/0.22)]",
+        !isBulkMode && "hover:bg-[rgb(var(--gc)/0.15)] hover:border-[rgb(var(--gc)/0.40)]",
         !isBulkMode && "cursor-pointer",
         isBulkMode && !isLoading && selectableCount > 0 && "cursor-pointer hover:shadow-sm",
         isBulkMode && !isLoading && selectableCount === 0 && "opacity-50 cursor-not-allowed",
@@ -135,7 +129,7 @@ const GroupSummaryCellImpl: React.FC<GroupSummaryCellProps> = ({
           )
         ) : (
           <div className="opacity-0 group-hover:opacity-100 transition-opacity">
-            <Maximize2 className={cn("w-3.5 h-3.5", colors.text)} />
+            <Maximize2 className={cn("w-3.5 h-3.5", GROUP_TONE.text)} />
           </div>
         )}
       </div>

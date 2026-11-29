@@ -7,7 +7,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/modu
 import { calculateTimeRemaining, formatTimeRemaining } from '../views/OpenBidsView/utils';
 import { SharedShiftCard } from '../../../../planning/ui/components/SharedShiftCard';
 import type { ShiftOpportunity } from '../types';
-import { groupVariantFor } from '@/modules/rosters/domain/shift-ui';
 
 const listItemSpring = {
     layout: true as const,
@@ -185,7 +184,7 @@ export const BidOpportunityCard: React.FC<Props> = ({
                 isExpired={isTerminal ? false : tr.isExpired}
                 isPast={isPast}
                 lifecycleStatus={opp.lifecycleStatus || 'Published'}
-                groupVariant={groupVariantFor(opp.groupType)}
+                groupRef={opp.groupId || opp.groupType || opp.group}
                 footerActions={footerActions}
                 topContent={topContent}
                 shiftData={rawShift}

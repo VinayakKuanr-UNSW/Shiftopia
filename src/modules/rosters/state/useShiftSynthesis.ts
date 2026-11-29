@@ -21,10 +21,11 @@ const log = createModuleLogger('shiftSynthesis');
 
 interface GenerateShiftsInput extends Omit<
   SynthesizeAndInsertParams,
-  'synthesisRunId'
+  'synthesisRunId' | 'rosterId'
 > {
   organizationId: string;
   subDepartmentId: string | null;
+  rosterId?: string | null;
   baselineShifts?: SynthesizedShift[];
   /** Persisted verbatim on the synthesis_runs audit row. */
   options: Record<string, unknown>;
@@ -61,7 +62,7 @@ export function useGenerateShifts() {
         organization_id: input.organizationId,
         department_id: input.departmentId,
         sub_department_id: input.subDepartmentId,
-        roster_id: input.rosterId,
+        roster_id: input.rosterId ?? null,
         shift_date: input.shiftDate,
         options: input.options,
       });
@@ -137,6 +138,7 @@ export function useGenerateShifts() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: shiftKeys.lists });
+      queryClient.invalidateQueries({ queryKey: shiftKeys.summaries });
       queryClient.invalidateQueries({ queryKey: ['scopeDemand'] });
     },
     onError: (err) => {
@@ -185,6 +187,7 @@ export function useRollbackSynthesisRun() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: shiftKeys.lists });
+      queryClient.invalidateQueries({ queryKey: shiftKeys.summaries });
     },
     onError: (err) => {
       log.error(

@@ -196,7 +196,8 @@ export function buildShiftPayLedger(
 
     const role = firstEmbed(row.roles);
     const profile = firstEmbed<any>((row as any).assigned_profiles);
-    const subgroup = firstEmbed<any>((row as any).roster_subgroup);
+    const subgroup = firstEmbed<any>((row as any).shift_subgroup);
+    const shiftGroup = firstEmbed<any>(subgroup?.shift_groups);
     const tsStatus = resolveBillable(row)?.status ?? null;
     ledger.push({
       shiftId: row.id,
@@ -208,7 +209,7 @@ export function buildShiftPayLedger(
         ? `${profile.first_name ?? ''} ${profile.last_name ?? ''}`.trim() || undefined
         : undefined,
       roleName: role?.name ?? undefined,
-      groupName: subgroup?.roster_group?.name ?? undefined,
+      groupName: shiftGroup?.name ?? undefined,
       subGroupName: subgroup?.name ?? undefined,
       organizationId: row.organization_id ?? null,
       departmentId: row.department_id ?? null,

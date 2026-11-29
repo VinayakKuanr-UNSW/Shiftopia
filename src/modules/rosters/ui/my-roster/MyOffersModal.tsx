@@ -37,7 +37,8 @@ import {
     ListChecks,
 } from 'lucide-react';
 import { isShiftLocked } from '@/modules/rosters/domain/shift-locking.utils';
-import { GROUP_DISPLAY_NAMES } from '@/modules/rosters/domain/projections/constants';
+import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
+import { groupColorClasses, isShiftGroupColor, NEUTRAL_COLOR_CLASSES } from '@/modules/shift-groups/domain/palette';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
 import {
     Dialog,
@@ -47,11 +48,9 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/modules/core/ui/primitives/dialog';
-import { groupVariantFor } from '@/modules/rosters/domain/shift-ui';
 import { Table, tableTokens, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/modules/core/ui/primitives/table';
 import { SortableTableHeader } from '@/modules/core/ui/primitives/sortable-table-header';
 import { useTableSorting } from '@/modules/core/hooks/useTableSorting';
-import { getDeptColor, getRowClass } from '@/modules/planning/bidding/ui/utils/bid-dept-styles';
 import { calculateTimeRemaining } from '@/modules/planning/bidding/ui/views/OpenBidsView/utils';
 import { Checkbox } from '@/modules/core/ui/primitives/checkbox';
 
@@ -124,6 +123,16 @@ interface OfferData {
         } | null;
         group_type?: string | null;
         sub_group_name?: string | null;
+        subgroup_id?: string | null;
+        group_id?: string | null;
+        group_name?: string | null;
+        group_color?: string | null;
+        shift_subgroup?: {
+            id?: string;
+            name?: string;
+            group_id?: string;
+            shift_groups?: { id?: string; name?: string; color?: string } | { id?: string; name?: string; color?: string }[] | null;
+        } | null;
     };
 }
 
@@ -212,20 +221,29 @@ const OfferItem: React.FC<{
         return () => clearInterval(id);
     }, [deadlineMs]);
 
+    const shiftGroupIndex = useShiftGroupIndex();
     const isLocked = isShiftLocked(offer.shift.shift_date, offer.shift.start_time);
     const isActionDisabled = !!processingId || isLocked || isExpired;
     const isProcessingThis = processingId === offer.shift_id;
     const netLength = computeNetLength(offer.shift);
     const roleLabel = offer.shift.roles?.name || 'Shift';
 
+    const liveGroup = findShiftGroup(offer.shift, shiftGroupIndex);
+    const rawSub = offer.shift.shift_subgroup;
+    const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
+    const rawSg = sub?.shift_groups;
+    const sg = Array.isArray(rawSg) ? rawSg[0] : rawSg;
+
     const groupName =
-        GROUP_DISPLAY_NAMES[offer.shift.group_type as keyof typeof GROUP_DISPLAY_NAMES] ||
+        liveGroup?.name ||
+        sg?.name ||
+        offer.shift.group_name ||
         offer.shift.departments?.name ||
         '';
 
     const subGroupName =
         offer.shift.sub_group_name ||
-        (offer.shift as any).roster_subgroup?.name ||
+        sub?.name ||
         offer.shift.sub_departments?.name ||
         undefined;
 
@@ -318,7 +336,7 @@ const OfferItem: React.FC<{
                 timerText={(showActions && !isProcessingThis && offer.status === 'Pending') ? timerText : null}
                 isExpired={isExpired || isLocked}
                 shiftData={{ ...offer.shift, sub_group_name: subGroupName } as any}
-                groupVariant={groupVariantFor(offer.shift.group_type)}
+                groupRef={offer.shift}
                 footerActions={footerActions}
             />
         </div>
@@ -338,6 +356,7 @@ export const MyOffersModal: React.FC<MyOffersModalProps> = ({
 }) => {
     const { user } = useAuth();
     const { toast } = useToast();
+    const shiftGroupIndex = useShiftGroupIndex();
     const [viewMode, setViewMode] = useState<'table' | 'card'>(defaultViewMode);
     const [activeTab, setActiveTab] = useState<OfferStatus>('Pending');
     const [processingId, setProcessingId] = useState<string | null>(null);
@@ -516,27 +535,29 @@ export const MyOffersModal: React.FC<MyOffersModalProps> = ({
 
     const transformedOffers = useMemo(() => {
         return currentOffers.map((offer) => {
-            const rawSub = (offer.shift as any).roster_subgroup;
+            const liveGroup = findShiftGroup(offer.shift, shiftGroupIndex);
+            const rawSub = offer.shift.shift_subgroup;
             const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
-            const rawRg = sub?.roster_groups ?? sub?.roster_group;
-            const rg = Array.isArray(rawRg) ? rawRg[0] : rawRg;
-
-            const groupType =
-                rg?.external_id ||
-                offer.shift.group_type ||
-                undefined;
+            const rawSg = sub?.shift_groups;
+            const sg = Array.isArray(rawSg) ? rawSg[0] : rawSg;
 
             const group =
-                rg?.name ||
-                GROUP_DISPLAY_NAMES[groupType as keyof typeof GROUP_DISPLAY_NAMES] ||
+                liveGroup?.name ||
+                sg?.name ||
+                offer.shift.group_name ||
                 offer.shift.departments?.name ||
                 'General';
 
             const subGroupName =
-                sub?.name ||
                 offer.shift.sub_group_name ||
+                sub?.name ||
                 offer.shift.sub_departments?.name ||
                 'General';
+
+            const groupColorToken = liveGroup?.color ?? sg?.color ?? offer.shift.group_color ?? null;
+            const colorClasses = isShiftGroupColor(groupColorToken)
+                ? groupColorClasses(groupColorToken)
+                : NEUTRAL_COLOR_CLASSES;
 
             const department = offer.shift.departments?.name || 'General';
             const subDepartment = offer.shift.sub_departments?.name || 'General';
@@ -547,7 +568,6 @@ export const MyOffersModal: React.FC<MyOffersModalProps> = ({
             const netLength = computeNetLength(offer.shift);
             const deadlineMs = resolveOfferDeadline(offer);
             const isLocked = isShiftLocked(offer.shift.shift_date, offer.shift.start_time);
-            const subGroupColor = getDeptColor(groupType, department);
 
             return {
                 id: offer.id,
@@ -557,7 +577,8 @@ export const MyOffersModal: React.FC<MyOffersModalProps> = ({
                 subDepartment,
                 group,
                 subGroupName,
-                subGroupColor,
+                subGroupColor: colorClasses.swatch,
+                rowClass: colorClasses.row,
                 role,
                 date,
                 startTime,
@@ -566,11 +587,10 @@ export const MyOffersModal: React.FC<MyOffersModalProps> = ({
                 netLength,
                 deadlineMs,
                 isLocked,
-                groupType,
                 rawOffer: offer,
             };
         });
-    }, [currentOffers]);
+    }, [currentOffers, shiftGroupIndex]);
 
     const actionableOffers = useMemo(() => {
         if (activeTab !== 'Pending') return [];
@@ -927,7 +947,7 @@ export const MyOffersModal: React.FC<MyOffersModalProps> = ({
                                                         <TableRow
                                                             key={item.id}
                                                             className={cn(
-                                                                getRowClass(item.groupType, item.group || item.department),
+                                                                item.rowClass,
                                                                 isBulkModeActive && activeTab === 'Pending' && !isActionDisabled && 'cursor-pointer'
                                                             )}
                                                             onClick={() => {

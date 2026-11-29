@@ -9,7 +9,6 @@ import {
   enforceMinDuration,
   enforceMaxDuration,
 } from '../domain/shiftSynthesizer.policy';
-import type { TemplateGroupType } from '../domain/shift.entity';
 
 // window size for smoothing demand
 const DEFAULT_WINDOW_SIZE = 3;
@@ -26,7 +25,7 @@ interface MicroPeak {
 interface DemandAnalysisResult {
   roleId: string;
   subDepartmentId: string;
-  buildingType: TemplateGroupType;
+  buildingType?: string;
   smoothedSlots: DemandSlot[];
   primaryPeak: PeakWindow | null;
   microPeaks: MicroPeak[];

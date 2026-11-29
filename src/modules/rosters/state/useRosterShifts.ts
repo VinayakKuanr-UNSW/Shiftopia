@@ -360,39 +360,6 @@ export function useEvents(organizationId?: string) {
   });
 }
 
-export function useRostersLookup(
-  organizationId?: string,
-  filters?: {
-    departmentId?: string;
-    departmentIds?: string[];
-    subDepartmentId?: string;
-    subDepartmentIds?: string[];
-  },
-) {
-  return useQuery({
-    queryKey: shiftKeys.lookups.rosters(organizationId, filters),
-    queryFn: () => shiftsQueries.getRosters(organizationId!, filters),
-    enabled: !!organizationId,
-    staleTime: 5 * 60_000,
-  });
-}
-
-// `usePlanningPeriods` was removed on 2026-08-05 along with its only consumer,
-// PlanRosterPeriodDialog. `planning_periods` rows were never surfaced anywhere —
-// the dialog read them solely to warn that you had already created one. Nothing
-// writes the table any more either (see useEnsureRosters in useRosterMutations).
-// The table and `shiftsQueries.getPlanningPeriods` are left in place so the 99
-// rosters already carrying a `planning_period_id` keep their reference.
-
-export function useRosterStructure(rosterId?: string) {
-  return useQuery({
-    queryKey: shiftKeys.lookups.rosterStructure(rosterId),
-    queryFn: () => shiftsQueries.getRosterStructure(rosterId!),
-    enabled: !!rosterId,
-    staleTime: 5 * 60_000,
-  });
-}
-
 // ── Mutation hooks ────────────────────────────────────────────────────────────
 
 /**
@@ -417,7 +384,7 @@ function buildOptimisticShift(
 
   return {
     id: tempId,
-    roster_id: data.roster_id,
+    roster_id: data.roster_id ?? null,
     organization_id: data.organization_id ?? null,
     department_id: data.department_id,
     sub_department_id: data.sub_department_id ?? null,
@@ -433,6 +400,7 @@ function buildOptimisticShift(
     unpaid_break_minutes: unpaid,
     break_minutes: paid + unpaid,
     timezone: data.timezone || 'Australia/Sydney',
+    subgroup_id: data.subgroup_id ?? null,
     group_type: data.group_type ?? null,
     sub_group_name: data.sub_group_name ?? null,
     display_order: data.display_order ?? 0,

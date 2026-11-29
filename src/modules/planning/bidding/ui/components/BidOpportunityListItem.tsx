@@ -30,7 +30,7 @@ export const BidOpportunityListItem: React.FC<Props> = ({
     const biddingCloses = getBiddingClosesAt(opp);
     const tr = calculateTimeRemaining(biddingCloses.toISOString());
     const isExpired = tr.isExpired;
-    const accent = getDeptAccent(opp.groupType, opp.department);
+    const accent = getDeptAccent(opp.groupId || opp.groupType || opp.group);
     const isClosed = participationStatus === 'expired' ||
                      participationStatus === 'auto_rejected' ||
                      (participationStatus === 'not_participated' && isExpired);

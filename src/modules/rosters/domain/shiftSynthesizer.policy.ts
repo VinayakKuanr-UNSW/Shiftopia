@@ -1,4 +1,3 @@
-import type { TemplateGroupType } from "./shift.entity";
 import type { TargetEmploymentType } from "@/modules/core/model/employment.types";
 
 /** Convert "HH:MM" or "HH:MM:SS" to minutes from midnight. */
@@ -49,7 +48,8 @@ export interface DemandSlot {
 export interface DemandTensor {
   roleId: string;
   subDepartmentId: string;
-  buildingType: TemplateGroupType; // used to set group_type on generated shifts
+  /** Optional hint matching a live shift_groups name or id when resolving placement. */
+  buildingType?: string;
   slots: DemandSlot[];
   demandSource?: 'ml_predicted' | 'derived' | 'baseline' | null;
   targetEmploymentType?: 'FT' | 'PT' | 'Casual' | null;
@@ -58,7 +58,7 @@ export interface DemandTensor {
 export interface SynthesizedShift {
   roleId: string;
   subDepartmentId: string;
-  buildingType: TemplateGroupType;
+  buildingType?: string;
   startMinutes: number; // eg. 420 = 07:00
   endMinutes: number; //eg 720 = 12:00
   type: ShiftType;
@@ -355,7 +355,7 @@ export function applySupervisorRatios(
 
       // Group staff shifts by time window (startMinutes, endMinutes)
       // This ensures we have enough supervisors for every time slice
-      const windows = new Map<string, { start: number; end: number; headcount: number; buildingType: TemplateGroupType; demand_source: any }>();
+      const windows = new Map<string, { start: number; end: number; headcount: number; buildingType?: string; demand_source: any }>();
       for (const s of staffShifts) {
         const key = `${s.startMinutes}-${s.endMinutes}`;
         const existing = windows.get(key) ?? { 
@@ -434,11 +434,11 @@ export function applyMinimumStaff(
 
     if (matching.length === 0) {
       // No shifts at all for this role+subdept — create one covering the full window
-      // Need a buildingType; derive from any shift in the same sub-department, or fall back
+      // Carry buildingType hint from a peer shift in the same sub-department if present
       const sameSubDept = result.find(
         (s) => s.subDepartmentId === rule.subDepartmentId,
       );
-      const buildingType = sameSubDept?.buildingType ?? "convention_centre";
+      const buildingType = sameSubDept?.buildingType;
 
       result.push({
         roleId: rule.roleId,

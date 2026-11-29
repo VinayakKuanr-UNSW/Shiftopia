@@ -239,9 +239,10 @@ export function mapShiftRowToGrossPayInput(
     ? `${empProfile.first_name} ${empProfile.last_name}`.trim()
     : undefined;
 
-  const rosterSubgroup = firstEmbed<any>((row as any).roster_subgroup);
-  const subGroupName = rosterSubgroup?.name || undefined;
-  const groupName = rosterSubgroup?.roster_group?.name || undefined;
+  const shiftSubgroup = firstEmbed<any>((row as any).shift_subgroup);
+  const shiftGroup = firstEmbed<any>(shiftSubgroup?.shift_groups);
+  const subGroupName = shiftSubgroup?.name || undefined;
+  const groupName = shiftGroup?.name || undefined;
   const roleName = role?.name || undefined;
 
   // ── pay terms ─────────────────────────────────────────────────────────────
@@ -643,7 +644,7 @@ export async function fetchHydratedShiftRows(
         organizations(id, name, jurisdiction),
         roles(id, name, remuneration_level),
         assigned_profiles:profiles!assigned_employee_id(first_name, last_name),
-        roster_subgroup:roster_subgroups(name, roster_group:roster_groups(name))
+        shift_subgroup:shift_subgroups(id, name, group_id, shift_groups(id, name, color))
       `)
       .gte('shift_date', bounds.periodStart)
       .lte('shift_date', bounds.periodEnd)

@@ -117,27 +117,16 @@ export const shiftsCommands = {
        ============================================================ */
 
     async moveShift(shiftId: string, params: {
+        subgroupId?: string | null;
+        shiftDate?: string | null;
+        /** @deprecated Legacy roster move fields — omitted when `subgroupId` is supplied. */
         groupType?: string | null;
         subGroupName?: string | null;
         shiftGroupId?: string | null;
         rosterSubgroupId?: string | null;
-        shiftDate?: string | null;
     }): Promise<{ success: boolean; error?: string }> {
         const user = await requireUser();
 
-        // ── Layer 1: shape of the shift AFTER the move ────────────────────────
-        //
-        // A move that changes only the group or subgroup cannot change a shape
-        // verdict — nothing in Layer 1 reads either. A move that changes the
-        // DATE can change two: cl 56.2's four-hour public-holiday minimum, and
-        // the Sunday tier of cl 12.4(c)/12.5(c). Dragging a lawful three-hour
-        // Monday casual onto Christmas Day made it unlawful, and this path
-        // never asked, because it calls `sm_move_shift` directly rather than
-        // going through `updateShift` where the create/edit gate lives.
-        //
-        // Gated by id rather than by row: the caller holds a destination date
-        // and nothing else, and the question a re-date raises — "is this shift
-        // long enough for THAT day" — cannot be answered from the patch alone.
         if (params.shiftDate) {
             await assertShapeForShiftId(
                 shiftId,
@@ -146,12 +135,14 @@ export const shiftsCommands = {
             );
         }
 
+        const safeSubgroup = safeUuid(params.subgroupId);
         const { data, error } = await supabase.rpc('sm_move_shift', {
             p_shift_id: shiftId,
-            p_group_type: params.groupType ?? undefined,
-            p_sub_group_name: params.subGroupName ?? undefined,
-            p_shift_group_id: safeUuid(params.shiftGroupId) ?? undefined,
-            p_roster_subgroup_id: safeUuid(params.rosterSubgroupId) ?? undefined,
+            p_subgroup_id: safeSubgroup ?? undefined,
+            p_group_type: safeSubgroup ? undefined : (params.groupType ?? undefined),
+            p_sub_group_name: safeSubgroup ? undefined : (params.subGroupName ?? undefined),
+            p_shift_group_id: safeSubgroup ? undefined : (safeUuid(params.shiftGroupId) ?? undefined),
+            p_roster_subgroup_id: safeSubgroup ? undefined : (safeUuid(params.rosterSubgroupId) ?? undefined),
             p_shift_date: params.shiftDate ?? undefined,
             p_user_id: user.id,
         });
@@ -227,20 +218,22 @@ export const shiftsCommands = {
             }
         }
 
+        const safeSubgroupId = safeUuid(shiftData.subgroup_id);
         const payload = {
-            roster_id: shiftData.roster_id,
+            roster_id: safeSubgroupId ? null : (shiftData.roster_id ?? null),
             department_id: safeUuid(shiftData.department_id)!,
             shift_date: shiftData.shift_date,
             start_time: shiftData.start_time,
             end_time: shiftData.end_time,
             organization_id: safeUuid(shiftData.organization_id),
             sub_department_id: safeUuid(shiftData.sub_department_id),
-            group_type: shiftData.group_type || null,
-            sub_group_name: shiftData.sub_group_name || null,
+            subgroup_id: safeSubgroupId,
+            group_type: safeSubgroupId ? null : (shiftData.group_type || null),
+            sub_group_name: safeSubgroupId ? null : (shiftData.sub_group_name || null),
             display_order: shiftData.display_order || 0,
-            shift_group_id: safeUuid(shiftData.shift_group_id),
-            shift_subgroup_id: safeUuid(shiftData.shift_subgroup_id),
-            roster_subgroup_id: safeUuid(shiftData.shift_subgroup_id),
+            shift_group_id: safeSubgroupId ? null : safeUuid(shiftData.shift_group_id),
+            shift_subgroup_id: safeSubgroupId ? null : safeUuid(shiftData.shift_subgroup_id),
+            roster_subgroup_id: safeSubgroupId ? null : safeUuid(shiftData.shift_subgroup_id),
             role_id: safeUuid(shiftData.role_id),
             remuneration_level: shiftData.remuneration_level !== undefined && shiftData.remuneration_level !== null ? Number(shiftData.remuneration_level) : null,
             paid_break_minutes: shiftData.paid_break_minutes || 0,
@@ -408,19 +401,21 @@ export const shiftsCommands = {
             editPayload.sub_department_id = safeUuid(updates.sub_department_id);
         if (updates.remuneration_level !== undefined)
             editPayload.remuneration_level = updates.remuneration_level !== null ? Number(updates.remuneration_level) : null;
+        if (updates.subgroup_id !== undefined) {
+            const safeSubgroup = safeUuid(updates.subgroup_id);
+            if (safeSubgroup) {
+                editPayload.subgroup_id = safeSubgroup;
+            }
+        }
         if (updates.group_type !== undefined) editPayload.group_type = updates.group_type;
         // sub_group_name: pass through even when null so it can be explicitly cleared.
         if (updates.sub_group_name !== undefined)
             editPayload.sub_group_name = updates.sub_group_name;
         if (updates.display_order !== undefined)
             editPayload.display_order = updates.display_order;
-        if (updates.shift_group_id !== undefined)
+        if (updates.shift_group_id !== undefined && !editPayload.subgroup_id)
             editPayload.shift_group_id = safeUuid(updates.shift_group_id);
-        // Payload key is `shift_subgroup_id`; the gateway maps it to the DB column
-        // roster_subgroup_id internally. (Preserves the old "only set when a valid
-        // UUID is present" behaviour — a null/invalid value is simply omitted, so
-        // COALESCE keeps the existing subgroup.)
-        if (updates.shift_subgroup_id !== undefined) {
+        if (updates.shift_subgroup_id !== undefined && !editPayload.subgroup_id) {
             const safeSubgroupId = safeUuid(updates.shift_subgroup_id);
             if (safeSubgroupId) {
                 editPayload.shift_subgroup_id = safeSubgroupId;

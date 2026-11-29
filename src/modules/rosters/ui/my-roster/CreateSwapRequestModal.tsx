@@ -33,7 +33,7 @@ export const CreateSwapRequestModal: React.FC<CreateSwapRequestModalProps> = ({
   shift,
   groupName = '',
   subGroupName,
-  groupColor = 'blue',
+  groupColor,
 }) => {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -113,9 +113,9 @@ export const CreateSwapRequestModal: React.FC<CreateSwapRequestModalProps> = ({
             <MobileShiftCard
               shiftData={{
                 shift,
-                groupName: groupName || shift.departments?.name || '',
+                groupName: groupName || shift.group_name || shift.shift_subgroup?.shift_groups?.name || '',
                 groupColor,
-                subGroupName: subGroupName || (shift as any).sub_group_name,
+                subGroupName: subGroupName || (shift as any).sub_group_name || shift.shift_subgroup?.name,
               }}
             />
           </div>

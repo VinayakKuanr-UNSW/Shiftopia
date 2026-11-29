@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import { useShiftGroupStore } from '@/modules/shift-groups/state/shiftGroupStore';
 
 /**
  * `getShiftsForDate` used to be a fresh closure per render that ran
@@ -158,14 +159,19 @@ describe('useMyRoster — visibility and scope', () => {
     expect(render(null).current.getShiftsForDate(D('2026-04-15')).map((s) => s.shift.id)).toEqual(['mine', 'theirs']);
   });
 
-  it('maps the four fixed roster groups, and falls back for anything else', () => {
+  it("names the group and takes its colour from the organisation's group list, falling back for anything else", () => {
+    useShiftGroupStore.getState().setGroups([
+      { id: 'g1', organizationId: 'org', name: 'Grand Ballroom', color: 'rose', sortOrder: 1, systemKey: null, archivedAt: null },
+    ]);
     mockShifts.mockReturnValue([
-      shift({ id: 'c', shift_date: '2026-04-15', group_type: 'convention_centre' }),
-      shift({ id: 'x', shift_date: '2026-04-15', group_type: 'something_else' }),
+      shift({ id: 'c', shift_date: '2026-04-15', group_id: 'g1', group_name: 'Old Name', group_type: null }),
+      shift({ id: 'x', shift_date: '2026-04-15', group_id: null, group_name: null, group_type: 'something_else' }),
     ]);
     const got = render().current.getShiftsForDate(D('2026-04-15'));
-    expect(got[0]).toMatchObject({ groupName: 'Convention', groupColor: 'convention', subGroupName: 'Stage' });
+    // Live org list name and colour win over any stale/legacy label.
+    expect(got[0]).toMatchObject({ groupName: 'Grand Ballroom', groupColor: 'rose', subGroupName: 'Stage' });
     expect(got[1]).toMatchObject({ groupName: 'General', groupColor: 'default' });
+    useShiftGroupStore.getState().setGroups([]);
   });
 });
 

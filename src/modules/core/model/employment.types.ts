@@ -74,12 +74,12 @@ export const CREATABLE_TARGET_EMPLOYMENT_TYPES: readonly TargetEmploymentType[] 
  */
 export function targetEmploymentTypeOptions(
     current: TargetEmploymentType | null | undefined,
-    opts: { groupType?: string | null } = {},
+    opts: { groupType?: string | null; isOffice?: boolean } = {},
 ): readonly TargetEmploymentType[] {
-    const allowed: readonly TargetEmploymentType[] =
-        opts.groupType === FULL_TIME_GROUP_TYPE
-            ? ['FT']
-            : CREATABLE_TARGET_EMPLOYMENT_TYPES;
+    const isOffice = opts.isOffice ?? (opts.groupType === FULL_TIME_GROUP_TYPE);
+    const allowed: readonly TargetEmploymentType[] = isOffice
+        ? ['FT']
+        : CREATABLE_TARGET_EMPLOYMENT_TYPES;
     if (!current || allowed.includes(current)) return allowed;
     return [current, ...allowed];
 }

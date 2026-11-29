@@ -20,6 +20,7 @@ import { ShiftWithDetails } from '@/modules/rosters';
 import { MobileShiftCard } from './MobileShiftCard';
 import ShiftDetailsDialog from './ShiftDetailsDialog';
 import MyRosterShift from './MyRosterShift';
+import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 
 /**
  * My Roster — month view.
@@ -57,14 +58,6 @@ const toDateKey = (d: Date): string =>
 /** Group colour → shift-density dot. */
 /** `Map`: an object lookup returns `Object.prototype` members for keys like
  *  `constructor`, which would put a function into a `backgroundColor`. */
-const DENSITY_DOT_COLOURS = new Map<string, string>([
-  ['convention', '#60a5fa'], // blue-400
-  ['exhibition', '#4ade80'], // green-400
-  ['theatre', '#f87171'],    // red-400
-  ['cutaway', '#fbbf24'],    // amber-400
-  ['office', '#22d3ee'],     // cyan-400
-]);
-const DENSITY_DOT_FALLBACK = '#94a3b8'; // slate-400
 
 const MonthView: React.FC<MonthViewProps> = ({
   date,
@@ -153,11 +146,8 @@ const MonthView: React.FC<MonthViewProps> = ({
             {dayShifts.slice(0, 3).map((s) => (
               <div
                 key={s.shift.id}
-                className={cn('h-1.5 w-1.5 rounded-full', isSelected && 'ring-1 ring-white/50')}
-                style={{
-                  backgroundColor:
-                    DENSITY_DOT_COLOURS.get(s.groupColor?.toLowerCase() ?? '') ?? DENSITY_DOT_FALLBACK,
-                }}
+                className={cn('h-1.5 w-1.5 rounded-full', GROUP_TONE.dot, isSelected && 'ring-1 ring-white/50')}
+                style={groupToneStyle(s.groupColor)}
               />
             ))}
           </div>

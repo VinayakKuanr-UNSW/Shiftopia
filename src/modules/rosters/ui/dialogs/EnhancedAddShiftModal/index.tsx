@@ -50,6 +50,7 @@ export const EnhancedAddShiftModal: React.FC<EnhancedAddShiftModalProps> = (prop
         licenses,
         events,
         rosters,
+        availableGroups,
         rosterStructure,
         activeSubGroups,
         isLoadingData,
@@ -149,6 +150,7 @@ export const EnhancedAddShiftModal: React.FC<EnhancedAddShiftModalProps> = (prop
                     licenses={licenses}
                     events={events}
                     rosters={rosters}
+                    availableGroups={availableGroups}
                     isLoadingData={isLoadingData}
                     isLoadingShifts={isLoadingShifts}
                     resolvedContext={resolvedContext}
@@ -236,6 +238,7 @@ export const EnhancedAddShiftModal: React.FC<EnhancedAddShiftModalProps> = (prop
                                 licenses={licenses}
                                 events={events}
                                 rosters={rosters}
+                                availableGroups={availableGroups}
                                 rosterStructure={rosterStructure}
                                 activeSubGroups={Object.values(activeSubGroups).flat()}
                                 isLoadingData={isLoadingData}

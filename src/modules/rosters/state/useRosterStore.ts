@@ -86,10 +86,7 @@ interface RosterState {
   lastShiftMove: {
     shiftId: string;
     prevData: {
-      groupType: string | null;
-      subGroupName: string | null;
-      shiftGroupId: string | null;
-      rosterSubgroupId: string | null;
+      subgroupId: string | null;
       shiftDate: string | null;
     };
   } | null;

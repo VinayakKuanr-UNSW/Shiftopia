@@ -3,13 +3,18 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { useForm, FormProvider } from 'react-hook-form';
 import { ShiftFormDrawerContent } from '../ShiftFormDrawerContent';
 
+const GRP_BALLROOM = '11111111-1111-4111-8111-111111111111';
+const SG_SETUP = '22222222-2222-4222-8222-222222222222';
+const GRP_OFFICE = '33333333-3333-4333-8333-333333333333';
+const SG_ADMIN = '44444444-4444-4444-8444-444444444444';
+
 // Helper test wrapper with react-hook-form
 function TestWrapper({ defaultValues = {}, drawerProps = {} }: { defaultValues?: any; drawerProps?: any }) {
     const methods = useForm({
         defaultValues: {
             shift_date: '2026-08-25',
-            group_type: 'convention_centre',
-            sub_group_name: 'Set-up',
+            group_type: GRP_BALLROOM,
+            sub_group_name: SG_SETUP,
             role_id: 'role-1',
             target_employment_type: 'Casual',
             start_time: '09:00',
@@ -43,15 +48,49 @@ function TestWrapper({ defaultValues = {}, drawerProps = {} }: { defaultValues?:
         skills: [{ id: 'sk-1', name: 'Forklift' }],
         licenses: [{ id: 'lic-1', name: 'RSA' }],
         events: [{ id: 'ev-1', name: 'Tech Expo 2026' }],
-        rosters: [{
-            id: 'roster-1',
-            groups: [{
-                id: 'grp-1',
-                name: 'Convention Centre',
-                external_id: 'convention_centre',
-                subGroups: [{ id: 'sg-1', name: 'Set-up' }],
-            }],
-        }],
+        rosters: [],
+        availableGroups: [
+            {
+                id: GRP_BALLROOM,
+                name: 'Grand Ballroom',
+                color: 'teal',
+                sortOrder: 10,
+                systemKey: null,
+                archivedAt: null,
+                subGroups: [
+                    {
+                        id: SG_SETUP,
+                        name: 'Rigging Crew',
+                        groupId: GRP_BALLROOM,
+                        subDepartmentId: 'subdept-1',
+                        subDepartmentName: 'Set-up',
+                        sortOrder: 10,
+                        systemKey: null,
+                        archivedAt: null,
+                    },
+                ],
+            },
+            {
+                id: GRP_OFFICE,
+                name: 'Head Office',
+                color: 'slate',
+                sortOrder: 20,
+                systemKey: 'office',
+                archivedAt: null,
+                subGroups: [
+                    {
+                        id: SG_ADMIN,
+                        name: 'Administration',
+                        groupId: GRP_OFFICE,
+                        subDepartmentId: 'subdept-1',
+                        subDepartmentName: 'Banquets',
+                        sortOrder: 10,
+                        systemKey: 'administration',
+                        archivedAt: null,
+                    },
+                ],
+            },
+        ],
         rosterStructure: {},
         activeSubGroups: [],
         isLoadingData: false,
@@ -292,5 +331,44 @@ describe('ShiftFormDrawerContent — assigned employee card', () => {
 
         expect(screen.queryByText('Employee not in this list')).not.toBeInTheDocument();
         expect(screen.getByText('Qualified')).toBeInTheDocument();
+    });
+});
+
+describe('ShiftFormDrawerContent — dynamic shift groups', () => {
+    it('renders live group and subgroup names when locked instead of raw UUIDs', () => {
+        render(
+            <TestWrapper
+                defaultValues={{ group_type: GRP_BALLROOM, sub_group_name: SG_SETUP }}
+                drawerProps={{ isGroupLocked: true, isSubGroupLocked: true }}
+            />,
+        );
+
+        expect(screen.getByText('Grand Ballroom')).toBeInTheDocument();
+        expect(screen.getByText('Rigging Crew')).toBeInTheDocument();
+        expect(screen.queryByText(GRP_BALLROOM)).not.toBeInTheDocument();
+        expect(screen.queryByText(SG_SETUP)).not.toBeInTheDocument();
+    });
+
+    it('detects the locked Office group by systemKey even when renamed and offers only Full-Time', () => {
+        render(
+            <TestWrapper
+                defaultValues={{
+                    group_type: GRP_OFFICE,
+                    sub_group_name: SG_ADMIN,
+                    target_employment_type: 'FT',
+                }}
+                drawerProps={{ isGroupLocked: true, isSubGroupLocked: true }}
+            />,
+        );
+
+        expect(screen.getByText('Head Office')).toBeInTheDocument();
+        expect(screen.getByText('Administration')).toBeInTheDocument();
+
+        // Open the Target Employment Type dropdown and verify only Full-Time is offered.
+        const targetTrigger = document.getElementById('target-emp-select')!;
+        fireEvent.click(targetTrigger);
+        expect(screen.getAllByText('Full-Time').length).toBeGreaterThan(0);
+        expect(screen.queryByText('Casual')).not.toBeInTheDocument();
+        expect(screen.queryByText('Part-Time')).not.toBeInTheDocument();
     });
 });

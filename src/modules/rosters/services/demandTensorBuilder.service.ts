@@ -27,7 +27,6 @@ import {
   SLOT_MINUTES,
   timeToMinutes,
 } from '../domain/shiftSynthesizer.policy';
-import type { TemplateGroupType } from '../domain/shift.entity';
 import {
   buildDemandAnalysisForRoles,
   resolveMLRoleById,
@@ -89,8 +88,8 @@ interface BuildScopeDemandParams {
   }>;
   /** Existing shifts for the scope/date, used to compute residuals. */
   existingShifts: Shift[];
-  /** 'convention_centre' | 'exhibition_centre' | 'theatre' — feeds buildingType. */
-  buildingType: TemplateGroupType;
+  /** Optional shift-group name or id hint; omitted to use the sub-department's active groups. */
+  buildingType?: string;
   /** Forwarded to the ML service so it can tag demand_forecasts rows for rollback. */
   synthesisRunId?: string;
   /** Optional scenario context forwarded to ML service. */
@@ -207,7 +206,6 @@ async function fetchBaselineShifts(
   return (shifts ?? []).map((ts) => ({
     ...ts,
     lifecycle_status: 'Published', // Treat template shifts as active for coverage
-    group_type: 'convention_centre', // Default
   }));
 }
 
@@ -330,7 +328,7 @@ function derivePerSliceFlags(
  */
 function toEventInput(
   row: VenueopsEventRow,
-  buildingType: TemplateGroupType,
+  buildingType?: string,
   synthesisRunId?: string,
   scenarioId?: string,
 ): EventInput {
@@ -405,7 +403,7 @@ export function computeExistingCoverage(
   shifts: Shift[],
   roleId: string,
   subDepartmentId: string | null,
-  buildingType: string,
+  buildingType?: string,
 ): number[] {
   return slots.map((slot) => {
     let totalSlotCoverage = 0;
@@ -417,8 +415,14 @@ export function computeExistingCoverage(
       const targetSubDept = subDepartmentId || null;
       if (shiftSubDept !== targetSubDept) continue;
 
-      const shiftGroup = shift.group_type || 'convention_centre';
-      if (shiftGroup !== buildingType) continue;
+      if (buildingType) {
+        const shiftGroup =
+          shift.group_id
+          || shift.group_name?.trim().toLowerCase().replace(/\s+/g, '_')
+          || shift.group_type
+          || null;
+        if (shiftGroup && shiftGroup !== buildingType) continue;
+      }
 
       const shiftStart = timeToMinutes(shift.start_time);
       const shiftEnd = timeToMinutes(shift.end_time);
@@ -765,14 +769,14 @@ export async function buildScopeDemand(
 
   const baselineSynthesized: SynthesizedShift[] = baselineShifts.map(s => ({
     roleId: s.role_id,
-    subDepartmentId: s.subgroup_id,
+    subDepartmentId: params.subDepartmentId ?? s.subgroup_id,
     buildingType: params.buildingType,
     startMinutes: timeToMinutes(s.start_time),
     endMinutes: timeToMinutes(s.end_time),
     type: 'core',
     headcount: 1,
     demand_source: 'baseline',
-    target_employment_type: 'FT', // Default preference for baseline
+    target_employment_type: s.target_employment_type ?? 'FT', // Default preference for baseline
   }));
 
   return {

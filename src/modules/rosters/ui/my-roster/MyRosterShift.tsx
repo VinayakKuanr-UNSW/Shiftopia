@@ -4,7 +4,6 @@ import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCar
 import { formatCalendarDate } from '@/modules/core/lib/date.utils';
 import { useClockValue, isShiftPast, type ClockSnapshot } from '@/modules/core/hooks/useClock';
 import { useIsMobile } from '@/modules/core/hooks/use-mobile';
-import { resolveGroupVariant } from '@/modules/rosters/domain/shift-ui';
 import { useAuth } from '@/platform/auth/useAuth';
 import ShiftPill from './ShiftPill';
 
@@ -127,7 +126,7 @@ const MyRosterShiftImpl: React.FC<MyRosterShiftProps> = ({
         unpaidBreak={shift.unpaid_break_minutes ?? 0}
         isPast={isPast}
         lifecycleStatus={shift.lifecycle_status}
-        groupVariant={resolveGroupVariant(shift, groupColor || groupName, subGroupName)}
+        groupRef={shift}
         onClick={handleClick}
         shiftData={shift}
         className="h-full"

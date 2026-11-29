@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { mapToUIModel } from '../ManagerSwaps.page';
 
 /**
@@ -43,5 +45,52 @@ describe('manager swap view model', () => {
     const ui = mapToUIModel(swap({ requester_pay_terms: { base_rate: 43.12 }, shift_pay_terms: { base_rate: 44.92 } }));
     const keys = [...Object.keys(ui), ...Object.keys(ui.requestor), ...Object.keys(ui.recipient!)];
     expect(keys.filter((k) => /pay|rate/i.test(k))).toEqual([]);
+  });
+
+  it('propagates live shift_subgroup groupId, groupName, and subGroupName on both direct and open-market swaps', () => {
+    const grpA = '11111111-1111-4111-8111-111111111111';
+    const grpB = '22222222-2222-4222-8222-222222222222';
+    const ui = mapToUIModel({
+      ...swap({}),
+      originalShift: shift({
+        id: 'own',
+        group_id: grpA,
+        group_name: 'Grand Ballroom',
+        sub_group_name: 'Banquets',
+      }),
+      requestedShift: null,
+      targetEmployee: null,
+      swap_offers: [
+        {
+          id: 'offer-1',
+          status: 'SELECTED',
+          offerer_id: 'emp-2',
+          offered_shift_id: 'theirs',
+          offerer: { first_name: 'Sam', last_name: 'Lee' },
+          offered_shift: shift({
+            id: 'theirs',
+            group_id: grpB,
+            group_name: 'Harbour Deck',
+            sub_group_name: 'Bar',
+          }),
+        },
+      ],
+    } as any);
+
+    expect(ui.requestor.groupId).toBe(grpA);
+    expect(ui.requestor.groupName).toBe('Grand Ballroom');
+    expect(ui.requestor.subGroupName).toBe('Banquets');
+    expect(ui.recipient?.groupId).toBe(grpB);
+    expect(ui.recipient?.groupName).toBe('Harbour Deck');
+    expect(ui.recipient?.subGroupName).toBe('Bar');
+  });
+
+  it('swaps.api.ts embeds shift_subgroups(shift_groups) instead of legacy group_type', () => {
+    const src = readFileSync(
+      resolve(process.cwd(), 'src/modules/planning/swapping/api/swaps.api.ts'),
+      'utf8',
+    );
+    expect(src).toContain('shift_subgroup:shift_subgroups(');
+    expect(src).not.toMatch(/\bgroup_type\b|roster_subgroups|roster_groups/);
   });
 });

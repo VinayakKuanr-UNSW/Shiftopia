@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/platform/i18n';
 import { BiometricToggle } from '@/modules/settings/ui/components/BiometricToggle';
 import { NotificationToggle } from '@/modules/settings/ui/components/NotificationToggle';
+import { GroupsSettings } from '@/modules/shift-groups/ui/GroupsSettings';
 
 
 /* ============================================================
@@ -351,7 +352,7 @@ const AppearanceSettings: React.FC = () => {
             </div>
             <div>
               <p className="text-[13px] font-semibold text-foreground">Group-based Card Coloring</p>
-              <p className="text-[11px] text-muted-foreground mt-0.5">Automatically color-code timecards by center (Convention, Exhibition, Theatre).</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Colour shift cards by their group. Choose each group's colour under Settings → Groups.</p>
             </div>
           </div>
           <Switch 
@@ -585,6 +586,9 @@ const SettingsPage: React.FC = () => {
             </TabsContent>
             <TabsContent value="notifications">
               <NotificationSettings />
+            </TabsContent>
+            <TabsContent value="groups">
+              <GroupsSettings />
             </TabsContent>
 
             {/* Static placeholders for pending features */}

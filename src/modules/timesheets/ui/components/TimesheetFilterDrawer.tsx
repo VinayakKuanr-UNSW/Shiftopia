@@ -38,12 +38,14 @@ import {
     CommandShortcut,
 } from '@/modules/core/ui/primitives/command';
 import { useBreakpoint } from '@/modules/core/hooks/useBreakpoint';
+import { useShiftGroupIndex, useShiftGroupStore, type ShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
+import { byDisplayOrder, isArchived } from '@/modules/shift-groups/domain/shiftGroups';
 import type { TimesheetRow } from '../../model/timesheet.types';
 
 // ── Shared types ──────────────────────────────────────────────────────────────
 
 export interface ActiveFilters {
-    groupTypes: string[]; // 'convention_centre' | 'exhibition_centre' | 'theatre'
+    groupTypes: string[]; // dynamic shift-group names (from entries / org's shift_groups)
     subGroups: string[];  // dynamic — derived from entries + selected groupTypes
     roles: string[];      // derived from entries
 }
@@ -70,8 +72,9 @@ export function applyTimesheetFilters(
     filters: ActiveFilters,
     searchQuery: string,
 ): TimesheetRow[] {
+    const groupIndex = useShiftGroupStore.getState().index;
     return entries.filter(entry => {
-        if (filters.groupTypes.length > 0 && !filters.groupTypes.includes(normalizeGroupKey(entry.group))) return false;
+        if (filters.groupTypes.length > 0 && !filters.groupTypes.includes(resolveEntryGroupLabel(entry, groupIndex))) return false;
         if (filters.subGroups.length > 0 && !filters.subGroups.includes(entry.subGroup)) return false;
         if (filters.roles.length > 0 && !filters.roles.includes(entry.role)) return false;
         if (searchQuery) {
@@ -89,40 +92,61 @@ export function applyTimesheetFilters(
     });
 }
 
-// ── Static option config ──────────────────────────────────────────────────────
-
-// Exported so shared Group By logic (core/lib/row-grouping.ts callers) can
-// prettify group-type keys consistently with these filter chips.
-// Five fixed roster groups (roster_groups table; Office added 2026-10-04 for
-// full-time shifts). 'v' is the canonical enum key (shifts.group_type /
-// roster_groups.external_id).
-export const GROUP_OPTIONS: { v: string; l: string }[] = [
-    { v: 'convention_centre', l: 'Convention' },
-    { v: 'exhibition_centre', l: 'Exhibition' },
-    { v: 'theatre',           l: 'Theatre' },
-    { v: 'the_cutaway',       l: 'The Cutaway' },
-    { v: 'office',            l: 'Office' },
-];
-
-// entry.group holds EITHER the enum key (group_type, when no roster_subgroup
-// join resolves) OR the human display name (roster_groups.name, e.g.
-// "Convention Centre" — the common case, since roster_subgroup is usually
-// populated). These never compared equal against GROUP_OPTIONS' enum keys,
-// so the Group Type filter/Group By silently matched nothing for real data.
-// Normalize both forms to the canonical key before any comparison.
-const GROUP_ALIASES: Record<string, string> = {
-    convention_centre: 'convention_centre',
-    'convention centre': 'convention_centre',
-    exhibition_centre: 'exhibition_centre',
-    'exhibition centre': 'exhibition_centre',
-    theatre: 'theatre',
-    the_cutaway: 'the_cutaway',
-    'the cutaway': 'the_cutaway',
-    office: 'office',
-};
+// ── Dynamic group options ─────────────────────────────────────────────────────
 
 export function normalizeGroupKey(raw: string): string {
-    return GROUP_ALIASES[raw.trim().toLowerCase()] ?? raw;
+    return raw.trim();
+}
+
+function resolveEntryGroupLabel(entry: TimesheetRow, groupIndex: ShiftGroupIndex): string {
+    if (entry.groupId) {
+        const live = groupIndex.byId.get(String(entry.groupId));
+        if (live?.name) return live.name.trim();
+    }
+    return normalizeGroupKey(entry.group || '');
+}
+
+/**
+ * Derive available group filter chips from the day's entries, ordering known
+ * org groups by their display order (`sort_order, name`) and appending any
+ * extra group labels alphabetically. When `fallbackToOrgGroups` is true and the
+ * entries carry no groups, falls back to the org's active `shift_groups` list.
+ */
+function buildGroupOptions(
+    entries: TimesheetRow[],
+    groupIndex: ShiftGroupIndex,
+    fallbackToOrgGroups = false,
+): { v: string; l: string }[] {
+    const labelsInEntries = new Set<string>();
+    for (const entry of entries) {
+        const label = resolveEntryGroupLabel(entry, groupIndex);
+        if (label) labelsInEntries.add(label);
+    }
+
+    const orderedLive = byDisplayOrder(Array.from(groupIndex.byId.values()));
+    if (labelsInEntries.size === 0) {
+        if (!fallbackToOrgGroups) return [];
+        return orderedLive
+            .filter(g => !isArchived(g))
+            .map(g => ({ v: g.name.trim(), l: g.name.trim() }));
+    }
+
+    const seen = new Set<string>();
+    const options: { v: string; l: string }[] = [];
+    for (const g of orderedLive) {
+        const name = g.name.trim();
+        if (labelsInEntries.has(name) && !seen.has(name)) {
+            seen.add(name);
+            options.push({ v: name, l: name });
+        }
+    }
+    const extras = Array.from(labelsInEntries)
+        .filter(name => !seen.has(name))
+        .sort((a, b) => a.localeCompare(b));
+    for (const name of extras) {
+        options.push({ v: name, l: name });
+    }
+    return options;
 }
 
 // ── Chip row ──────────────────────────────────────────────────────────────────
@@ -195,19 +219,21 @@ export const FilterContent: React.FC<FilterContentProps> = ({
     onReset,
     compact = false,
 }) => {
+    const groupIndex = useShiftGroupIndex();
+
     // Only show groups that actually appear in this day's data
     const availableGroups = useMemo(
-        () => GROUP_OPTIONS.filter(g => entries.some(e => normalizeGroupKey(e.group) === g.v)),
-        [entries],
+        () => buildGroupOptions(entries, groupIndex, false),
+        [entries, groupIndex],
     );
 
     // Sub-groups are scoped to selected group types (or all if none selected)
     const availableSubGroups = useMemo(() => {
         const source = draftFilters.groupTypes.length > 0
-            ? entries.filter(e => draftFilters.groupTypes.includes(normalizeGroupKey(e.group)))
+            ? entries.filter(e => draftFilters.groupTypes.includes(resolveEntryGroupLabel(e, groupIndex)))
             : entries;
         return [...new Set(source.map(e => e.subGroup).filter(Boolean))].sort() as string[];
-    }, [entries, draftFilters.groupTypes]);
+    }, [entries, draftFilters.groupTypes, groupIndex]);
 
     // Roles from all entries for this day
     const availableRoles = useMemo(
@@ -327,6 +353,7 @@ export const TimesheetFilterDrawer: React.FC<TimesheetFilterDrawerProps> = ({
     triggerVariant = 'default',
 }) => {
     const isMobile = useBreakpoint() === 'mobile';
+    const groupIndex = useShiftGroupIndex();
     const [open, setOpen] = useState(false);
     const [draftFilters, setDraftFilters] = useState<ActiveFilters>(EMPTY_FILTERS);
 
@@ -334,17 +361,17 @@ export const TimesheetFilterDrawer: React.FC<TimesheetFilterDrawerProps> = ({
     const isStatusActive = Boolean(statusFilter && statusFilter !== 'all');
     const badgeCount = activeCount + (isStatusActive ? 1 : 0);
 
-    const availableGroups = useMemo(() => {
-        const filtered = GROUP_OPTIONS.filter(g => entries.some(e => normalizeGroupKey(e.group) === g.v));
-        return filtered.length > 0 ? filtered : GROUP_OPTIONS;
-    }, [entries]);
+    const availableGroups = useMemo(
+        () => buildGroupOptions(entries, groupIndex, true),
+        [entries, groupIndex],
+    );
 
     const availableSubGroups = useMemo(() => {
         const source = appliedFilters.groupTypes.length > 0
-            ? entries.filter(e => appliedFilters.groupTypes.includes(normalizeGroupKey(e.group)))
+            ? entries.filter(e => appliedFilters.groupTypes.includes(resolveEntryGroupLabel(e, groupIndex)))
             : entries;
         return [...new Set(source.map(e => e.subGroup).filter(Boolean))].sort() as string[];
-    }, [entries, appliedFilters.groupTypes]);
+    }, [entries, appliedFilters.groupTypes, groupIndex]);
 
     const availableRoles = useMemo(
         () => [...new Set(entries.map(e => e.role).filter(Boolean))].sort() as string[],

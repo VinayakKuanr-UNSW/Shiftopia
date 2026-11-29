@@ -10,6 +10,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { shiftKeys } from '@/modules/rosters/api/queryKeys';
 import { ROSTER_STRUCTURE_KEY } from '@/modules/rosters/state/useRosterStructure';
+import { SHIFT_GROUPS_KEY, SHIFT_SUBGROUPS_KEY } from '@/modules/shift-groups/state/useShiftGroups';
 
 /** Every cache the grid renders from. */
 const ROSTER_RELOAD_KEYS: readonly QueryKey[] = [
@@ -17,6 +18,8 @@ const ROSTER_RELOAD_KEYS: readonly QueryKey[] = [
     shiftKeys.summaries,
     shiftKeys.plannerStatsRoot,
     [ROSTER_STRUCTURE_KEY],
+    [SHIFT_GROUPS_KEY],
+    [SHIFT_SUBGROUPS_KEY],
 ];
 
 /**

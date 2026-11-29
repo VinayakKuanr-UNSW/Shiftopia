@@ -51,8 +51,6 @@ export function resolveEmployeeName(shift: WorkerShiftDTO): string | null {
 export function toProjectedShift(shift: WorkerShiftDTO): ProjectedShiftResult {
   const netMinutes = shift.netLengthMinutes ?? shift.scheduledLengthMinutes;
 
-  const groupType = shift.groupType ?? null;
-
   const stateId = determineShiftState({
     lifecycle_status: shift.lifecycleStatus as any,
     assignment_status: (shift.assignmentStatus ?? 'unassigned') as any,
@@ -74,9 +72,11 @@ export function toProjectedShift(shift: WorkerShiftDTO): ProjectedShiftResult {
     levelName: shift.levelName ?? '',
     levelNumber: shift.levelNumber ?? 0,
     levelId: shift.remunerationLevel !== null && shift.remunerationLevel !== undefined ? shift.remunerationLevel.toString() : null,
-    groupType,
-    subGroupName: shift.subGroupName ?? shift.rosterSubgroupName ?? null,
-    groupColorKey: groupType ?? 'unassigned',
+    groupId: shift.groupId ?? null,
+    subgroupId: shift.subgroupId ?? null,
+    groupName: shift.groupName ?? null,
+    groupColor: shift.groupColor ?? null,
+    subGroupName: shift.subGroupName ?? null,
     employeeName: resolveEmployeeName(shift),
     employeeId: shift.assignedEmployeeId,
     isLocked: shift.isLocked,

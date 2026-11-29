@@ -1,13 +1,20 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 vi.mock('@/modules/core/contexts/ThemeContext', () => ({
   useTheme: () => ({ isDark: false }),
 }));
 
-import { TimesheetFilterDrawer, EMPTY_FILTERS } from '../TimesheetFilterDrawer';
+import { TimesheetFilterDrawer, EMPTY_FILTERS, applyTimesheetFilters } from '../TimesheetFilterDrawer';
+import { useShiftGroupStore } from '@/modules/shift-groups/state/shiftGroupStore';
 import { GroupBySelector } from '@/modules/core/ui/components/GroupBySelector';
-import { TIMESHEET_GROUP_BY_OPTIONS } from '../../../domain/timesheet-grouping';
+import {
+  TIMESHEET_GROUP_BY_OPTIONS,
+  extractTimesheetGroupFields,
+  timesheetGroupLabelFor,
+} from '../../../domain/timesheet-grouping';
 import type { TimesheetRow } from '../../../model/timesheet.types';
 
 describe('Timesheet Filter & Group By Global Scope UI', () => {
@@ -17,7 +24,8 @@ describe('Timesheet Filter & Group By Global Scope UI', () => {
       date: '2026-10-23',
       employee: 'Hannah Mehta',
       employeeId: 'EMP-001',
-      group: 'convention_centre',
+      groupId: '11111111-1111-4111-8111-111111111111',
+      group: 'Grand Ballroom',
       subGroup: 'AM Base',
       role: 'Event Setup Team Member',
       scheduledStart: '08:00',
@@ -39,7 +47,8 @@ describe('Timesheet Filter & Group By Global Scope UI', () => {
       date: '2026-10-23',
       employee: 'Chloe Alvarez',
       employeeId: 'EMP-002',
-      group: 'office',
+      groupId: '22222222-2222-4222-8222-222222222222',
+      group: 'Office',
       subGroup: 'Administration',
       role: 'Event Setup Team Leader',
       scheduledStart: '09:00',
@@ -121,22 +130,88 @@ describe('Timesheet Filter & Group By Global Scope UI', () => {
     // Verify search bar
     expect(screen.getByPlaceholderText(/search filters \(status, group, role\)\.\.\./i)).toBeInTheDocument();
 
-    // Verify categories & options
+    // Verify categories & dynamic group options
     expect(screen.getByText('Timesheet Status')).toBeInTheDocument();
     expect(screen.getByText('Pending')).toBeInTheDocument();
-    expect(screen.getByText('Convention')).toBeInTheDocument();
+    expect(screen.getByText('Grand Ballroom')).toBeInTheDocument();
     expect(screen.getByText('Office')).toBeInTheDocument();
 
     // Click 'Pending' status filter
     fireEvent.click(screen.getByText('Pending'));
     expect(onStatusChange).toHaveBeenCalledWith('pending');
 
-    // Click 'Convention' group filter
-    fireEvent.click(screen.getByText('Convention'));
+    // Click custom 'Grand Ballroom' group filter
+    fireEvent.click(screen.getByText('Grand Ballroom'));
     expect(onApply).toHaveBeenCalledWith({
-      groupTypes: ['convention_centre'],
+      groupTypes: ['Grand Ballroom'],
       subGroups: [],
       roles: [],
     });
+  });
+
+  it('filters and groups entries by arbitrary custom shift groups', () => {
+    const filtered = applyTimesheetFilters(
+      mockEntries,
+      { groupTypes: ['Grand Ballroom'], subGroups: [], roles: [] },
+      '',
+    );
+    expect(filtered.map((e) => e.id)).toEqual(['shift-1']);
+    expect(extractTimesheetGroupFields(mockEntries[0]).group).toBe('Grand Ballroom');
+    expect(timesheetGroupLabelFor('group', 'Grand Ballroom')).toBe('Grand Ballroom');
+  });
+
+  it('orders live shift groups by display order when the group store is populated', () => {
+    useShiftGroupStore.getState().setGroups([
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        organizationId: 'org-1',
+        name: 'Office',
+        color: 'cyan',
+        sortOrder: 20,
+        systemKey: 'office',
+        archivedAt: null,
+      },
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        organizationId: 'org-1',
+        name: 'Grand Ballroom',
+        color: 'amber',
+        sortOrder: 10,
+        systemKey: null,
+        archivedAt: null,
+      },
+    ]);
+    try {
+      render(
+        <TimesheetFilterDrawer
+          entries={mockEntries}
+          appliedFilters={EMPTY_FILTERS}
+          onApply={vi.fn()}
+          activeCount={0}
+          statusFilter="all"
+          onStatusFilterChange={vi.fn()}
+          statusCounts={{ all: 2 }}
+          statusOptions={[{ id: 'all', label: 'All' }]}
+          triggerVariant="icon"
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: /^filters$/i }));
+      const ballroom = screen.getByText('Grand Ballroom');
+      const office = screen.getByText('Office');
+      expect(
+        ballroom.compareDocumentPosition(office) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeGreaterThan(0);
+    } finally {
+      useShiftGroupStore.getState().setGroups([]);
+    }
+  });
+
+  it('timesheets.supabase.api.ts embeds shift_subgroups(shift_groups) instead of legacy roster_subgroups', () => {
+    const src = readFileSync(
+      resolve(process.cwd(), 'src/modules/timesheets/api/timesheets.supabase.api.ts'),
+      'utf8',
+    );
+    expect(src).toContain('shift_subgroup:shift_subgroups(');
+    expect(src).not.toMatch(/roster_subgroups|roster_groups|roster_subgroup_id/);
   });
 });

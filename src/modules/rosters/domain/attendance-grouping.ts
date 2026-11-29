@@ -1,9 +1,6 @@
-import { GROUP_OPTIONS, normalizeGroupKey } from '@/modules/timesheets/ui/components/TimesheetFilterDrawer';
 import type { Shift } from './shift.entity';
 import type { GroupableFields } from '@/modules/core/lib/row-grouping';
 import type { GroupBySelectorOption } from '@/modules/core/ui/components/GroupBySelector';
-
-const GROUP_LABELS = new Map(GROUP_OPTIONS.map(g => [g.v, g.l]));
 
 /** Attendance-status vocabulary — shared between the status tabs and Group By labels. */
 export const ATTENDANCE_STATUS_LABELS: Record<string, string> = {
@@ -17,10 +14,7 @@ export const ATTENDANCE_STATUS_LABELS: Record<string, string> = {
 export function extractAttendanceGroupFields(shift: Shift): GroupableFields {
     return {
         date: shift.shift_date,
-        // Normalized so shifts whose group resolved to a display name
-        // ("Convention Centre") bucket together with ones that only had the
-        // raw enum key ("convention_centre") — same underlying group.
-        group: normalizeGroupKey(shift.roster_subgroup?.roster_group?.name || shift.group_type || ''),
+        group: (shift.group_name || shift.shift_subgroup?.shift_groups?.name || '').trim(),
         subGroup: shift.sub_group_name || '',
         role: shift.roles?.name || '',
         status: shift.attendance_status ?? 'unknown',
@@ -28,7 +22,7 @@ export function extractAttendanceGroupFields(shift: Shift): GroupableFields {
 }
 
 export function attendanceGroupLabelFor(field: 'group' | 'status', raw: string): string {
-    if (field === 'group') return GROUP_LABELS.get(raw) ?? raw;
+    if (field === 'group') return raw;
     return ATTENDANCE_STATUS_LABELS[raw] ?? raw;
 }
 

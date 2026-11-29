@@ -72,7 +72,7 @@ function suggestSafeDeletions(
   const shadowResiduals = new Map<string, number>();
   for (const tensor of demandTensors) {
     for (const slot of tensor.slots) {
-      const key = `${tensor.roleId}-${tensor.subDepartmentId || ''}-${tensor.buildingType}-${slot.slotStart}`;
+      const key = `${tensor.roleId}-${tensor.subDepartmentId || ''}-${tensor.buildingType ?? ''}-${slot.slotStart}`;
       shadowResiduals.set(key, slot.residualHeadcount);
     }
   }
@@ -102,7 +102,7 @@ function suggestSafeDeletions(
       (t) =>
         t.roleId === shift.role_id &&
         (t.subDepartmentId || null) === (shift.sub_department_id || null) &&
-        t.buildingType === (shift.group_type || 'convention_centre'),
+        (!t.buildingType || t.buildingType === (shift.group_id ?? shift.group_type ?? null)),
     );
 
     if (relevantTensors.length === 0) continue;
@@ -133,7 +133,7 @@ function suggestSafeDeletions(
       let totalShiftContributionAcrossSlots = 0;
 
       for (const slot of overlappingSlots) {
-        const key = `${tensor.roleId}-${tensor.subDepartmentId || ''}-${tensor.buildingType}-${slot.slotStart}`;
+        const key = `${tensor.roleId}-${tensor.subDepartmentId || ''}-${tensor.buildingType ?? ''}-${slot.slotStart}`;
         const currentRes = shadowResiduals.get(key) ?? 0;
 
         const overlapStart = Math.max(startMin, slot.slotStart);
@@ -211,7 +211,7 @@ export async function previewShiftSynthesis(
   const updatedTensors = demandTensors.map((tensor) => ({
     ...tensor,
     slots: tensor.slots.map((slot) => {
-      const key = `${tensor.roleId}-${tensor.subDepartmentId || ''}-${tensor.buildingType}-${slot.slotStart}`;
+      const key = `${tensor.roleId}-${tensor.subDepartmentId || ''}-${tensor.buildingType ?? ''}-${slot.slotStart}`;
       const res = adjustedResiduals.get(key) ?? slot.residualHeadcount;
       return {
         ...slot,

@@ -1,30 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import {
-  groupKeyOf,
   hasFixedSubgroup,
+  isLockedSubgroup,
   OFFICE_SUBGROUP_NAME,
 } from '../subgroupRules';
 
-describe('groupKeyOf', () => {
-  it('normalises display names and external ids alike, as the apply RPC does', () => {
-    expect(groupKeyOf('Office')).toBe('office');
-    expect(groupKeyOf('office')).toBe('office');
-    expect(groupKeyOf(' The Cutaway ')).toBe('the_cutaway');
-    expect(groupKeyOf('Convention Centre')).toBe('convention_centre');
-    expect(groupKeyOf(null)).toBe('');
-  });
-});
-
 describe('hasFixedSubgroup', () => {
-  it('is true for Office however it is spelled, and only for Office', () => {
-    expect(hasFixedSubgroup('Office')).toBe(true);
-    expect(hasFixedSubgroup('office')).toBe(true);
-    expect(hasFixedSubgroup('Box Office')).toBe(false);
-    expect(hasFixedSubgroup('theatre')).toBe(false);
+  it('decides strictly by systemKey / system_key, never by group name', () => {
+    expect(hasFixedSubgroup({ systemKey: 'office' })).toBe(true);
+    expect(hasFixedSubgroup({ system_key: 'office' })).toBe(true);
+    expect(hasFixedSubgroup({ systemKey: null })).toBe(false);
+    expect(hasFixedSubgroup({ system_key: null })).toBe(false);
+    expect(hasFixedSubgroup({ name: 'Office', systemKey: null } as any)).toBe(false);
+    expect(hasFixedSubgroup(null)).toBe(false);
     expect(hasFixedSubgroup(undefined)).toBe(false);
   });
 
   it('names the one sub-group the database allows', () => {
     expect(OFFICE_SUBGROUP_NAME).toBe('Administration');
+  });
+});
+
+describe('isLockedSubgroup', () => {
+  it('is true only for the system Administration subgroup', () => {
+    expect(isLockedSubgroup({ systemKey: 'administration' })).toBe(true);
+    expect(isLockedSubgroup({ system_key: 'administration' })).toBe(true);
+    expect(isLockedSubgroup({ systemKey: null })).toBe(false);
+    expect(isLockedSubgroup(undefined)).toBe(false);
   });
 });

@@ -75,9 +75,17 @@ export function shiftToDTO(shift: Shift): WorkerShiftDTO {
     levelName: (shift as any).remuneration_levels?.level_name ?? null,
     levelNumber: (shift as any).remuneration_levels?.level_number ?? (shift.roles as any)?.remuneration_level ?? null,
 
-    // Group / Subgroup
-    groupType: shift.group_type ?? null,
-    subGroupName: shift.sub_group_name ?? null,
+    // Group / Subgroup (dynamic shift-groups catalogue)
+    groupId: shift.group_id ?? shift.shift_subgroup?.group_id ?? shift.shift_subgroup?.shift_groups?.id ?? null,
+    groupName: shift.group_name ?? shift.shift_subgroup?.shift_groups?.name ?? null,
+    groupColor: shift.group_color ?? shift.shift_subgroup?.shift_groups?.color ?? null,
+    groupSort: shift.group_sort ?? shift.shift_subgroup?.shift_groups?.sort_order ?? null,
+    groupSystemKey: shift.group_system_key ?? (shift.shift_subgroup?.shift_groups?.system_key === 'office' ? 'office' : null),
+    subgroupId: shift.subgroup_id ?? shift.shift_subgroup?.id ?? null,
+    subGroupName: shift.sub_group_name ?? shift.shift_subgroup?.name ?? null,
+    subgroupSort: shift.subgroup_sort ?? shift.shift_subgroup?.sort_order ?? null,
+    subgroupSystemKey: shift.subgroup_system_key ?? (shift.shift_subgroup?.system_key === 'administration' ? 'administration' : null),
+    subDepartmentName: shift.sub_departments?.name ?? null,
 
     // Employee profile
     employeeFirstName: profile?.first_name ?? null,
@@ -85,12 +93,6 @@ export function shiftToDTO(shift: Shift): WorkerShiftDTO {
 
     // Events
     eventIds: shift.event_ids ?? [],
-
-    // Roster structure
-    rosterSubgroupId: shift.roster_subgroup?.name ? (shift as any).roster_subgroup_id ?? null : null,
-    rosterSubgroupName: shift.roster_subgroup?.name ?? null,
-    rosterGroupName: shift.roster_subgroup?.roster_group?.name ?? null,
-    rosterGroupExternalId: shift.roster_subgroup?.roster_group?.external_id ?? null,
 
     // Display
     displayOrder: shift.display_order,
@@ -191,12 +193,20 @@ export function eventsToDTO(events: EventRecord[]): WorkerEventDTO[] {
 function rosterStructureToDTO(structure: RosterStructure): WorkerRosterStructureDTO {
   return {
     groups: structure.groups.map(g => ({
-      externalId: g.externalId ?? '',
+      id: g.id,
       name: g.name,
+      color: g.color,
+      sortOrder: g.sortOrder,
+      systemKey: g.systemKey,
+      archived: g.archivedAt !== null,
       subGroups: g.subGroups.map(sg => ({
         id: sg.id,
         name: sg.name,
         sortOrder: sg.sortOrder,
+        subDepartmentId: sg.subDepartmentId,
+        subDepartmentName: sg.subDepartmentName ?? null,
+        systemKey: sg.systemKey,
+        archived: sg.archivedAt !== null,
       })),
     })),
   };

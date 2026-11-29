@@ -18,6 +18,7 @@ import { NotificationBridge } from '@/platform/notifications/NotificationBridge'
 import { OfflineBanner } from '@/modules/core/ui/components/OfflineBanner';
 import { OfflineCacheGate } from '@/platform/offline/OfflineCacheGate';
 import { shouldRetry } from '@/modules/core/lib/queryRetry';
+import { ShiftGroupsSync } from '@/modules/shift-groups/ui/ShiftGroupsSync';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -66,6 +67,8 @@ const ProviderWrapper: React.FC<ProviderWrapperProps> = ({ children }) => {
                   <SidebarProvider defaultOpen={true}>
                     <div className="h-full w-full overflow-hidden">
                       <OfflineBanner />
+                      {/* Null-rendering: feeds every shift card its group's colour. */}
+                      <ShiftGroupsSync />
                       <OfflineCacheGate />
                       <Toaster />
                       <Sonner />

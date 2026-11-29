@@ -9,119 +9,75 @@ import {
   DialogTitle,
 } from '@/modules/core/ui/primitives/dialog';
 import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/modules/core/ui/primitives/form';
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/modules/core/ui/primitives/alert-dialog';
 import { Input } from '@/modules/core/ui/primitives/input';
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
-import { Loader2, Edit3, Check, ArrowLeft } from 'lucide-react';
-import { ImpactConfirmDialog, ImpactSummaryView, canConfirmSummary } from './ImpactConfirmDialog';
-import type { ChangeSummary } from './rosterChangeCopy';
+import { Label } from '@/modules/core/ui/primitives/label';
+import { Loader2, Edit3, Archive, Check } from 'lucide-react';
+import { validateName } from '@/modules/shift-groups/domain/shiftGroups';
+import { shiftGroupErrorMessage } from '@/modules/shift-groups/api/shiftGroups.api';
 
-const formSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Name is required")
-    .max(50, "Name must be 50 characters or less"),
-});
+// ── Rename (live relabel across the calendar, including past shifts) ──────────
 
-type FormValues = z.infer<typeof formSchema>;
-
-// ── Name → review, used by Rename ─────────────────────────────────────────────
-//
-// Both change a sub-group on every day in view from today on, so neither goes
-// straight from typing a name to writing. The first step takes the name; the
-// second shows the database's dry run of exactly that change (days, shifts,
-// name clashes, what is left alone) and only then offers the button.
-
-interface NameThenReviewDialogProps {
+interface RenameSubGroupDialogProps {
+  currentName: string;
+  groupName: string;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  icon: React.ReactNode;
-  title: string;
-  description: React.ReactNode;
-  inputLabel: string;
-  placeholder: string;
-  initialName: string;
-  /** Refuse a name before asking the database (e.g. unchanged). */
-  validateName?: (name: string) => string | null;
-  preview: (name: string) => Promise<ChangeSummary>;
-  commit: (name: string) => Promise<void>;
-  busyLabel: string;
+  onRename: (newName: string) => Promise<void>;
 }
 
-const NameThenReviewDialog: React.FC<NameThenReviewDialogProps> = ({
+export const RenameSubGroupDialog: React.FC<RenameSubGroupDialogProps> = ({
+  currentName,
+  groupName,
   isOpen,
   onOpenChange,
-  icon,
-  title,
-  description,
-  inputLabel,
-  placeholder,
-  initialName,
-  validateName,
-  preview,
-  commit,
-  busyLabel,
+  onRename,
 }) => {
-  const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: { name: initialName },
-  });
-  const [review, setReview] = useState<{ name: string; summary: ChangeSummary } | null>(null);
-  const [acknowledged, setAcknowledged] = useState(false);
-  const [committing, setCommitting] = useState(false);
-  const idPrefix = React.useId();
+  const [name, setName] = useState(currentName);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const inputId = React.useId();
 
   useEffect(() => {
     if (isOpen) {
-      form.reset({ name: initialName });
-      setReview(null);
-      setAcknowledged(false);
+      setName(currentName);
+      setError(null);
     }
-  }, [isOpen, initialName, form]);
+  }, [isOpen, currentName]);
 
-  const { isSubmitting } = form.formState;
-  const nameValue = form.watch("name") || "";
-  const inputId = `${idPrefix}-name`;
-
-  const handleNext = async (values: FormValues) => {
-    const name = values.name.trim();
-    const refusal = validateName?.(name);
-    if (refusal) {
-      form.setError('name', { message: refusal });
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const check = validateName(name);
+    if (!check.ok) {
+      setError(check.reason);
       return;
     }
-    try {
-      setReview({ name, summary: await preview(name) });
-      setAcknowledged(false);
-    } catch (err) {
-      form.setError('name', { message: err instanceof Error ? err.message : 'Could not check this change.' });
+    if (check.name === currentName.trim()) {
+      setError('That is the current name.');
+      return;
     }
-  };
-
-  const handleCommit = async () => {
-    if (!review || !canConfirmSummary(review.summary, acknowledged)) return;
-    setCommitting(true);
+    setSaving(true);
+    setError(null);
     try {
-      await commit(review.name);
+      await onRename(check.name);
       onOpenChange(false);
-    } catch {
-      // The mutation reports the failure; stay on the review step.
+    } catch (err) {
+      setError(shiftGroupErrorMessage(err, 'subgroup'));
     } finally {
-      setCommitting(false);
+      setSaving(false);
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={next => { if (!committing) onOpenChange(next); }}>
+    <Dialog open={isOpen} onOpenChange={next => { if (!saving) onOpenChange(next); }}>
       <DialogContent
         className="w-[calc(100vw-2rem)] p-0 overflow-hidden text-foreground ring-1 ring-border/50 max-h-[calc(100dvh-3rem)] flex flex-col"
         size="md"
@@ -130,185 +86,151 @@ const NameThenReviewDialog: React.FC<NameThenReviewDialogProps> = ({
           <DialogHeader className="space-y-3 text-left">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20 shadow-inner">
-                {icon}
+                <Edit3 className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <DialogTitle>
-                  {review ? `Check before you ${title.toLowerCase()}` : title}
-                </DialogTitle>
+                <DialogTitle>Rename Subgroup</DialogTitle>
                 <DialogDescription className="mt-0.5">
-                  {description}
+                  Renames “{currentName}” in {groupName} everywhere on the calendar, including past shifts.
                 </DialogDescription>
               </div>
             </div>
           </DialogHeader>
         </div>
 
-        {review ? (
-          <>
-            <div className="p-6 sm:p-7 flex-1 overflow-y-auto" aria-live="polite">
-              <ImpactSummaryView
-                summary={review.summary}
-                acknowledged={acknowledged}
-                onAcknowledgedChange={setAcknowledged}
-                idPrefix={idPrefix}
-              />
-            </div>
-            <DialogFooter className="p-6 sm:p-7 pt-4 bg-muted/20 dark:bg-muted/5 border-t border-border flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setReview(null)}
-                disabled={committing}
-                className="w-full sm:w-auto h-11 px-5 rounded-xl border border-border text-foreground hover:bg-muted font-semibold text-[13px]"
-              >
-                <ArrowLeft className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                Back
-              </Button>
-              {!review.summary.blocked && (
-                <Button
-                  type="button"
-                  onClick={handleCommit}
-                  disabled={committing || !canConfirmSummary(review.summary, acknowledged)}
-                  aria-busy={committing}
-                  className="w-full sm:w-auto h-11 px-6 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-bold text-[13px] flex items-center justify-center gap-2"
-                >
-                  {committing
-                    ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /><span>{busyLabel}</span></>
-                    : <><Check className="h-4 w-4" aria-hidden="true" /><span>{review.summary.confirmLabel}</span></>}
-                </Button>
-              )}
-            </DialogFooter>
-          </>
-        ) : (
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleNext)} className="flex flex-col flex-1 overflow-y-auto" noValidate>
-              <div className="p-6 sm:p-7 space-y-5 flex-1">
-                <FormField
-                  control={form.control}
-                  name="name"
-                  render={({ field }) => (
-                    <FormItem className="space-y-2">
-                      <FormLabel
-                        htmlFor={inputId}
-                        className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between"
-                      >
-                        <span>
-                          {inputLabel} <span className="text-destructive" aria-hidden="true">*</span>
-                        </span>
-                        <span className="text-[11px] font-normal tracking-normal text-muted-foreground">
-                          {nameValue.length}/50
-                        </span>
-                      </FormLabel>
-                      <FormControl>
-                        <Input
-                          id={inputId}
-                          className="h-12 px-4 rounded-xl border border-input bg-background dark:bg-muted/20 text-foreground placeholder:text-muted-foreground/60 text-[14px] sm:text-[13px] shadow-sm transition-all focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-primary disabled:opacity-50"
-                          placeholder={placeholder}
-                          maxLength={50}
-                          {...field}
-                          disabled={isSubmitting}
-                          autoFocus
-                          aria-required="true"
-                        />
-                      </FormControl>
-                      <FormMessage role="alert" className="text-[11px] font-medium text-destructive" />
-                    </FormItem>
-                  )}
-                />
-              </div>
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-y-auto" noValidate>
+          <div className="p-6 sm:p-7 space-y-2 flex-1">
+            <Label
+              htmlFor={inputId}
+              className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between"
+            >
+              <span>
+                New Name <span className="text-destructive" aria-hidden="true">*</span>
+              </span>
+              <span className="text-[11px] font-normal tracking-normal text-muted-foreground">
+                {name.length}/60
+              </span>
+            </Label>
+            <Input
+              id={inputId}
+              value={name}
+              onChange={(e) => { setName(e.target.value); setError(null); }}
+              maxLength={60}
+              placeholder="e.g., Morning Shift"
+              disabled={saving}
+              autoFocus
+              aria-required="true"
+              className="h-12 px-4 rounded-xl border border-input bg-background dark:bg-muted/20 text-foreground placeholder:text-muted-foreground/60 text-[14px] sm:text-[13px] shadow-sm"
+            />
+            {error && (
+              <p role="alert" className="text-[11px] font-medium text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
 
-              <DialogFooter className="p-6 sm:p-7 pt-4 bg-muted/20 dark:bg-muted/5 border-t border-border flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onOpenChange(false)}
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto h-11 px-5 rounded-xl border border-border text-foreground hover:bg-muted font-semibold text-[13px] transition-all active:scale-[0.98]"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isSubmitting || !nameValue.trim()}
-                  aria-busy={isSubmitting}
-                  className="w-full sm:w-auto h-11 px-6 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-bold text-[13px] shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2"
-                >
-                  {isSubmitting
-                    ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /><span>Checking…</span></>
-                    : <span>Review</span>}
-                </Button>
-              </DialogFooter>
-            </form>
-          </Form>
-        )}
+          <DialogFooter className="p-6 sm:p-7 pt-4 bg-muted/20 dark:bg-muted/5 border-t border-border flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={saving}
+              className="w-full sm:w-auto h-11 px-5 rounded-xl border border-border text-foreground hover:bg-muted font-semibold text-[13px]"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={saving || !name.trim()}
+              aria-busy={saving}
+              className="w-full sm:w-auto h-11 px-6 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-bold text-[13px] flex items-center justify-center gap-2"
+            >
+              {saving
+                ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /><span>Saving…</span></>
+                : <><Check className="h-4 w-4" aria-hidden="true" /><span>Save Name</span></>}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
 };
 
-// ── Rename ────────────────────────────────────────────────────────────────────
+// ── Archive (replaces destructive Delete; DB refuses if upcoming shifts remain) ──
 
-interface RenameSubGroupDialogProps {
-  currentName: string;
-  /** Group and dates the change covers, e.g. "Theatre · Mon 3 Nov – Sun 9 Nov". */
-  scopeLabel: string;
-  isOpen: boolean;
-  onOpenChange: (open: boolean) => void;
-  onPreview: (newName: string) => Promise<ChangeSummary>;
-  onRename: (newName: string) => Promise<void>;
-}
-
-export const RenameSubGroupDialog: React.FC<RenameSubGroupDialogProps> = ({
-  currentName,
-  scopeLabel,
-  isOpen,
-  onOpenChange,
-  onPreview,
-  onRename,
-}) => (
-  <NameThenReviewDialog
-    isOpen={isOpen}
-    onOpenChange={onOpenChange}
-    icon={<Edit3 className="h-5 w-5" aria-hidden="true" />}
-    title="Rename Subgroup"
-    description={<>“{currentName}” in {scopeLabel}. Days before today keep their name.</>}
-    inputLabel="New Name"
-    placeholder="e.g., Morning Shift"
-    initialName={currentName}
-    validateName={name => (name === currentName.trim() ? 'That is the current name.' : null)}
-    preview={onPreview}
-    commit={onRename}
-    busyLabel="Renaming…"
-  />
-);
-
-// ── Delete ────────────────────────────────────────────────────────────────────
-
-interface DeleteSubGroupDialogProps {
+interface ArchiveSubGroupDialogProps {
   subGroupName: string;
-  scopeLabel: string;
+  groupName: string;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  onPreview: () => Promise<ChangeSummary>;
   onConfirm: () => Promise<void>;
 }
 
-export const DeleteSubGroupDialog: React.FC<DeleteSubGroupDialogProps> = ({
+export const ArchiveSubGroupDialog: React.FC<ArchiveSubGroupDialogProps> = ({
   subGroupName,
-  scopeLabel,
+  groupName,
   isOpen,
   onOpenChange,
-  onPreview,
   onConfirm,
-}) => (
-  <ImpactConfirmDialog
-    open={isOpen}
-    onOpenChange={onOpenChange}
-    title={`Delete “${subGroupName}”?`}
-    description={<>{scopeLabel}. This cannot be undone.</>}
-    load={onPreview}
-    onConfirm={onConfirm}
-    acknowledgementLabel="I understand these shifts are deleted for good, including ones staff are assigned to."
-  />
-);
+}) => {
+  const [archiving, setArchiving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) setError(null);
+  }, [isOpen]);
+
+  const handleConfirm = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    setArchiving(true);
+    setError(null);
+    try {
+      await onConfirm();
+      onOpenChange(false);
+    } catch (err) {
+      setError(shiftGroupErrorMessage(err, 'subgroup'));
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  return (
+    <AlertDialog open={isOpen} onOpenChange={(next) => { if (!archiving) onOpenChange(next); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="flex items-center gap-2">
+            <Archive className="h-5 w-5 text-amber-500" aria-hidden="true" />
+            Archive “{subGroupName}”?
+          </AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <div className="space-y-2 text-[13px] text-muted-foreground">
+              <p>
+                “{subGroupName}” in <strong className="text-foreground">{groupName}</strong> will be hidden
+                from pickers, while past shifts remain intact. You can restore it anytime in Settings → Groups.
+              </p>
+              <p>
+                If this subgroup still has upcoming shifts, archiving will be blocked until those shifts are moved or removed.
+              </p>
+              {error && (
+                <p role="alert" className="text-[12px] font-medium text-destructive pt-1">
+                  {error}
+                </p>
+              )}
+            </div>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={archiving}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={handleConfirm}
+            disabled={archiving}
+            className="bg-amber-600 hover:bg-amber-700 text-white"
+          >
+            {archiving && <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden="true" />}
+            Archive Subgroup
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+};

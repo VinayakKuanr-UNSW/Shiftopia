@@ -106,7 +106,7 @@ export interface TimesheetRow {
     rawActualEnd?: string | null;
     rawStartAt?: string | null;
     rawEndAt?: string | null;
-    groupType?: 'convention_centre' | 'exhibition_centre' | 'theatre' | string | null;
+    groupType?: string | null;
 
     // EBA minimum-engagement floor (F-locked 2026-07-28) — automatic, no
     // manager override. See src/modules/timesheets/domain/billable-time.ts.

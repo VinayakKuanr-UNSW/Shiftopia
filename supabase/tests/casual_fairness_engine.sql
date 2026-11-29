@@ -100,10 +100,10 @@ VALUES
 -- Full shifts are 09:00–17:30 with a 13:00–13:30 unpaid meal break (8 net
 -- hours; the EBA shape rules require the timed break and a paid rest pause).
 INSERT INTO public.shifts
-    (id, roster_id, roster_subgroup_id, organization_id, department_id, sub_department_id, role_id,
+    (id, subgroup_id, organization_id, department_id, sub_department_id, role_id,
      shift_date, start_time, end_time, unpaid_break_minutes, break_start, break_end, paid_break_minutes,
      target_employment_type, lifecycle_status, assigned_employee_id, assignment_status)
-SELECT s.id::uuid, 'fa0f0000-0000-4000-8000-000000000001', 'fa0f1000-0000-4000-8000-000000000001',
+SELECT s.id::uuid, 'fa0f1000-0000-4000-8000-000000000001',
        pg_temp.fx('org'), pg_temp.fx('dept'), pg_temp.fx('sub'), pg_temp.fx('role'),
        s.d::date, s.t0::time, s.t1::time,
        CASE WHEN s.full_day THEN 30 ELSE 0 END,

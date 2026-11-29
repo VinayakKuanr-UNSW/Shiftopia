@@ -1,135 +1,18 @@
 /**
- * Roster sub-group and template-application RPCs.
+ * Template-application preview and undo RPCs.
  *
  * Every write here takes `dryRun`. The confirmation dialogs call it with
  * `dryRun: true` and show the counts that come back; the confirm button calls it
  * again with `false`. One code path for both, so the dialog cannot promise
  * something the action then does differently.
  *
- * Shared rules (20261017111129_template_roster_subgroup_integrity):
- *  - one sub-department at a time; the group is part of the address
- *  - days before today are never changed
- *  - shifts that have started or been worked are never deleted or copied
- *  - Office's Administration sub-group is fixed
+ * Per-day subgroup CRUD (`delete_roster_subgroup_v2`, `rename_roster_subgroup_v2`,
+ * `add_roster_subgroup_range`) was retired in favour of `shift_subgroups` CRUD
+ * (`src/modules/shift-groups/api/shiftGroups.api.ts`).
  */
 
 import { z } from 'zod';
 import { callRpc } from '@/platform/supabase/rpc/client';
-
-/** Where a sub-group lives: one group of one sub-department's roster, over a date range. */
-export interface SubgroupScope {
-  organizationId: string;
-  departmentId: string;
-  subDepartmentId: string;
-  groupExternalId: string;
-  startDate: string;
-  endDate: string;
-}
-
-function scopeParams(scope: SubgroupScope) {
-  return {
-    p_org_id:            scope.organizationId,
-    p_dept_id:           scope.departmentId,
-    p_sub_dept_id:       scope.subDepartmentId,
-    p_group_external_id: scope.groupExternalId,
-    p_start_date:        scope.startDate,
-    p_end_date:          scope.endDate,
-  };
-}
-
-// ── Delete ─────────────────────────────────────────────────────────────────────
-
-const SubgroupDeletionRow = z.object({
-  from_date:      z.string(),
-  to_date:        z.string(),
-  days:           z.number(),
-  shifts_deleted: z.number(),
-  assigned:       z.number(),
-  published:      z.number(),
-  shifts_kept:    z.number(),
-  days_kept:      z.number(),
-  past_days:      z.number(),
-  past_shifts:    z.number(),
-});
-
-export interface SubgroupDeletion {
-  fromDate: string;
-  toDate: string;
-  /** Days from today on where the sub-group exists. */
-  days: number;
-  shiftsDeleted: number;
-  /** Of the deleted shifts, how many were assigned / published. */
-  assigned: number;
-  published: number;
-  /** Shifts that had started, so stay — and keep their day's sub-group. */
-  shiftsKept: number;
-  daysKept: number;
-  /** Earlier days in the range that have the sub-group; never changed. */
-  pastDays: number;
-  pastShifts: number;
-}
-
-export async function deleteRosterSubgroup(scope: SubgroupScope, name: string, dryRun: boolean): Promise<SubgroupDeletion> {
-  const r = await callRpc(
-    'delete_roster_subgroup_v2',
-    { ...scopeParams(scope), p_name: name, p_dry_run: dryRun },
-    SubgroupDeletionRow,
-  );
-  return {
-    fromDate:      r.from_date,
-    toDate:        r.to_date,
-    days:          r.days,
-    shiftsDeleted: r.shifts_deleted,
-    assigned:      r.assigned,
-    published:     r.published,
-    shiftsKept:    r.shifts_kept,
-    daysKept:      r.days_kept,
-    pastDays:      r.past_days,
-    pastShifts:    r.past_shifts,
-  };
-}
-
-// ── Rename ─────────────────────────────────────────────────────────────────────
-
-const SubgroupRenameRow = z.object({
-  from_date: z.string(),
-  to_date:   z.string(),
-  days:      z.number(),
-  shifts:    z.number(),
-  past_days: z.number(),
-  conflicts: z.array(z.string()),
-});
-
-export interface SubgroupRename {
-  fromDate: string;
-  toDate: string;
-  days: number;
-  shifts: number;
-  pastDays: number;
-  /** Days where the group already has a sub-group with the new name. */
-  conflicts: string[];
-}
-
-export async function renameRosterSubgroup(
-  scope: SubgroupScope,
-  oldName: string,
-  newName: string,
-  dryRun: boolean,
-): Promise<SubgroupRename> {
-  const r = await callRpc(
-    'rename_roster_subgroup_v2',
-    { ...scopeParams(scope), p_old_name: oldName, p_new_name: newName, p_dry_run: dryRun },
-    SubgroupRenameRow,
-  );
-  return {
-    fromDate:  r.from_date,
-    toDate:    r.to_date,
-    days:      r.days,
-    shifts:    r.shifts,
-    pastDays:  r.past_days,
-    conflicts: r.conflicts,
-  };
-}
 
 // ── Template application: preview and undo ─────────────────────────────────────
 

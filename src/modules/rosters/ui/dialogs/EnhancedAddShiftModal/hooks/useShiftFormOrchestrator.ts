@@ -35,7 +35,7 @@ import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
 import { venueZone } from '@/modules/core/lib/venue';
 import { isValidUuid } from '@/modules/rosters/domain/shift.entity';
-import type { TemplateGroupType } from '@/modules/rosters/domain/shift.entity';
+import { useShiftGroupStore } from '@/modules/shift-groups/state/shiftGroupStore';
 import { calculateShiftLength, defaultShiftLevel, isDateInPast, isShiftStarted, newShiftStartRefusal } from '../utils';
 import { formSchema, FormValues, EnhancedAddShiftModalProps, ShiftContext } from '../types';
 import { useShiftFormData } from './useShiftFormData';
@@ -73,10 +73,18 @@ export function useShiftFormOrchestrator({
     const venueOrgId = existingShift?.organization_id ?? safeContext.organizationId;
     const venueTz = venueZone(venueOrgId);
 
+    const resolveGroupSystemKey = (ctx: typeof context): string | null | undefined => {
+        if (ctx?.groupId && isValidUuid(ctx.groupId)) {
+            const grp = useShiftGroupStore.getState().index.byId.get(ctx.groupId);
+            if (grp) return grp.systemKey;
+        }
+        return ctx?.group_type || ctx?.groupName?.toLowerCase().replace(/\s+/g, '_');
+    };
+
     /** See `initialTargetEmploymentType`: the Office group starts as FT. */
     const defaultTargetFor = (ctx: typeof context) => initialTargetEmploymentType(
         ctx?.targetEmploymentType,
-        ctx?.group_type || ctx?.groupName?.toLowerCase().replace(/\s+/g, '_'),
+        resolveGroupSystemKey(ctx),
     );
     const { scopeTree } = useScopeFilter('managerial');
     const queryClient = useQueryClient();
@@ -116,8 +124,12 @@ export function useShiftFormOrchestrator({
             required_licenses: [],
             event_ids: [],
             notes: '',
-            group_type: (safeContext.group_type || safeContext.groupName?.toLowerCase().replace(/\s+/g, '_')) as FormValues['group_type'],
-            sub_group_name: safeContext.sub_group_name || safeContext.subGroupName || '',
+            group_type: (isTemplateMode
+                ? (safeContext.group_type || safeContext.groupName?.toLowerCase().replace(/\s+/g, '_') || '')
+                : (safeContext.groupId || safeContext.group_type || '')) as FormValues['group_type'],
+            sub_group_name: isTemplateMode
+                ? (safeContext.sub_group_name || safeContext.subGroupName || '')
+                : (safeContext.subGroupId || safeContext.sub_group_name || safeContext.subGroupName || ''),
             // Never a default token: seeding e.g. 'Casual' would silently decide
             // who may work the shift, and the match is HARD. Only a caller that
             // has ALREADY decided (the Office group: full-time by definition)
@@ -163,6 +175,7 @@ export function useShiftFormOrchestrator({
         licenses,
         events,
         rosters,
+        availableGroups,
         rosterStructure,
         activeSubGroups,
         isLoadingData,
@@ -179,8 +192,8 @@ export function useShiftFormOrchestrator({
     });
 
     // ── Context resolution ───────────────────────────────────────────────────
-    // Translate string names from the grid launch context into DB UUIDs using
-    // the scope tree + loaded roster groups.
+    // Resolve group, subgroup, and owning sub-department from the live catalogue
+    // (`availableGroups`) and scope tree.
     const resolvedContext = useMemo((): ShiftContext => {
         const orgId = safeContext.organizationId;
         const deptId = safeContext.departmentId || safeContext.departmentIds?.[0];
@@ -188,58 +201,49 @@ export function useShiftFormOrchestrator({
 
         const orgInfo = scopeTree?.organizations?.find(o => o.id === orgId);
 
-        const roster = rosters.find(r => r.id === (selectedRosterId || safeContext.rosterId));
+        let matchedGroup = (watchGroup && availableGroups.find(g => g.id === watchGroup))
+            || (isValidUuid(safeContext.groupId) ? availableGroups.find(g => g.id === safeContext.groupId) : undefined)
+            || (safeContext.groupName
+                ? availableGroups.find(g => g.name.trim().toLowerCase() === safeContext.groupName!.trim().toLowerCase())
+                : undefined);
 
-        let groupId = isValidUuid(safeContext.groupId) ? safeContext.groupId : null;
-        let subGroupId = isValidUuid(safeContext.subGroupId) ? safeContext.subGroupId : null;
+        const allSubGroups = availableGroups.flatMap(g => g.subGroups);
+        let matchedSubGroup = (watchSubGroupName && matchedGroup?.subGroups.find(sg => sg.id === watchSubGroupName))
+            || (isValidUuid(watchSubGroupName) ? allSubGroups.find(sg => sg.id === watchSubGroupName) : undefined)
+            || (isValidUuid(safeContext.subGroupId) ? allSubGroups.find(sg => sg.id === safeContext.subGroupId) : undefined)
+            || (watchSubGroupName && matchedGroup
+                ? matchedGroup.subGroups.find(sg => sg.name.trim().toLowerCase() === watchSubGroupName.trim().toLowerCase())
+                : undefined)
+            || (safeContext.subGroupName && matchedGroup
+                ? matchedGroup.subGroups.find(sg => sg.name.trim().toLowerCase() === safeContext.subGroupName!.trim().toLowerCase())
+                : undefined);
 
-        if (roster && (safeContext.groupName || safeContext.group_type) && !groupId) {
-            const searchName = safeContext.groupName?.trim().toLowerCase();
-            const searchType = safeContext.group_type;
-
-            const group = roster.groups?.find(g => {
-                if (searchType && g.external_id === searchType) return true;
-                if (!searchName) return false;
-                const dbName = g.name.trim().toLowerCase();
-                return dbName === searchName || dbName.replace(/\s+/g, '_') === searchName;
-            });
-
-            if (group) {
-                groupId = group.id;
-                if (safeContext.subGroupName && !subGroupId) {
-                    const sub = safeContext.subGroupName.trim().toLowerCase();
-                    const found = group.subGroups?.find(sg => {
-                        const dbSub = sg.name.trim().toLowerCase();
-                        return dbSub === sub || dbSub.replace(/\s+/g, '_') === sub;
-                    });
-                    if (found) subGroupId = found.id;
-                }
-            }
+        if (!matchedGroup && matchedSubGroup) {
+            matchedGroup = availableGroups.find(g => g.subGroups.some(sg => sg.id === matchedSubGroup!.id));
         }
 
-        const effectiveDeptId = roster ? (roster.department_id || null) : deptId;
-        const effectiveSubDeptId = roster ? (roster.sub_department_id || null) : subDeptId;
+        const groupId = matchedGroup?.id
+            || (isValidUuid(watchGroup) ? watchGroup : undefined)
+            || (isValidUuid(safeContext.groupId) ? safeContext.groupId : undefined);
+        const subGroupId = matchedSubGroup?.id
+            || (isValidUuid(watchSubGroupName) ? watchSubGroupName : undefined)
+            || (isValidUuid(safeContext.subGroupId) ? safeContext.subGroupId : undefined);
+
+        // Composite FK `shifts_subgroup_scope_fkey` requires `shifts.sub_department_id`
+        // to match `shift_subgroups.sub_department_id`. When a subgroup is selected in
+        // a multi-sub-department view, stamp its owning sub-department (and derive its
+        // parent department from `scopeTree` if needed).
+        const effectiveSubDeptId = matchedSubGroup?.subDepartmentId || subDeptId || null;
+        let effectiveDeptId = deptId || null;
+        if (!effectiveDeptId && effectiveSubDeptId && orgInfo) {
+            const parentDept = orgInfo.departments?.find(d =>
+                d.subdepartments?.some(sd => sd.id === effectiveSubDeptId),
+            );
+            if (parentDept) effectiveDeptId = parentDept.id;
+        }
+
         const effectiveDeptInfo = orgInfo?.departments?.find(d => d.id === effectiveDeptId);
         const effectiveSubDeptInfo = effectiveDeptInfo?.subdepartments?.find(sd => sd.id === effectiveSubDeptId);
-
-        // For people/roles modes: the user selects a group from the dropdown — resolve
-        // its UUID from the current form value so the submit payload carries the right IDs.
-        if (!groupId && watchGroup) {
-            const activeRoster = rosters.find(r => r.id === (selectedRosterId || safeContext.rosterId));
-            const grp = activeRoster?.groups?.find(g =>
-                g.external_id === watchGroup ||
-                g.name.trim().toLowerCase().replace(/\s+/g, '_') === watchGroup,
-            );
-            if (grp) {
-                groupId = grp.id;
-                if (!subGroupId && watchSubGroupName) {
-                    const sub = grp.subGroups?.find(sg =>
-                        sg.name.trim().toLowerCase() === watchSubGroupName.trim().toLowerCase(),
-                    );
-                    if (sub) subGroupId = sub.id;
-                }
-            }
-        }
 
         return {
             ...safeContext,
@@ -248,11 +252,16 @@ export function useShiftFormOrchestrator({
             departmentId: effectiveDeptId ?? undefined,
             departmentName: effectiveDeptInfo?.name || (effectiveDeptId === null ? 'All Departments' : safeContext.departmentName),
             subDepartmentId: effectiveSubDeptId ?? undefined,
-            subDepartmentName: effectiveSubDeptInfo?.name || (effectiveSubDeptId === null ? 'All Sub-Departments' : safeContext.subDepartmentName),
-            groupId: groupId || (isValidUuid(safeContext.groupId) ? safeContext.groupId : undefined),
-            subGroupId: subGroupId || (isValidUuid(safeContext.subGroupId) ? safeContext.subGroupId : undefined),
+            subDepartmentName:
+                matchedSubGroup?.subDepartmentName
+                || effectiveSubDeptInfo?.name
+                || (effectiveSubDeptId === null ? 'All Sub-Departments' : safeContext.subDepartmentName),
+            groupId,
+            groupName: matchedGroup?.name || safeContext.groupName,
+            subGroupId,
+            subGroupName: matchedSubGroup?.name || safeContext.subGroupName,
         };
-    }, [scopeTree, rosters, selectedRosterId, safeContext, watchGroup, watchSubGroupName]);
+    }, [scopeTree, availableGroups, safeContext, watchGroup, watchSubGroupName]);
 
     // ── Hard validation ──────────────────────────────────────────────────────
     const { hardValidation, employeeExistingShifts, studentVisaEnforcement, restGapAgreement8h, contractType, isLoadingShifts } = useHardValidation({
@@ -484,6 +493,17 @@ export function useShiftFormOrchestrator({
         }
     }, [isOpen, editMode, safeContext.roleId, watchV8RoleId, roles, form]);
 
+    // Late-sync: if a roster shift was seeded with only subgroup_id (watchSubGroupName),
+    // backfill group_type (group_id) once availableGroups finishes loading.
+    useEffect(() => {
+        if (isOpen && !isTemplateMode && !watchGroup && watchSubGroupName && isValidUuid(watchSubGroupName) && availableGroups.length > 0) {
+            const owner = availableGroups.find(g => g.subGroups.some(sg => sg.id === watchSubGroupName));
+            if (owner) {
+                form.setValue('group_type', owner.id as FormValues['group_type']);
+            }
+        }
+    }, [isOpen, isTemplateMode, watchGroup, watchSubGroupName, availableGroups, form]);
+
     // Reset on open / mode change
     useEffect(() => {
         if (!isOpen) return;
@@ -510,9 +530,16 @@ export function useShiftFormOrchestrator({
                     ? [{ sno: 1, start: legacyStart, end: legacyEnd, duration: breakSpanMinutes(legacyStart, legacyEnd) ?? 0 }]
                     : [];
 
+            const initialGroup = isTemplateMode
+                ? (existingShift.group_type || existingShift.groupName?.toLowerCase().replace(/\s+/g, '_') || safeContext.group_type || safeContext.groupName?.toLowerCase().replace(/\s+/g, '_'))
+                : (existingShift.group_id || existingShift.shift_subgroup?.group_id || safeContext.groupId || existingShift.group_type || '');
+            const initialSubGroup = isTemplateMode
+                ? (existingShift.sub_group_name || existingShift.subGroupName || safeContext.sub_group_name || safeContext.subGroupName || '')
+                : (existingShift.subgroup_id || existingShift.shift_subgroup?.id || safeContext.subGroupId || existingShift.sub_group_name || '');
+
             form.reset({
-                group_type: (existingShift.group_type || existingShift.groupName?.toLowerCase().replace(/\s+/g, '_') || safeContext.group_type || safeContext.groupName?.toLowerCase().replace(/\s+/g, '_')) as FormValues['group_type'] || undefined,
-                sub_group_name: existingShift.sub_group_name || existingShift.subGroupName || safeContext.sub_group_name || safeContext.subGroupName || '',
+                group_type: (initialGroup || undefined) as FormValues['group_type'],
+                sub_group_name: initialSubGroup,
                 role_id: existingShift.role_id || existingShift.roleId || '',
                 remuneration_level: existingShift.remuneration_level || undefined,
                 shift_date: existingShift.shift_date ? startOfDay(parse(existingShift.shift_date, 'yyyy-MM-dd', new Date())) : undefined,
@@ -555,8 +582,12 @@ export function useShiftFormOrchestrator({
             }
         } else {
             form.reset({
-                group_type: (context?.group_type || context?.groupName?.toLowerCase().replace(/\s+/g, '_')) as FormValues['group_type'],
-                sub_group_name: context?.sub_group_name || context?.subGroupName || '',
+                group_type: (isTemplateMode
+                    ? (context?.group_type || context?.groupName?.toLowerCase().replace(/\s+/g, '_') || '')
+                    : (context?.groupId || context?.group_type || '')) as FormValues['group_type'],
+                sub_group_name: isTemplateMode
+                    ? (context?.sub_group_name || context?.subGroupName || '')
+                    : (context?.subGroupId || context?.sub_group_name || context?.subGroupName || ''),
                 role_id: context?.roleId || '',
                 remuneration_level: context?.remunerationLevel || undefined,
                 shift_date: context?.date ? startOfDay(parse(context.date, 'yyyy-MM-dd', new Date())) : undefined,
@@ -963,12 +994,6 @@ export function useShiftFormOrchestrator({
             return;
         }
 
-        // May be undefined for a day that has never been scheduled. That is not an
-        // error: sm_create_shift resolves-or-creates the day's roster server-side.
-        // On EDIT it is always present (it comes off the existing shift), and the
-        // update path still sends it so the shift keeps its container.
-        const rosterId = selectedRosterId || resolvedContext.rosterId || existingShift?.roster_id;
-
         const startRefusal = newShiftStartRefusal({
             editMode, isTemplateMode, date: values.shift_date, startTime: values.start_time, timezone: watchTimezone,
         });
@@ -982,8 +1007,9 @@ export function useShiftFormOrchestrator({
             // useUpdateShift mutation), so nothing invalidates the roster cache. With
             // staleTime 30s, returning to /rosters would otherwise show STALE shifts
             // (e.g. a just-applied assignment missing from the bucket). Mark the list
-            // + roster queries stale here so the grid refetches when it remounts.
+            // + roster + summary queries stale here so the grid refetches when it remounts.
             queryClient.invalidateQueries({ queryKey: shiftKeys.lists });
+            queryClient.invalidateQueries({ queryKey: shiftKeys.summaries });
             queryClient.invalidateQueries({ queryKey: rosterKeys.all });
             toast({
                 title: editMode ? 'Shift Updated' : 'Shift Created',
@@ -1092,6 +1118,20 @@ export function useShiftFormOrchestrator({
                 form.reset();
                 onClose();
             } else {
+                const resolvedSubgroupId =
+                    (isValidUuid(values.sub_group_name) ? values.sub_group_name : null)
+                    ?? (isValidUuid(resolvedContext.subGroupId) ? resolvedContext.subGroupId : null)
+                    ?? (isValidUuid(existingShift?.subgroup_id) ? existingShift.subgroup_id : null);
+
+                if (!resolvedSubgroupId) {
+                    toast({
+                        title: 'Missing Subgroup',
+                        description: 'Please choose a shift group and subgroup before saving.',
+                        variant: 'destructive',
+                    });
+                    return;
+                }
+
                 const submittedBreaks = Array.isArray(values.unpaid_breaks) && values.unpaid_breaks.length > 0
                     ? values.unpaid_breaks.map((b, i) => ({
                         sno: i + 1,
@@ -1109,17 +1149,14 @@ export function useShiftFormOrchestrator({
                         : [];
 
                 const basePayload = {
-                    roster_id: rosterId,
+                    roster_id: null as string | null,
                     shift_date: format(values.shift_date!, 'yyyy-MM-dd'),
                     start_time: values.start_time,
                     end_time: values.end_time,
                     organization_id: resolvedContext.organizationId || null,
                     department_id: resolvedContext.departmentId,
                     sub_department_id: resolvedContext.subDepartmentId || null,
-                    group_type: (values.group_type || (resolvedContext.groupName?.toLowerCase().replace(/\s+/g, '_') || null)) as TemplateGroupType | null,
-                    sub_group_name: values.sub_group_name || resolvedContext.subGroupName || null,
-                    shift_group_id: resolvedContext.groupId || null,
-                    shift_subgroup_id: resolvedContext.subGroupId || null,
+                    subgroup_id: resolvedSubgroupId,
                     role_id: values.role_id || null,
                     remuneration_level: values.remuneration_level || null,
                     paid_break_minutes: values.paid_break_minutes || 0,
@@ -1207,11 +1244,8 @@ export function useShiftFormOrchestrator({
                             role_id: basePayloadWithUtc.role_id || '',
                             sub_department_id: basePayloadWithUtc.sub_department_id || '',
                             remuneration_level: basePayloadWithUtc.remuneration_level || null,
-                            shift_group_id: basePayloadWithUtc.shift_group_id || '',
-                            shift_subgroup_id: basePayloadWithUtc.shift_subgroup_id || '',
+                            subgroup_id: resolvedSubgroupId,
                             // Grouping
-                            group_type: basePayloadWithUtc.group_type || '',
-                            sub_group_name: basePayloadWithUtc.sub_group_name ?? '',
                             display_order: basePayloadWithUtc.display_order ?? 0,
                             // Timezone — start_at/end_at are recomputed by the
                             // trg_recalc_shift_utc_timestamps trigger, so we don't send them.
@@ -1377,6 +1411,7 @@ export function useShiftFormOrchestrator({
         licenses,
         events,
         rosters,
+        availableGroups,
         rosterStructure,
         activeSubGroups,
         isLoadingData,

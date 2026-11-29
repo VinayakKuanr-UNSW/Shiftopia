@@ -1,79 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  describeSubgroupDeletion,
-  describeSubgroupRename,
   describeTemplateStacking,
   describeTemplateUndo,
   formatRange,
 } from '../rosterChangeCopy';
 import type {
-  SubgroupDeletion,
   TemplateApplicationPreview,
   TemplateUndo,
 } from '../../../api/rosterSubgroups.api';
-
-const deletion = (over: Partial<SubgroupDeletion> = {}): SubgroupDeletion => ({
-  fromDate: '2026-12-02', toDate: '2026-12-06', days: 3, shiftsDeleted: 5, assigned: 0, published: 0,
-  shiftsKept: 0, daysKept: 0, pastDays: 0, pastShifts: 0, ...over,
-});
 
 describe('formatRange', () => {
   it('shows one day once and a span as a range', () => {
     expect(formatRange('2026-12-02', '2026-12-02')).toBe('Wed 2 Dec');
     expect(formatRange('2026-12-02', '2026-12-06')).toBe('Wed 2 Dec – Sun 6 Dec');
-  });
-});
-
-describe('describeSubgroupDeletion', () => {
-  it('says what goes and labels the button with the count', () => {
-    const s = describeSubgroupDeletion(deletion(), 'AM Base');
-    expect(s.lines[0]).toBe('5 shifts will be permanently deleted from 3 days (Wed 2 Dec – Sun 6 Dec).');
-    expect(s.confirmLabel).toBe('Delete 5 shifts');
-    expect(s.blocked).toBeNull();
-    expect(s.needsAcknowledgement).toBe(false);
-  });
-
-  it('says started shifts and earlier days stay', () => {
-    const s = describeSubgroupDeletion(deletion({ shiftsKept: 2, daysKept: 1, pastDays: 2, pastShifts: 4 }), 'AM Base');
-    expect(s.lines).toContain('2 shifts have already started and stay, so “AM Base” stays on 1 day.');
-    expect(s.lines).toContain('2 earlier days in view are not changed (4 shifts kept as history).');
-  });
-
-  it('asks for an acknowledgement when staff are assigned or the shifts are published', () => {
-    const s = describeSubgroupDeletion(deletion({ assigned: 2, published: 3 }), 'AM Base');
-    expect(s.warnings).toEqual([
-      '2 shifts are assigned to staff. They lose them and are not notified.',
-      '3 shifts are published, so staff can already see them.',
-    ]);
-    expect(s.needsAcknowledgement).toBe(true);
-  });
-
-  it('blocks when the sub-group is only on earlier days', () => {
-    const s = describeSubgroupDeletion(deletion({ days: 0, shiftsDeleted: 0, pastDays: 1, pastShifts: 1 }), 'AM Base');
-    expect(s.blocked).toMatch(/nothing to delete/);
-    expect(s.lines[0]).toMatch(/only on earlier days/);
-  });
-
-  it('offers to remove an empty sub-group without talking about shifts', () => {
-    const s = describeSubgroupDeletion(deletion({ shiftsDeleted: 0 }), 'AM Base');
-    expect(s.confirmLabel).toBe('Remove sub-group');
-  });
-});
-
-describe('describeSubgroupRename', () => {
-  const rename = { fromDate: '2026-12-02', toDate: '2026-12-03', days: 2, shifts: 4, pastDays: 1, conflicts: [] as string[] };
-
-  it('blocks a name that already exists on some day, naming the day', () => {
-    const s = describeSubgroupRename({ ...rename, conflicts: ['2026-12-03'] }, 'AM Base', 'PM Base');
-    expect(s.blocked).toBe('This group already has a sub-group called “PM Base” on Thu 3 Dec. Pick another name.');
-  });
-
-  it('says how many days and shifts move, and that earlier days keep the old name', () => {
-    const s = describeSubgroupRename(rename, 'AM Base', 'PM Base');
-    expect(s.lines).toEqual([
-      'Renames “AM Base” to “PM Base” on 2 days (Wed 2 Dec – Thu 3 Dec), moving 4 shifts with it.',
-      '1 earlier day in view keeps the name “AM Base”.',
-    ]);
   });
 });
 

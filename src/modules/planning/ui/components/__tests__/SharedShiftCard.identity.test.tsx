@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { SharedShiftCard } from '../SharedShiftCard';
+import { useShiftGroupStore } from '@/modules/shift-groups/state/shiftGroupStore';
 
 function renderCard(props: Record<string, unknown> = {}) {
   return render(
@@ -134,10 +135,41 @@ describe('SharedShiftCard — identity grid', () => {
     expect(cellValue('Role')).toBe('Team Leader');
   });
 
-  it('maps a raw group_type through the canonical display names', () => {
-    renderCard({ identityGrid: true, group: undefined, shiftData: { group_type: 'the_cutaway' } });
+  afterEach(() => {
+    useShiftGroupStore.getState().setGroups([]);
+  });
 
-    expect(cellValue('Group')).toBe('The Cutaway');
+  it('resolves Group and Sub-Group from live shift_subgroup / shiftGroupStore without fixed display maps', () => {
+    const grpId = '33333333-3333-4333-8333-333333333333';
+    useShiftGroupStore.getState().setGroups([
+      {
+        id: grpId,
+        organizationId: 'org-1',
+        name: 'Harbour Terrace',
+        color: 'teal',
+        sortOrder: 10,
+        systemKey: null,
+        archivedAt: null,
+      },
+    ]);
+
+    renderCard({
+      identityGrid: true,
+      group: undefined,
+      subGroup: undefined,
+      shiftData: {
+        subgroup_id: '44444444-4444-4444-8444-444444444444',
+        shift_subgroup: {
+          id: '44444444-4444-4444-8444-444444444444',
+          name: 'Sunset Bar',
+          group_id: grpId,
+          shift_groups: { id: grpId, name: 'Old Name', color: 'blue' },
+        },
+      },
+    });
+
+    expect(cellValue('Group')).toBe('Harbour Terrace');
+    expect(cellValue('Sub-Group')).toBe('Sunset Bar');
   });
 
   it('keeps the heading and the segmented box for callers that opt out', () => {
