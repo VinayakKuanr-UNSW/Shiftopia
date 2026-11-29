@@ -127,6 +127,21 @@ export function allowsPayrollManageIn(
     );
 }
 
+/**
+ * May this person change THIS ORGANIZATION's own set-up (its shift groups)?
+ * Mirrors rbac_permissions for org.manage (is_org_admin): zeta at ORG scope,
+ * so only a zeta contract in that same organization counts.
+ */
+export function allowsOrgManageIn(
+    certificates: readonly AccessCertificate[] | undefined,
+    organizationId: string | null | undefined,
+): boolean {
+    if (!organizationId) return false;
+    return (certificates ?? []).some(
+        (c) => c.isActive !== false && c.accessLevel === 'zeta' && c.organizationId === organizationId,
+    );
+}
+
 /** Personal suite: anyone with an active contract (every access level sits on one). */
 export function hasPersonalSuite(h: AccessHolding): boolean {
     return h.xLevel !== null || h.hasContract;

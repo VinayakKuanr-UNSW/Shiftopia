@@ -49,7 +49,9 @@ export interface TimesheetShiftRow {
     subDepartmentName: string;
 
     // Group info
+    groupId: string | null;
     groupType: string | null;
+    groupColor: string | null;
     subGroupName: string | null;
 
     // Role & Remuneration
@@ -192,7 +194,7 @@ export async function getShiftsForTimesheet(
                 assignment_status,
                 assignment_outcome,
                 lifecycle_status,
-                roster_subgroup_id,
+                subgroup_id,
                 break_start,
                 break_end,
                 paid_break_minutes,
@@ -214,7 +216,7 @@ export async function getShiftsForTimesheet(
                 departments(id, name),
                 sub_departments(id, name),
                 roles(id, name, remuneration_level),
-                roster_subgroups!roster_subgroup_id(name, roster_groups(name, external_id))
+                shift_subgroup:shift_subgroups(id, name, group_id, shift_groups(id, name, color))
             `)
             .gte('shift_date', startDate)
             .lte('shift_date', endDate || startDate)
@@ -251,11 +253,15 @@ export async function getShiftsForTimesheet(
 
         let filteredShifts = shifts;
         if (filters.groupType) {
+            const needle = filters.groupType.trim().toLowerCase();
             filteredShifts = shifts.filter((s: any) => {
-                const rg = s.roster_subgroups?.roster_groups;
-                const extId = rg?.external_id;
-                const name = rg?.name?.toLowerCase().replace(/\s+/g, '_');
-                return extId === filters.groupType || name === filters.groupType || rg?.name === filters.groupType;
+                const rawSub = s.shift_subgroup;
+                const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
+                const rawSg = sub?.shift_groups;
+                const sg = Array.isArray(rawSg) ? rawSg[0] : rawSg;
+                if (!sg) return false;
+                return sg.id === filters.groupType
+                    || sg.name?.trim().toLowerCase() === needle;
             });
         }
 
@@ -432,9 +438,19 @@ export async function getShiftsForTimesheet(
                 subDepartmentId: shift.sub_department_id,
                 subDepartmentName: subDept?.name || '',
 
-                // Prefer normalized roster_subgroups join
-                groupType: shift.roster_subgroups?.roster_groups?.name ?? null,
-                subGroupName: shift.roster_subgroups?.name ?? null,
+                // Live shift_subgroups -> shift_groups relation
+                ...(() => {
+                    const rawSub = (shift as any).shift_subgroup;
+                    const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
+                    const rawSg = sub?.shift_groups;
+                    const sg = Array.isArray(rawSg) ? rawSg[0] : rawSg;
+                    return {
+                        groupId: sg?.id ?? sub?.group_id ?? null,
+                        groupType: sg?.name ?? null,
+                        groupColor: sg?.color ?? null,
+                        subGroupName: sub?.name ?? null,
+                    };
+                })(),
 
                 roleId: shift.role_id,
                 roleName: role?.name || '',

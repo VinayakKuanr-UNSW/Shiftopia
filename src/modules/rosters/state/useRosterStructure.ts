@@ -1,98 +1,133 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/platform/supabase/client';
-import { RosterStructure } from '../model/roster.types';
+import { RosterGroupStructure, RosterStructure, RosterSubGroupStructure } from '../model/roster.types';
 import { isValidUuid } from '@/modules/rosters/api/shifts.api';
+import { DEFAULT_SHIFT_GROUP_COLOR, isShiftGroupColor } from '@/modules/shift-groups/domain/palette';
 
 export const ROSTER_STRUCTURE_KEY = 'rosterStructure';
 
+interface ShiftGroupRow {
+    id: string;
+    name: string;
+    color: string;
+    sort_order: number;
+    system_key: string | null;
+    archived_at: string | null;
+}
+
+interface ShiftSubgroupRow {
+    id: string;
+    group_id: string;
+    sub_department_id: string;
+    name: string;
+    sort_order: number;
+    system_key: string | null;
+    archived_at: string | null;
+    sub_departments?: { name?: string | null; department_id?: string | null } | null;
+}
+
+/**
+ * Fetches the active organisation group list (`shift_groups`) paired with the
+ * active subgroup rows (`shift_subgroups`) scoped to the selected department /
+ * sub-department filters. Empty groups always appear; archived groups/subgroups
+ * are excluded from the skeleton (historical shifts surface them on demand).
+ */
 async function fetchRosterStructure(
     organizationId: string | undefined,
-    startDate: string,
-    endDate: string,
-    filters?: { departmentIds?: string[]; subDepartmentIds?: string[] }
+    filters?: { departmentIds?: string[]; subDepartmentIds?: string[] },
 ): Promise<RosterStructure[]> {
     if (!organizationId || !isValidUuid(organizationId)) return [];
 
-    // Fetch Rosters with Hierarchy
-    let query = supabase
-        .from('rosters')
-        .select(`
-            id,
-            start_date,
-            end_date,
-            roster_template_applications (
-                template_id
-            ),
-            roster_groups (
-                id,
-                name,
-                sort_order,
-                external_id,
-                roster_subgroups (
-                    id,
-                    name,
-                    sort_order
-                )
-            )
-        `)
+    const validSubDeptIds = (filters?.subDepartmentIds ?? []).filter(isValidUuid);
+    const validDeptIds = (filters?.departmentIds ?? []).filter(isValidUuid);
+
+    let subgroupQuery = supabase
+        .from('shift_subgroups')
+        .select('id, group_id, sub_department_id, name, sort_order, system_key, archived_at, sub_departments!inner(name, department_id)')
         .eq('organization_id', organizationId)
-        .gte('start_date', startDate)
-        .lte('start_date', endDate);
+        .is('archived_at', null)
+        .order('sort_order')
+        .order('name');
 
-    if (filters?.departmentIds && filters.departmentIds.length > 0) {
-        query = query.in('department_id', filters.departmentIds.filter(id => isValidUuid(id)));
+    if (validSubDeptIds.length > 0) {
+        subgroupQuery = subgroupQuery.in('sub_department_id', validSubDeptIds);
+    } else if (validDeptIds.length > 0) {
+        subgroupQuery = subgroupQuery.in('sub_departments.department_id', validDeptIds);
     }
 
-    if (filters?.subDepartmentIds && filters.subDepartmentIds.length > 0) {
-        const validSubDeptIds = filters.subDepartmentIds.filter(id => isValidUuid(id));
-        if (validSubDeptIds.length > 0) {
-            query = query.in('sub_department_id', validSubDeptIds);
-        }
+    const [groupsRes, subgroupsRes] = await Promise.all([
+        supabase
+            .from('shift_groups')
+            .select('id, name, color, sort_order, system_key, archived_at')
+            .eq('organization_id', organizationId)
+            .is('archived_at', null)
+            .order('sort_order')
+            .order('name'),
+        subgroupQuery,
+    ]);
+
+    if (groupsRes.error) {
+        console.error('Error fetching shift groups:', groupsRes.error);
+        return [];
     }
-
-    const { data, error } = await query.order('start_date');
-
-    if (error) {
-        console.error('Error fetching roster structure:', error);
+    if (subgroupsRes.error) {
+        console.error('Error fetching shift subgroups:', subgroupsRes.error);
         return [];
     }
 
-    if (!data) return [];
+    const groupRows = (groupsRes.data ?? []) as ShiftGroupRow[];
+    const subgroupRows = (subgroupsRes.data ?? []) as ShiftSubgroupRow[];
 
-    // Transform to friendly structure
-    return data.map((roster: any) => ({
-        rosterId: roster.id,
-        startDate: roster.start_date,
-        endDate: roster.end_date,
-        appliedTemplateIds: (roster.roster_template_applications || []).map((app: any) => app.template_id),
-        groups: (roster.roster_groups || [])
-            .sort((a: any, b: any) => a.sort_order - b.sort_order)
-            .map((group: any) => ({
-                id: group.id,
-                name: group.name,
-                externalId: group.external_id,
-                sortOrder: group.sort_order,
-                subGroups: (group.roster_subgroups || [])
-                    .sort((a: any, b: any) => a.sort_order - b.sort_order)
-                    .map((sg: any) => ({
-                        id: sg.id,
-                        name: sg.name,
-                        sortOrder: sg.sort_order
-                    }))
-            }))
-    }));
+    const subGroupsByGroupId = new Map<string, RosterSubGroupStructure[]>();
+    for (const row of subgroupRows) {
+        const list = subGroupsByGroupId.get(row.group_id) ?? [];
+        list.push({
+            id: row.id,
+            name: row.name,
+            sortOrder: row.sort_order,
+            subDepartmentId: row.sub_department_id,
+            subDepartmentName: row.sub_departments?.name ?? null,
+            systemKey: row.system_key === 'administration' ? 'administration' : null,
+            archivedAt: row.archived_at,
+        });
+        subGroupsByGroupId.set(row.group_id, list);
+    }
+
+    const groups: RosterGroupStructure[] = groupRows
+        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
+        .map((g) => ({
+            id: g.id,
+            name: g.name,
+            color: isShiftGroupColor(g.color) ? g.color : DEFAULT_SHIFT_GROUP_COLOR,
+            sortOrder: g.sort_order,
+            systemKey: g.system_key === 'office' ? 'office' : null,
+            archivedAt: g.archived_at,
+            subGroups: (subGroupsByGroupId.get(g.id) ?? []).sort(
+                (a, b) =>
+                    a.sortOrder - b.sortOrder ||
+                    a.name.localeCompare(b.name) ||
+                    (a.subDepartmentName ?? '').localeCompare(b.subDepartmentName ?? ''),
+            ),
+        }));
+
+    return [{ groups, appliedTemplateIds: [] }];
 }
 
 export function useRosterStructure(
     organizationId: string | undefined,
-    startDate: string | null,
-    endDate: string | null,
-    filters?: { departmentIds?: string[]; subDepartmentIds?: string[] }
+    _startDate?: string | null,
+    _endDate?: string | null,
+    filters?: { departmentIds?: string[]; subDepartmentIds?: string[] },
 ) {
     return useQuery({
-        queryKey: [ROSTER_STRUCTURE_KEY, organizationId, startDate, endDate, filters],
-        queryFn: () => fetchRosterStructure(organizationId, startDate!, endDate!, filters),
-        enabled: !!organizationId && !!startDate && !!endDate,
-        staleTime: 1000 * 60 * 5, // 5 minutes
+        queryKey: [
+            ROSTER_STRUCTURE_KEY,
+            organizationId,
+            filters?.departmentIds ?? [],
+            filters?.subDepartmentIds ?? [],
+        ],
+        queryFn: () => fetchRosterStructure(organizationId, filters),
+        enabled: !!organizationId && isValidUuid(organizationId),
+        staleTime: 1000 * 60 * 5,
     });
 }

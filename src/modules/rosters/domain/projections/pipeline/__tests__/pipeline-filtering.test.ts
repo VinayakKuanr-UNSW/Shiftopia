@@ -33,16 +33,20 @@ function makeDto(overrides: Partial<WorkerShiftDTO>): WorkerShiftDTO {
     remunerationLevel: 4,
     levelName: 'Level 4',
     levelNumber: 4,
-    groupType: 'convention_centre',
+    groupId: 'grp-1',
+    groupName: 'Convention Centre',
+    groupColor: 'blue',
+    groupSort: 1,
+    groupSystemKey: null,
+    subgroupId: 'sg-1',
     subGroupName: 'AM Base',
+    subgroupSort: 0,
+    subgroupSystemKey: null,
+    subDepartmentName: null,
     employeeFirstName: overrides.employeeFirstName ?? null,
     employeeLastName: overrides.employeeLastName ?? null,
     eventIds: [],
     requiredSkills: [],
-    rosterSubgroupId: null,
-    rosterSubgroupName: null,
-    rosterGroupName: null,
-    rosterGroupExternalId: null,
     displayOrder: 0,
     notes: null,
     startAt: null,
@@ -65,8 +69,11 @@ function makeRequest(shifts: WorkerShiftDTO[], filterOverrides: Partial<Projecti
       {
         groups: [
           {
+            id: 'grp-1',
             name: 'Convention Centre',
-            externalId: 'convention_centre',
+            color: 'blue',
+            sortOrder: 1,
+            systemKey: null,
             subGroups: [
               { id: 'sg-1', name: 'AM Base', sortOrder: 0 },
             ],
@@ -132,7 +139,7 @@ describe('runProjectionPipeline - filter functionality', () => {
     expect(res!.group).not.toBeNull();
 
     // Verify projected group contains ONLY the S10 shift
-    const conventionGroup = res!.group!.groups.find(g => g.type === 'convention_centre');
+    const conventionGroup = res!.group!.groups.find(g => g.id === 'grp-1');
     expect(conventionGroup).toBeDefined();
 
     const amBase = conventionGroup!.subGroups.find(sg => sg.name === 'AM Base');
@@ -148,7 +155,7 @@ describe('runProjectionPipeline - filter functionality', () => {
     const req = makeRequest(allMockShifts, { stateId: 'S1' });
     const res = runProjectionPipeline(req);
 
-    const conventionGroup = res!.group!.groups.find(g => g.type === 'convention_centre');
+    const conventionGroup = res!.group!.groups.find(g => g.id === 'grp-1');
     const amBase = conventionGroup!.subGroups.find(sg => sg.name === 'AM Base');
     const shiftsOnDate = amBase!.shiftsByDate['2026-10-23'] || [];
 
@@ -161,7 +168,7 @@ describe('runProjectionPipeline - filter functionality', () => {
     const req = makeRequest(allMockShifts, { lifecycleStatus: 'cancelled' });
     const res = runProjectionPipeline(req);
 
-    const conventionGroup = res!.group!.groups.find(g => g.type === 'convention_centre');
+    const conventionGroup = res!.group!.groups.find(g => g.id === 'grp-1');
     const amBase = conventionGroup!.subGroups.find(sg => sg.name === 'AM Base');
     const shiftsOnDate = amBase!.shiftsByDate['2026-10-23'] || [];
 
@@ -173,7 +180,7 @@ describe('runProjectionPipeline - filter functionality', () => {
     const req = makeRequest(allMockShifts, { stateId: 'all' });
     const res = runProjectionPipeline(req);
 
-    const conventionGroup = res!.group!.groups.find(g => g.type === 'convention_centre');
+    const conventionGroup = res!.group!.groups.find(g => g.id === 'grp-1');
     const amBase = conventionGroup!.subGroups.find(sg => sg.name === 'AM Base');
     const shiftsOnDate = amBase!.shiftsByDate['2026-10-23'] || [];
 

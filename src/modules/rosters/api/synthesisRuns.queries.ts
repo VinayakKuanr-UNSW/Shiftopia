@@ -7,7 +7,7 @@ interface SynthesisRunRow {
     organization_id: string;
     department_id: string;
     sub_department_id: string | null;
-    roster_id: string;
+    roster_id: string | null;
     shift_date: string;
     created_by: string;
     created_at: string;
@@ -24,7 +24,7 @@ interface CreateRunInput {
     organization_id: string;
     department_id: string;
     sub_department_id: string | null;
-    roster_id: string;
+    roster_id: string | null;
     shift_date: string;
     options: Record<string, unknown>;
 }

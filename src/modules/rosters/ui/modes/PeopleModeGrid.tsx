@@ -15,7 +15,7 @@ import { cn } from '@/modules/core/lib/utils';
 import { format } from 'date-fns';
 import { SmartShiftCard, type ComplianceInfo } from '@/modules/rosters/ui/components/SmartShiftCard';
 import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCardOverflowMenu';
-import { resolveGroupType, resolveShiftStatus } from '@/modules/rosters/utils/roster-utils';
+import { resolveShiftStatus } from '@/modules/rosters/utils/roster-utils';
 import { DroppableDateCell } from '@/modules/rosters/ui/components/DroppableDateCell';
 import { useApprovedLeaveDays } from '@/modules/rosters/hooks/useApprovedLeaveDays';
 import { LeaveDayCard } from '@/modules/rosters/ui/components/LeaveDayCard';
@@ -129,7 +129,7 @@ const DraggableShiftCardImpl: React.FC<DraggableShiftCardProps> = ({
   const isPublished = shift.lifecycleStatus === 'published';
   const isCancelled = shift.isCancelled;
   const shiftDate = shift.rawShift?.shift_date || '';
-  const sourceGroupType = (shift as any).groupType || 'people-mode';
+  const sourceGroupType = shift.rawShift?.group_id || shift.rawShift?.shift_subgroup?.group_id || (shift as any).groupType || 'people-mode';
 
   // canDrag reads isDnDModeActive via getState() so flipping the global flag
   // does NOT re-render every card or re-register every drag spec. Previously
@@ -806,7 +806,6 @@ const EmployeeDateCellImpl: React.FC<EmployeeDateCellProps> = ({
                     }
                     shift={rawShift}
                     variant={cardVariant}
-                    groupColor={resolveGroupType(rawShift)}
                     compliance={complianceMap?.[shift.id]}
                     isSelected={currentSelectedShifts.has(shift.id)}
                     isLocked={isLocked}

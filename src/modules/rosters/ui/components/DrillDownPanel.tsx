@@ -38,14 +38,16 @@ interface DrillDownPanelProps {
   isOpen: boolean;
   onClose: () => void;
   date: string; // yyyy-MM-dd
-  groupType: string;
-  subGroupName?: string; // Optional, to filter down to a single cell instead of the whole group
+  groupId: string;
+  subgroupId?: string;
+  subGroupName?: string; // Optional, to label the drilled-down cell
   organizationId?: string;
   departmentId?: string;
   subDepartmentId?: string;
   departmentIds?: string[];
   subDepartmentIds?: string[];
   groupName: string;
+  groupColor?: string;
   rosterId?: string;
 }
 
@@ -53,7 +55,8 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
   isOpen,
   onClose,
   date,
-  groupType,
+  groupId,
+  subgroupId,
   subGroupName,
   organizationId,
   departmentId,
@@ -61,6 +64,7 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
   departmentIds,
   subDepartmentIds,
   groupName,
+  groupColor,
   rosterId,
 }) => {
   const { toast } = useToast();
@@ -123,22 +127,24 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
   // the cell it was opened from counted (useCellSummaryMap).
   const advancedFilters = useRosterStore(s => s.advancedFilters);
 
-  // Filter shifts with robust fallback normalization, trimming, and case-insensitivity
+  // Filter shifts strictly by group_id / subgroup_id (mirrors get_roster_summary).
   const filteredShifts = useMemo(() => {
     if (!isOpen || !date) return [];
     return applyAdvancedFilters(shifts, advancedFilters).filter(s => {
-      const sGroupType = (s.group_type || 'convention_centre').trim().toLowerCase();
-      const targetGroupType = (groupType || 'convention_centre').trim().toLowerCase();
-      if (sGroupType !== targetGroupType) return false;
+      const sGroupId = s.group_id ?? s.shift_subgroup?.group_id ?? null;
+      if (groupId && sGroupId !== groupId) return false;
 
-      if (subGroupName) {
+      if (subgroupId) {
+        const sSubgroupId = s.subgroup_id ?? s.shift_subgroup?.id ?? null;
+        if (sSubgroupId !== subgroupId) return false;
+      } else if (subGroupName) {
         const sSubGroup = (s.sub_group_name || 'General').trim().toLowerCase();
         const targetSubGroup = subGroupName.trim().toLowerCase();
         if (sSubGroup !== targetSubGroup) return false;
       }
       return true;
     });
-  }, [isOpen, date, shifts, groupType, subGroupName, advancedFilters]);
+  }, [isOpen, date, shifts, groupId, subgroupId, subGroupName, advancedFilters]);
 
   /**
    * The org → sub-group scope, stated once.
@@ -414,11 +420,12 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
         organizationId,
         departmentId,
         subDepartmentId,
-        group_type: groupType,
+        groupId,
         groupName,
-        sub_group_name: subGroupName,
+        groupColor,
+        subGroupId: subgroupId,
         subGroupName,
-        rosterId: activeRosterId,
+        rosterId: activeRosterId ?? undefined,
       },
     });
     // NOTE: this bucket modal is NOT closed here. The wizard sits at z-40
@@ -641,7 +648,7 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
                       <SmartShiftCard
                         shift={shift}
                         variant="comfortable"
-                        groupColor={groupType}
+                        groupColor={groupColor ?? groupId}
                         groupName={groupName}
                         // Org / Dept / Sub-Dept / Group / Sub-Group are stated
                         // once in the scope strip above and are identical on

@@ -3,7 +3,6 @@ import {
   DemandSlot,
   DemandTensor,
 } from '@/modules/rosters/domain/shiftSynthesizer.policy';
-import type { TemplateGroupType } from '../domain/shift.entity';
 import {
   serviceLevelHeadcount,
   sigmaFromQuantiles,
@@ -44,7 +43,7 @@ export interface EventInput {
   mealWindowFlag: boolean;
   timeSliceIndex: number;
   timeSliceCount: number;
-  buildingType: TemplateGroupType;
+  buildingType?: string;
   eventId?: string;
   synthesisRunId?: string;
   scenarioId?: string;

@@ -1,16 +1,19 @@
 /**
- * Templates → rosters, over HTTP (migration 20261017111129).
+ * Shift groups, sub-groups, and templates → shifts over HTTP (dynamic shift groups).
  *
- * A template sub-group reaches a roster by NAME, so the name is a key inside its
- * group, and every sub-group operation must stay inside the group and the
- * sub-department it was asked about, leave days before today alone, and need the
- * right permissions. Office keeps exactly one sub-group, Administration.
+ * Groups belong to the organisation (`shift_groups`), sub-groups belong to the
+ * sub-department under a group (`shift_subgroups`), and shifts point straight at
+ * `subgroup_id`. Every sub-group operation stays inside the sub-department and
+ * organisation it targets, enforces Office → Administration locking, blocks
+ * archiving while upcoming shifts exist, and requires `roster.edit` or
+ * `template.manage` in scope.
  *
- * Callers: G2 is the gamma of S2, the sub-department these rosters belong to;
- * G is the gamma of S1 (same department); X is an employee.
+ * Callers: G2 is the gamma of S2 (target sub-department); G is the gamma of S1
+ * (same department, different sub-department); D is the department's delta
+ * (view-only); X is an employee.
  *
- * Fixture days are relative to today: F is a Wednesday about a month out, F2 the
- * day after, P a Wednesday in the past.
+ * Works both on Phases 1+2+5+6prep and after Phase 8 retires the legacy
+ * `rosters` / `roster_groups` / `roster_subgroups` tables.
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -21,12 +24,9 @@ const ORG = '00000000-0000-0000-0000-000000000001';
 const D1 = '54c4c466-8d56-41c1-bf36-98ee4d7364f3';
 const S2 = 'ed004483-7cb4-40cf-a151-57053e009ea8';
 
-const R_F  = 'e4000000-0000-4000-8000-000000000001';
-const R_F2 = 'e4000000-0000-4000-8000-000000000002';
-const R_P  = 'e4000000-0000-4000-8000-000000000003';
-const SH_CONV_F = 'e5000000-0000-4000-8000-000000000001'; // Convention "AM Base", F
-const SH_TH_F   = 'e5000000-0000-4000-8000-000000000002'; // Theatre "AM Base", F
-const SH_TH_P   = 'e5000000-0000-4000-8000-000000000003'; // Theatre "AM Base", P (past)
+const SH_CONV_F = 'e5000000-0000-4000-8000-000000000001'; // Convention "AM Base", future
+const SH_TH_F   = 'e5000000-0000-4000-8000-000000000002'; // Theatre "AM Base", future
+const SH_TH_P   = 'e5000000-0000-4000-8000-000000000003'; // Theatre "AM Base", past
 const T1 = 'e6000000-0000-4000-8000-000000000001';
 const T2 = 'e6000000-0000-4000-8000-000000000002';
 
@@ -40,85 +40,148 @@ const exists = (table: string, id: string) =>
 let F = '';
 let F2 = '';
 let P = '';
+let GRP_CONV = '';
+let GRP_TH = '';
+let GRP_OFF = '';
+let SG_CONV_AM = '';
+let SG_TH_AM = '';
+let SG_TH_PM = '';
+let SG_OFF_ADMIN = '';
 
 function setUp(): void {
+    // Pick future non-Sunday/non-PH days so 3h Casual template shifts are always lawful,
+    // plus a past Wednesday for history tests.
+    const [[f, f2, p]] = db(`
+        WITH future_days AS (
+            SELECT d::date AS d
+              FROM generate_series(
+                       (now() AT TIME ZONE 'Australia/Sydney')::date + 30,
+                       (now() AT TIME ZONE 'Australia/Sydney')::date + 60,
+                       interval '1 day'
+                   ) AS g(d)
+             WHERE EXTRACT(DOW FROM d) NOT IN (0, 6)
+               AND NOT EXISTS (
+                   SELECT 1 FROM public.public_holidays ph
+                    WHERE ph.holiday_date = d::date AND ph.jurisdiction = 'AU-NSW'
+               )
+             ORDER BY d
+             LIMIT 2
+        ),
+        ordered AS (
+            SELECT d, row_number() OVER (ORDER BY d) AS rn FROM future_days
+        )
+        SELECT (SELECT d::text FROM ordered WHERE rn = 1),
+               (SELECT d::text FROM ordered WHERE rn = 2),
+               ((now() AT TIME ZONE 'Australia/Sydney')::date - 7
+                - ((extract(dow FROM (now() AT TIME ZONE 'Australia/Sydney')::date - 7)::int - 3 + 7) % 7))::text
+    `);
+    F = f; F2 = f2; P = p;
+
     db(`
         SET app.shift_purge = 'user';
-        DELETE FROM public.shifts WHERE roster_id IN (SELECT id FROM public.rosters WHERE id::text LIKE 'e4000000-%');
-        DELETE FROM public.rosters WHERE id::text LIKE 'e4000000-%';
-        DELETE FROM public.roster_templates WHERE id::text LIKE 'e6000000-%';
+        DELETE FROM public.shifts WHERE id IN ('${SH_CONV_F}', '${SH_TH_F}', '${SH_TH_P}');
+        DELETE FROM public.shifts WHERE template_id IN ('${T1}', '${T2}');
+        DELETE FROM public.roster_templates WHERE id IN ('${T1}', '${T2}');
+        DELETE FROM public.shift_subgroups
+         WHERE sub_department_id = '${S2}'
+           AND lower(name) IN ('am base', 'pm base', 'morning', 'unused bar', 'front desk');
         RESET app.shift_purge;
 
-        WITH d AS (SELECT (now() AT TIME ZONE 'Australia/Sydney')::date AS today),
-        days AS (
-            SELECT today + 30 + ((3 - extract(dow FROM today + 30)::int + 7) % 7) AS f,
-                   today - 7  - ((extract(dow FROM today - 7)::int - 3 + 7) % 7)  AS p
-              FROM d)
-        INSERT INTO public.rosters (id, organization_id, department_id, sub_department_id, start_date, end_date, status, is_locked)
-        SELECT '${R_F}'::uuid,  '${ORG}'::uuid, '${D1}'::uuid, '${S2}'::uuid, f,     f,     'draft'::roster_status, false FROM days UNION ALL
-        SELECT '${R_F2}', '${ORG}', '${D1}', '${S2}', f + 1, f + 1, 'draft', false FROM days UNION ALL
-        SELECT '${R_P}',  '${ORG}', '${D1}', '${S2}', p,     p,     'draft', false FROM days;
+        INSERT INTO public.shift_groups (organization_id, name, color, sort_order)
+        VALUES ('${ORG}', 'Convention Centre', 'blue', 1),
+               ('${ORG}', 'Theatre', 'red', 2)
+        ON CONFLICT (organization_id, lower(name)) DO NOTHING;
 
-        INSERT INTO public.roster_subgroups (roster_group_id, name)
-        SELECT g.id, s.name
-          FROM (VALUES ('${R_F}', 'convention_centre', 'AM Base'),
-                       ('${R_F}', 'theatre', 'AM Base'),
-                       ('${R_P}', 'theatre', 'AM Base'),
-                       ('${R_F2}', 'theatre', 'AM Base'),
-                       ('${R_F2}', 'theatre', 'PM Base')) AS s(roster_id, ext, name)
-          JOIN public.roster_groups g ON g.roster_id = s.roster_id::uuid AND g.external_id = s.ext;
+        INSERT INTO public.shift_subgroups (organization_id, sub_department_id, group_id, name, sort_order)
+        SELECT '${ORG}', '${S2}', g.id, s.name, s.ord
+          FROM (VALUES ('Convention Centre', 'AM Base', 1),
+                       ('Theatre',           'AM Base', 1),
+                       ('Theatre',           'PM Base', 2)) AS s(gname, name, ord)
+          JOIN public.shift_groups g ON g.organization_id = '${ORG}' AND lower(g.name) = lower(s.gname)
+        ON CONFLICT (sub_department_id, group_id, lower(name)) DO NOTHING;
+    `);
 
+    const [[conv, th, off, sgConv, sgThAm, sgThPm, sgOff]] = db(`
+        SELECT
+            (SELECT id FROM public.shift_groups WHERE organization_id = '${ORG}' AND lower(name) = 'convention centre'),
+            (SELECT id FROM public.shift_groups WHERE organization_id = '${ORG}' AND lower(name) = 'theatre'),
+            (SELECT id FROM public.shift_groups WHERE organization_id = '${ORG}' AND system_key = 'office'),
+            (SELECT x.id FROM public.shift_subgroups x JOIN public.shift_groups g ON g.id = x.group_id
+              WHERE x.sub_department_id = '${S2}' AND lower(g.name) = 'convention centre' AND lower(x.name) = 'am base'),
+            (SELECT x.id FROM public.shift_subgroups x JOIN public.shift_groups g ON g.id = x.group_id
+              WHERE x.sub_department_id = '${S2}' AND lower(g.name) = 'theatre' AND lower(x.name) = 'am base'),
+            (SELECT x.id FROM public.shift_subgroups x JOIN public.shift_groups g ON g.id = x.group_id
+              WHERE x.sub_department_id = '${S2}' AND lower(g.name) = 'theatre' AND lower(x.name) = 'pm base'),
+            (SELECT id FROM public.shift_subgroups
+              WHERE sub_department_id = '${S2}' AND system_key = 'administration')
+    `);
+    GRP_CONV = conv; GRP_TH = th; GRP_OFF = off;
+    SG_CONV_AM = sgConv; SG_TH_AM = sgThAm; SG_TH_PM = sgThPm; SG_OFF_ADMIN = sgOff;
+
+    db(`
         -- SH_TH_P stands for a shift written before its day passed. Nothing may
         -- create one now (trg_shift_not_started), so only that trigger is off,
         -- and only inside this transaction: an error rolls the DISABLE back too.
         BEGIN;
         ALTER TABLE public.shifts DISABLE TRIGGER trg_shift_not_started;
-        INSERT INTO public.shifts (id, roster_id, roster_subgroup_id, organization_id, department_id, sub_department_id,
+        INSERT INTO public.shifts (id, subgroup_id, organization_id, department_id, sub_department_id,
                                    shift_date, start_time, end_time, target_employment_type)
-        SELECT s.id::uuid, r.id, rs.id, '${ORG}', '${D1}', '${S2}', r.start_date, '09:00', '12:00', 'Casual'
-          FROM (VALUES ('${SH_CONV_F}', '${R_F}', 'convention_centre'),
-                       ('${SH_TH_F}',   '${R_F}', 'theatre'),
-                       ('${SH_TH_P}',   '${R_P}', 'theatre')) AS s(id, roster_id, ext)
-          JOIN public.rosters r          ON r.id = s.roster_id::uuid
-          JOIN public.roster_groups g    ON g.roster_id = r.id AND g.external_id = s.ext
-          JOIN public.roster_subgroups rs ON rs.roster_group_id = g.id AND rs.name = 'AM Base';
-        -- The INSERT queued the deferred overlap/EBA checks, and ALTER TABLE is
-        -- refused while events are pending (55006). Run them now, not at COMMIT.
+        VALUES ('${SH_CONV_F}', '${SG_CONV_AM}', '${ORG}', '${D1}', '${S2}', '${F}', '09:00', '12:00', 'Casual'),
+               ('${SH_TH_F}',   '${SG_TH_AM}',   '${ORG}', '${D1}', '${S2}', '${F}', '09:00', '12:00', 'Casual'),
+               ('${SH_TH_P}',   '${SG_TH_AM}',   '${ORG}', '${D1}', '${S2}', '${P}', '09:00', '12:00', 'Casual');
         SET CONSTRAINTS ALL IMMEDIATE;
         ALTER TABLE public.shifts ENABLE TRIGGER trg_shift_not_started;
         COMMIT;
     `);
-    const [[f, f2, p]] = db(`SELECT (SELECT start_date FROM public.rosters WHERE id = '${R_F}'),
-                                    (SELECT start_date FROM public.rosters WHERE id = '${R_F2}'),
-                                    (SELECT start_date FROM public.rosters WHERE id = '${R_P}')`);
-    F = f; F2 = f2; P = p;
 }
-
-const scope = (group: string, start = P, end = F2) => ({
-    p_org_id: ORG, p_dept_id: D1, p_sub_dept_id: S2, p_group_external_id: group,
-    p_start_date: start, p_end_date: end,
-});
 
 beforeEach(() => {
     resetFixtures(stack().dbContainer);
     setUp();
 });
 
-describe('deleting a roster sub-group', () => {
-    it('previews without changing anything, then deletes only that group, from today on', async () => {
-        const dry = await personaClient('G2').rpc('delete_roster_subgroup_v2', {
-            ...scope('theatre', P, F), p_name: 'am base', p_dry_run: true,
-        });
-        expect(dry.error).toBeNull();
-        expect(dry.data).toMatchObject({ days: 1, shifts_deleted: 1, past_days: 1, past_shifts: 1, shifts_kept: 0 });
-        expect(exists('shifts', SH_TH_F)).toBe(true);
+describe('managing sub-department shift_subgroups over HTTP', () => {
+    it('enforces case-insensitive uniqueness inside a group and relabels across shifts on rename', async () => {
+        const dup = await personaClient('G2')
+            .from('shift_subgroups')
+            .update({ name: 'pm base' })
+            .eq('id', SG_TH_AM);
+        expect(dup.error?.code).toBe('23505');
 
-        const real = await personaClient('G2').rpc('delete_roster_subgroup_v2', { ...scope('theatre', P, F), p_name: 'AM Base' });
-        expect(real.error).toBeNull();
-        expect(exists('shifts', SH_TH_F)).toBe(false);
-        // Regression: the old RPC matched the NAME only, so Convention's "AM Base" went too.
-        expect(exists('shifts', SH_CONV_F)).toBe(true);
-        // Regression: a past shift in range used to abort the whole delete; now it simply stays.
+        const renamed = await personaClient('G2')
+            .from('shift_subgroups')
+            .update({ name: '  Morning  ' })
+            .eq('id', SG_TH_AM);
+        expect(renamed.error).toBeNull();
+        expect(db(`SELECT name FROM public.shift_subgroups WHERE id = '${SG_TH_AM}'`)[0][0]).toBe('Morning');
+        // Convention's same-named subgroup is a distinct row and stays untouched.
+        expect(db(`SELECT name FROM public.shift_subgroups WHERE id = '${SG_CONV_AM}'`)[0][0]).toBe('AM Base');
+        // Both future and past shifts pointing at SG_TH_AM remain intact.
+        expect(exists('shifts', SH_TH_F)).toBe(true);
+        expect(exists('shifts', SH_TH_P)).toBe(true);
+    });
+
+    it('blocks archiving while upcoming shifts exist, and blocks deleting any referenced subgroup', async () => {
+        const archBlocked = await personaClient('G2')
+            .from('shift_subgroups')
+            .update({ archived_at: new Date().toISOString() })
+            .eq('id', SG_TH_AM);
+        expect(archBlocked.error?.code).toBe('23514');
+
+        // Delete only the future shift; the past shift remains, so archiving is now allowed,
+        // while hard-deleting is still refused by FK integrity.
+        db(`DELETE FROM public.shifts WHERE id = '${SH_TH_F}'`);
+        const delBlocked = await personaClient('G2')
+            .from('shift_subgroups')
+            .delete()
+            .eq('id', SG_TH_AM);
+        expect(delBlocked.error?.code).toBe('23503');
+
+        const archived = await personaClient('G2')
+            .from('shift_subgroups')
+            .update({ archived_at: new Date().toISOString() })
+            .eq('id', SG_TH_AM);
+        expect(archived.error).toBeNull();
         expect(exists('shifts', SH_TH_P)).toBe(true);
     });
 
@@ -126,72 +189,50 @@ describe('deleting a roster sub-group', () => {
         ['X', 'an employee'],
         ['G', 'the gamma of another sub-department'],
         ['D', 'the department\'s delta — view-only'],
-    ] as const)('refuses %s (%s) and deletes nothing', async (p, _who) => {
-        const r = await personaClient(p).rpc('delete_roster_subgroup_v2', { ...scope('theatre'), p_name: 'AM Base' });
-        expect(r.error?.code).toBe('42501');
-        expect(exists('shifts', SH_TH_F)).toBe(true);
-    });
+    ] as const)('refuses %s (%s) from inserting, renaming, or deleting subgroups in S2', async (p, _who) => {
+        const ins = await personaClient(p).from('shift_subgroups').insert({
+            organization_id: ORG, sub_department_id: S2, group_id: GRP_TH, name: 'Unused Bar',
+        });
+        expect(ins.error?.code).toBe('42501');
 
-    it('will not delete Office\'s Administration', async () => {
-        const r = await personaClient('G2').rpc('delete_roster_subgroup_v2', { ...scope('office'), p_name: 'Administration' });
-        expect(r.error?.message).toMatch(/Administration/);
+        await personaClient(p).from('shift_subgroups').update({ name: 'Hijacked' }).eq('id', SG_TH_PM);
+        await personaClient(p).from('shift_subgroups').delete().eq('id', SG_TH_PM);
+        expect(db(`SELECT name FROM public.shift_subgroups WHERE id = '${SG_TH_PM}'`)[0][0]).toBe('PM Base');
     });
 });
 
-describe('a roster sub-group cannot be cloned', () => {
-    // Copying lives in Templates only; clone_roster_subgroup_v2 was dropped
-    // (20261029051734), so no caller can reach it.
-    it('the RPC no longer exists', async () => {
-        const r = await personaClient('G2').rpc('clone_roster_subgroup_v2', {
-            ...scope('theatre'), p_source_name: 'AM Base', p_new_name: 'Copy', p_dry_run: true,
-        });
-        expect(r.error?.code).toBe('PGRST202');
-    });
-});
-
-describe('renaming a roster sub-group', () => {
-    it('reports and refuses a name the group already uses on a day in range', async () => {
-        const dry = await personaClient('G2').rpc('rename_roster_subgroup_v2', {
-            ...scope('theatre', F, F2), p_old_name: 'AM Base', p_new_name: 'pm base', p_dry_run: true,
-        });
-        expect(dry.data).toMatchObject({ days: 2, conflicts: [F2] });
-
-        const real = await personaClient('G2').rpc('rename_roster_subgroup_v2', {
-            ...scope('theatre', F, F2), p_old_name: 'AM Base', p_new_name: 'pm base',
-        });
-        expect(real.error?.code).toBe('23505');
-        expect(db(`SELECT rs.name FROM public.shifts s JOIN public.roster_subgroups rs ON rs.id = s.roster_subgroup_id WHERE s.id = '${SH_TH_F}'`)[0][0]).toBe('AM Base');
-    });
-
-    it('renames from today on and moves the shifts with it', async () => {
-        const r = await personaClient('G2').rpc('rename_roster_subgroup_v2', {
-            ...scope('theatre'), p_old_name: 'AM Base', p_new_name: 'Morning',
-        });
-        expect(r.error).toBeNull();
-        expect(db(`SELECT rs.name FROM public.shifts s JOIN public.roster_subgroups rs ON rs.id = s.roster_subgroup_id WHERE s.id = '${SH_TH_F}'`)[0][0]).toBe('Morning');
-        expect(db(`SELECT rs.name FROM public.shifts s JOIN public.roster_subgroups rs ON rs.id = s.roster_subgroup_id WHERE s.id = '${SH_TH_P}'`)[0][0]).toBe('AM Base');
-    });
-});
-
-describe('Office keeps one sub-group, Administration', () => {
-    const officeGroup = () => db(`SELECT id FROM public.roster_groups WHERE roster_id = '${R_F}' AND external_id = 'office'`)[0][0];
-
+describe('Office keeps one locked sub-group, Administration', () => {
     it('refuses another Office sub-group, even through the table', async () => {
-        const r = await personaClient('G2').from('roster_subgroups').insert({ roster_group_id: officeGroup(), name: 'Front desk' });
+        const r = await personaClient('G2').from('shift_subgroups').insert({
+            organization_id: ORG, sub_department_id: S2, group_id: GRP_OFF, name: 'Front desk',
+        });
         expect(r.error?.code).toBe('23514');
     });
 
-    it('refuses deleting Administration through the table', async () => {
-        const r = await personaClient('G2').from('roster_subgroups').delete().eq('roster_group_id', officeGroup());
-        expect(r.error?.code).toBe('23514');
-        expect(db(`SELECT count(*) FROM public.roster_subgroups WHERE roster_group_id = '${officeGroup()}'`)[0][0]).toBe('1');
+    it('refuses renaming, archiving, or deleting Administration', async () => {
+        const ren = await personaClient('G2').from('shift_subgroups').update({ name: 'Ops' }).eq('id', SG_OFF_ADMIN);
+        expect(ren.error?.code).toBe('23514');
+
+        const arch = await personaClient('G2')
+            .from('shift_subgroups')
+            .update({ archived_at: new Date().toISOString() })
+            .eq('id', SG_OFF_ADMIN);
+        expect(arch.error?.code).toBe('23514');
+
+        const del = await personaClient('G2').from('shift_subgroups').delete().eq('id', SG_OFF_ADMIN);
+        expect(del.error?.code).toBe('23514');
+        expect(exists('shift_subgroups', SG_OFF_ADMIN)).toBe(true);
     });
 
     it('gives every new template Office with Administration', () => {
         db(`INSERT INTO public.roster_templates (id, name, organization_id, department_id, sub_department_id, status)
             VALUES ('${T1}', 'Int T1', '${ORG}', '${D1}', '${S2}', 'draft')`);
-        expect(db(`SELECT ts.name FROM public.template_subgroups ts JOIN public.template_groups tg ON tg.id = ts.group_id
-                    WHERE tg.template_id = '${T1}' AND tg.name = 'Office'`)).toEqual([['Administration']]);
+        expect(db(`
+            SELECT ts.name
+              FROM public.template_subgroups ts
+              JOIN public.template_groups tg ON tg.id = ts.group_id
+              JOIN public.shift_groups g ON g.id = tg.group_id
+             WHERE tg.template_id = '${T1}' AND g.system_key = 'office'`)).toEqual([['Administration']]);
     });
 });
 
@@ -202,7 +243,7 @@ describe('a second template adds on top', () => {
             VALUES ('${id}', '${name}', '${ORG}', '${D1}', '${S2}', 'draft');
             WITH sg AS (
                 INSERT INTO public.template_subgroups (group_id, name)
-                SELECT id, '${subGroup}' FROM public.template_groups WHERE template_id = '${id}' AND name = 'Theatre'
+                SELECT id, '${subGroup}' FROM public.template_groups WHERE template_id = '${id}' AND group_id = '${GRP_TH}'
                 RETURNING id)
             INSERT INTO public.template_shifts (subgroup_id, start_time, end_time, target_employment_type, day_of_week)
             SELECT id, '14:00', '17:00', 'Casual', NULL FROM sg;
@@ -217,11 +258,10 @@ describe('a second template adds on top', () => {
         p_target_department_id: D1, p_target_sub_department_id: S2,
     });
     const amBaseOnF2 = () => db(`
-        SELECT count(DISTINCT rs.id), count(s.id)
-          FROM public.roster_subgroups rs
-          JOIN public.roster_groups g ON g.id = rs.roster_group_id AND g.roster_id = '${R_F2}' AND g.external_id = 'theatre'
-          LEFT JOIN public.shifts s ON s.roster_subgroup_id = rs.id
-         WHERE lower(rs.name) = 'am base'`)[0];
+        SELECT count(DISTINCT x.id), count(s.id)
+          FROM public.shift_subgroups x
+          LEFT JOIN public.shifts s ON s.subgroup_id = x.id AND s.shift_date = '${F2}'
+         WHERE x.sub_department_id = '${S2}' AND x.group_id = '${GRP_TH}' AND lower(x.name) = 'am base'`)[0];
 
     it('merges by name whatever the case, stacks, previews honestly, and undoes one application', async () => {
         makeTemplate(T1, 'Int T1', 'am base');

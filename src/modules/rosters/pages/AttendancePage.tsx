@@ -200,6 +200,8 @@ function shiftToTimesheetRow(shift: Shift, profileEmploymentType: string | null)
     : null;
   return {
     id: shift.id,
+    groupId: shift.group_id || shift.shift_subgroup?.group_id || undefined,
+    subGroupId: shift.subgroup_id || shift.shift_subgroup?.id || undefined,
     date: shift.shift_date,
     employeeId: shift.assigned_employee_id || '',
     employee: shift.assigned_profiles ? `${shift.assigned_profiles.first_name || ''} ${shift.assigned_profiles.last_name || ''}`.trim() : 'Unknown',
@@ -208,7 +210,7 @@ function shiftToTimesheetRow(shift: Shift, profileEmploymentType: string | null)
     organization: shift.organizations?.name || '',
     department: shift.departments?.name || '',
     subDepartment: shift.sub_departments?.name || '',
-    group: shift.roster_subgroup?.roster_group?.name || shift.group_type || '',
+    group: shift.group_name || shift.shift_subgroup?.shift_groups?.name || '',
     subGroup: shift.sub_group_name || '',
     role: shift.roles?.name || '',
     remunerationLevel: (shift.remuneration_levels?.level_name && !shift.remuneration_levels.level_name.toLowerCase().includes('team lead') && !shift.remuneration_levels.level_name.toLowerCase().includes('operational control')) ? shift.remuneration_levels.level_name : '',
@@ -246,7 +248,7 @@ function shiftToTimesheetRow(shift: Shift, profileEmploymentType: string | null)
     attendanceStatus: shift.attendance_status,
     notes: shift.timesheet_notes,
     rejectedReason: shift.timesheet_rejected_reason,
-    groupType: shift.group_type,
+    groupType: shift.group_id || shift.group_name || shift.shift_subgroup?.shift_groups?.name || null,
   };
 }
 

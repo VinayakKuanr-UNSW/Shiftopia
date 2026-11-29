@@ -14,7 +14,10 @@ export const biddingApi = {
             .from('shift_bids')
             .select(`
                 *,
-                shift:shifts(*),
+                shift:shifts(
+                    *,
+                    shift_subgroup:shift_subgroups(id, name, group_id, shift_groups(id, name, color))
+                ),
                 employee:profiles!shift_bids_employee_id_fkey(id, first_name, last_name, email)
             `)
             .order('created_at', { ascending: false });
@@ -62,7 +65,7 @@ export const biddingApi = {
                 departments(id, name),
                 sub_departments(id, name),
                 roles(id, name, remuneration_level),
-                roster_subgroup:roster_subgroups(name, roster_groups(name, external_id))
+                shift_subgroup:shift_subgroups(id, name, group_id, shift_groups(id, name, color))
             `)
             // S5 exactly as get_shift_fsm_state defines it: published, unassigned, not cancelled
             .eq('lifecycle_status', 'Published')
@@ -107,7 +110,7 @@ export const biddingApi = {
                     departments(name),
                     sub_departments(name),
                     roles(name, remuneration_level),
-                    roster_subgroup:roster_subgroups(name, roster_groups(name, external_id))
+                    shift_subgroup:shift_subgroups(id, name, group_id, shift_groups(id, name, color))
                 )
             `)
             .eq('employee_id', userId)

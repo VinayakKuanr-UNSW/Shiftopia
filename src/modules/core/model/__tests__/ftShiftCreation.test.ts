@@ -42,10 +42,13 @@ describe('the target picker', () => {
         expect(FULL_TIME_GROUP_TYPE).toBe('office');
         expect(targetEmploymentTypeOptions(undefined, { groupType: 'office' })).toEqual(['FT']);
         expect(targetEmploymentTypeOptions('FT', { groupType: 'office' })).toEqual(['FT']);
+        expect(targetEmploymentTypeOptions(undefined, { isOffice: true })).toEqual(['FT']);
     });
 
     it('never offers full-time outside Office', () => {
         expect(targetEmploymentTypeOptions(undefined, { groupType: 'convention_centre' }))
+            .toEqual(['PT', 'Casual']);
+        expect(targetEmploymentTypeOptions(undefined, { isOffice: false }))
             .toEqual(['PT', 'Casual']);
     });
 
@@ -81,7 +84,7 @@ describe('the target picker', () => {
             // other leaves the two devices disagreeing.
             const src = stripComments(read(path));
             expect(src).toMatch(
-                /targetEmploymentTypeOptions\(field\.value,\s*\{\s*groupType:\s*watchGroup,?\s*\}\)/);
+                /targetEmploymentTypeOptions\(field\.value,\s*\{\s*isOffice:\s*isOfficeGroup,?\s*\}\)/);
             expect(src).not.toMatch(/options=\{TARGET_EMPLOYMENT_TYPES\.map/);
         },
     );

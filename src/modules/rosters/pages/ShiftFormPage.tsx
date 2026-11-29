@@ -64,6 +64,7 @@ const ShiftFormPage: React.FC = () => {
         licenses,
         events,
         rosters,
+        availableGroups,
         rosterStructure,
         activeSubGroups,
         isLoadingData,
@@ -85,6 +86,7 @@ const ShiftFormPage: React.FC = () => {
         isSubGroupLocked,
         isRoleLocked,
         isEmployeeLocked,
+        isTargetTypeLocked,
 
         // Read-only
         isPublished,
@@ -219,6 +221,7 @@ const ShiftFormPage: React.FC = () => {
                         licenses={licenses}
                         events={events}
                         rosters={rosters}
+                        availableGroups={availableGroups}
                         rosterStructure={rosterStructure}
                         activeSubGroups={Object.values(activeSubGroups).flat()}
                         isLoadingData={isLoadingData}
@@ -238,6 +241,7 @@ const ShiftFormPage: React.FC = () => {
                         isSubGroupLocked={isSubGroupLocked}
                         isRoleLocked={isRoleLocked}
                         isEmployeeLocked={isEmployeeLocked}
+                        isTargetTypeLocked={isTargetTypeLocked}
                         isScheduleDefined={isScheduleDefined}
                         currentStep={1}
                     />

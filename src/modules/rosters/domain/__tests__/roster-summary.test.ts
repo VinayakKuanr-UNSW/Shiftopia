@@ -6,11 +6,21 @@ import { describe, it, expect } from 'vitest';
 import { buildRosterSummaryMap, rosterSummaryKey } from '../roster-summary';
 import type { Shift } from '../shift.entity';
 
+const GROUP_ID = '11111111-1111-1111-1111-111111111111';
+const SUB_USHERS = '22222222-2222-2222-2222-222222222222';
+const SUB_BAR = '33333333-3333-3333-3333-333333333333';
+const SUB_USHERS_OTHER_TEAM = '44444444-4444-4444-4444-444444444444';
+
 const mk = (over: Partial<Shift>): Shift => ({
     id: Math.random().toString(36),
     shift_date: '2026-10-05',
-    group_type: 'theatre',
+    group_id: GROUP_ID,
+    group_name: 'Theatre',
+    group_color: 'red',
+    group_sort: 3,
+    subgroup_id: SUB_USHERS,
     sub_group_name: 'Ushers',
+    subgroup_sort: 1,
     lifecycle_status: 'Draft',
     assigned_employee_id: null,
     is_cancelled: false,
@@ -19,8 +29,10 @@ const mk = (over: Partial<Shift>): Shift => ({
 } as unknown as Shift);
 
 describe('rosterSummaryKey', () => {
-    it('matches the key the summary hook and the grid use', () => {
-        expect(rosterSummaryKey('2026-10-05', 'theatre', 'Ushers')).toBe('2026-10-05::theatre::Ushers');
+    it('matches the key the summary hook and the grid use (date::group_id::subgroup_id)', () => {
+        expect(rosterSummaryKey('2026-10-05', GROUP_ID, SUB_USHERS)).toBe(
+            `2026-10-05::${GROUP_ID}::${SUB_USHERS}`,
+        );
         expect(rosterSummaryKey('2026-10-05', null, null)).toBe('2026-10-05::unassigned::');
     });
 });
@@ -35,10 +47,15 @@ describe('buildRosterSummaryMap — mirrors get_roster_summary', () => {
             mk({ lifecycle_status: 'Cancelled', is_cancelled: true }),
         ]);
 
-        expect(map.get('2026-10-05::theatre::Ushers')).toEqual({
+        expect(map.get(`2026-10-05::${GROUP_ID}::${SUB_USHERS}`)).toEqual({
             shift_date: '2026-10-05',
-            group_type: 'theatre',
+            group_id: GROUP_ID,
+            group_name: 'Theatre',
+            group_color: 'red',
+            group_sort: 3,
+            subgroup_id: SUB_USHERS,
             sub_group_name: 'Ushers',
+            subgroup_sort: 1,
             total_shifts: 5,          // COUNT(*) — cancelled included, as in SQL
             assigned_shifts: 3,
             open_shifts: 2,
@@ -50,17 +67,19 @@ describe('buildRosterSummaryMap — mirrors get_roster_summary', () => {
         });
     });
 
-    it('keeps each date and sub-group in its own cell', () => {
+    it('keeps each date and subgroup_id in its own cell, even when two sub-departments share a subgroup name', () => {
         const map = buildRosterSummaryMap([
             mk({}),
-            mk({ sub_group_name: 'Bar' }),
+            mk({ subgroup_id: SUB_BAR, sub_group_name: 'Bar', subgroup_sort: 2 }),
+            mk({ subgroup_id: SUB_USHERS_OTHER_TEAM, sub_group_name: 'Ushers', subgroup_sort: 1 }),
             mk({ shift_date: '2026-10-06' }),
         ]);
 
         expect([...map.keys()].sort()).toEqual([
-            '2026-10-05::theatre::Bar',
-            '2026-10-05::theatre::Ushers',
-            '2026-10-06::theatre::Ushers',
-        ]);
+            `2026-10-05::${GROUP_ID}::${SUB_USHERS}`,
+            `2026-10-05::${GROUP_ID}::${SUB_BAR}`,
+            `2026-10-05::${GROUP_ID}::${SUB_USHERS_OTHER_TEAM}`,
+            `2026-10-06::${GROUP_ID}::${SUB_USHERS}`,
+        ].sort());
     });
 });

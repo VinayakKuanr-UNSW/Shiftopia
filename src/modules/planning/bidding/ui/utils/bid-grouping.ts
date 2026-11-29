@@ -32,14 +32,14 @@ export function groupOpportunities(opps: ShiftOpportunity[], groupBy: BidGroupBy
             label = opp.subDepartment && opp.subDepartment !== opp.department
                 ? `${opp.department} · ${opp.subDepartment}`
                 : opp.department;
-            accent = getDeptAccent(opp.groupType, opp.department);
+            accent = getDeptAccent(opp.groupId || opp.groupType || opp.group);
         } else if (groupBy === 'group') {
             key = opp.group;
             label = opp.group;
         } else if (groupBy === 'subGroupName') {
             key = opp.subGroupName;
             label = opp.subGroupName;
-            accent = getDeptAccent(opp.groupType, opp.department);
+            accent = getDeptAccent(opp.groupId || opp.groupType || opp.group);
         } else {
             key = opp.role;
             label = opp.role;

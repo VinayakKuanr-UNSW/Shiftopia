@@ -49,6 +49,8 @@ import { shiftsApi } from '@/modules/rosters';
 import { validateCompliance, QualificationViolation } from '@/modules/rosters/services/compliance.service';
 import { getSwapTimer } from '../pages/EmployeeSwaps.page';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { GROUP_TONE_BOX, groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
 // =============================================================================
 // TYPES
@@ -82,31 +84,11 @@ const getInitials = (name: string) => {
     return p.length >= 2 ? `${p[0][0]}${p[p.length - 1][0]}`.toUpperCase() : name.slice(0, 2).toUpperCase();
 };
 
-const getGroupColor = (groupType?: string | null, deptName = '') => {
-    const type = groupType || '';
-    const name = deptName.toLowerCase();
-    if (type === 'convention_centre' || name.includes('convention')) return 'bg-blue-600/10 border-blue-500/20 text-blue-400';
-    if (type === 'exhibition_centre' || name.includes('exhibition')) return 'bg-emerald-600/10 border-emerald-500/20 text-emerald-400';
-    if (type === 'theatre' || name.includes('theatre')) return 'bg-rose-600/10 border-rose-500/20 text-rose-400';
-    return 'bg-slate-800/50 border-slate-700 text-slate-300';
-};
-
 const calcNetMinutes = (s: { start_time: string; end_time: string; unpaid_break_minutes?: number }): number => {
     const p = (t: string) => { const [h, m] = (t || '00:00').split(':').map(Number); return h * 60 + (m || 0); };
     let gross = p(s.end_time) - p(s.start_time);
     if (gross < 0) gross += 24 * 60;
     return Math.max(1, gross - (s.unpaid_break_minutes ?? 0));
-};
-
-const resolveGroupVariant = (groupType?: string | null, deptName = ''): 'convention' | 'exhibition' | 'theatre' | 'cutaway' | 'office' | 'default' => {
-    const type = (groupType || '').toLowerCase();
-    const name = deptName.toLowerCase();
-    if (type === 'office') return 'office';
-    if (type.includes('convention') || name.includes('convention')) return 'convention';
-    if (type.includes('exhibition') || name.includes('exhibition')) return 'exhibition';
-    if (type.includes('theatre') || type.includes('theater') || name.includes('theatre')) return 'theatre';
-    if (type.includes('cutaway') || name.includes('cutaway')) return 'cutaway';
-    return 'default';
 };
 
 // =============================================================================
@@ -119,6 +101,9 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
     const isMobile = useIsMobile();
     const { user } = useAuth();
     const now = useMinuteTick();
+    const groupIndex = useShiftGroupIndex();
+    // The colour of a shift's group as CSS variables (neutral when unknown).
+    const toneOf = (s: any) => groupToneStyle(findShiftGroup(s, groupIndex)?.color);
 
     // ── UI state
     const [selectedV8ShiftId, setSelectedV8ShiftId] = useState<string | null>(null);
@@ -338,8 +323,6 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                     const isUnavailable = isOfferedHere || isOfferedElsewhere || isLocked;
                                     const isSelected = selectedV8ShiftId === shift.id;
 
-                                    const groupVariant = resolveGroupVariant(s.group_type || s.roles?.groupType, s.departments?.name);
-
                                     // Status override badge (urgency badges handled by SharedShiftCard)
                                     const statusBadge = isOfferedHere ? (
                                         <Badge className="text-[11px] h-3.5 px-1 font-black uppercase tracking-widest border-none bg-slate-500/10 text-slate-500">Offered</Badge>
@@ -370,7 +353,8 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                                 netLength={calcNetMinutes(s)}
                                                 paidBreak={0}
                                                 unpaidBreak={s.unpaid_break_minutes || 0}
-                                                groupVariant={groupVariant}
+                                                groupRef={s}
+                                                shiftData={s}
                                                 onClick={isUnavailable ? undefined : () => setSelectedV8ShiftId(shift.id)}
                                                 className={cn(
                                                     isUnavailable && 'opacity-30 grayscale cursor-not-allowed pointer-events-none',
@@ -437,10 +421,10 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
 
                                 {/* Shift comparison */}
                                 <div className="flex items-center gap-4 mb-8">
-                                    <div className={cn(
+                                    <div style={selectedShift ? toneOf(selectedShift) : undefined} className={cn(
                                         'flex-1 p-5 rounded-3xl border flex flex-col items-center gap-3 transition-all duration-500',
                                         selectedShift
-                                            ? getGroupColor(selectedShift?.group_type || selectedShift?.roles?.groupType, selectedShift?.departments?.name)
+                                            ? GROUP_TONE_BOX
                                             : 'bg-[#121418] border-white/5 opacity-50'
                                     )}>
                                         <span className="text-[11px] font-black uppercase tracking-widest opacity-60">You Give</span>
@@ -458,8 +442,8 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                     <div className="h-10 w-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
                                         <ArrowLeftRight className="h-4 w-4 text-slate-500" />
                                     </div>
-                                    <div className={cn('flex-1 p-5 rounded-3xl border flex flex-col items-center gap-3',
-                                        getGroupColor(theirShift?.group_type || theirShift?.roles?.groupType, theirShift?.departments?.name))}>
+                                    <div style={toneOf(theirShift)} className={cn('flex-1 p-5 rounded-3xl border flex flex-col items-center gap-3',
+                                        GROUP_TONE_BOX)}>
                                         <span className="text-[11px] font-black uppercase tracking-widest opacity-60">You Get</span>
                                         <div className="text-center">
                                             <div className="text-[13px] font-black text-white">

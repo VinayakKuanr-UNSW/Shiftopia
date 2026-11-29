@@ -25,7 +25,6 @@ import { DropShiftDrawer } from './DropShiftDrawer';
 import { AddToCalendar } from './AddToCalendar';
 import { useOnlineStatus } from '@/modules/core/hooks/useOnlineStatus';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
-import { resolveGroupVariant } from '@/modules/rosters/domain/shift-ui';
 import { formatClockTime } from '@/modules/core/lib/date.utils';
 import { useAuth } from '@/platform/auth/useAuth';
 import { useClockValue, isShiftPast, type ClockSnapshot } from '@/modules/core/hooks/useClock';
@@ -137,15 +136,6 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
     if (gross < 0) gross += 1440;
     return Math.max(0, gross - unpaidBreak);
   }, [shiftData?.shift.start_time, shiftData?.shift.end_time, unpaidBreak]);
-
-  const groupVariant = React.useMemo(() => {
-    if (!shiftData) return 'default' as const;
-    return resolveGroupVariant(
-      shiftData.shift,
-      shiftData.groupName || shiftData.shift?.departments?.name,
-      shiftData.subGroupName || shiftData.shift?.sub_departments?.name
-    );
-  }, [shiftData]);
 
   const swapLabel = 'Swap';
   const dropLabel = 'Drop';
@@ -288,7 +278,6 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
             <SharedShiftCard
               variant="timecard"
               isFlat={true}
-              customColor={groupColor}
               organization={shift.organizations?.name || ''}
               department={shift.departments?.name || ''}
               identityGrid
@@ -307,7 +296,7 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
               netLength={billableFloor?.netMinutes ?? netLengthMinutes}
               paidBreak={paidBreak}
               unpaidBreak={unpaidBreak}
-              groupVariant={groupVariant}
+              groupRef={shiftData?.shift ?? shiftData?.groupName}
               isPast={isPast}
               shiftData={shiftDataForCard}
               lifecycleStatus={shift.lifecycle_status}

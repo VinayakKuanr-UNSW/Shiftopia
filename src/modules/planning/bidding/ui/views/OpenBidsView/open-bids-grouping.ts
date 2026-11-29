@@ -22,7 +22,7 @@ export function groupOpenBids(
     groupBy,
     (s) => ({
       date: s.date,
-      group: s.groupType || s.organization || 'Default Group',
+      group: s.group || s.organization || 'Default Group',
       subGroup: s.subDepartment && s.subDepartment !== s.department
         ? `${s.department} · ${s.subDepartment}`
         : s.department || 'General',

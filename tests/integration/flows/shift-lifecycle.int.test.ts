@@ -80,11 +80,14 @@ describe('shift gateway (sm_apply_shift_op)', () => {
         expect(r.data).toMatchObject({ ok: false, code: 'ILLEGAL_TRANSITION', current_state: 'S1' });
     });
 
-    it('will not move a shift onto a day that has no roster', async () => {
-        const r = await gateway('G2', S2, 1, 'edit', { shift_date: '2026-12-05' });
-        expect(r.data).toMatchObject({ ok: false });
-        expect(r.data.error).toMatch(/no roster/i);
-        expect(shift(S2)?.date).toBe('2026-12-01');
+    it('moves a shift onto another future day directly without needing a per-day roster, and refuses another sub-department subgroup', async () => {
+        const moved = await gateway('G2', S2, 1, 'edit', { shift_date: '2026-12-05' });
+        expect(moved.data).toMatchObject({ ok: true });
+        expect(shift(S2)?.date).toBe('2026-12-05');
+
+        // S1's subgroup belongs to a different sub-department; composite tenancy FK refuses it.
+        const crossSub = await gateway('G2', S2, 2, 'edit', { subgroup_id: 'f1000000-0000-4000-8000-000000000001' });
+        expect(crossSub.data).toMatchObject({ ok: false });
     });
 
     it.each([

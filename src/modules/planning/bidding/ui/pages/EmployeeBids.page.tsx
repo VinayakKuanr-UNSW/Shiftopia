@@ -45,7 +45,8 @@ import { useTheme } from '@/modules/core/contexts/ThemeContext';
 import { Popover, PopoverTrigger, PopoverContent } from '@/modules/core/ui/primitives/popover';
 import { Check } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
-import { getDeptColor, getRowClass } from '../utils/bid-dept-styles';
+import { getRowClass, resolveBidShiftGroup } from '../utils/bid-dept-styles';
+import { useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { getBiddingClosesAt, getParticipationStatus } from '../utils/bid-participation';
 import { useRealtimeInvalidate } from '@/platform/supabase/hooks/useRealtimeInvalidate';
 import type { ShiftData, BidData, ShiftOpportunity } from '../types';
@@ -82,6 +83,7 @@ const EmployeeBidsPage: React.FC = () => {
     const { toast } = useToast();
     const queryClient = useQueryClient();
     const { isDark } = useTheme();
+    const shiftGroupIndex = useShiftGroupIndex();
     const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
     // Default to the current week (Mon–Sun) preset on every load.
     const [startDate, setStartDate] = useState<Date>(() => startOfWeekAU(new Date()));
@@ -254,29 +256,8 @@ const EmployeeBidsPage: React.FC = () => {
             const timeToStartHours = (shiftStartAt.getTime() - new Date().getTime()) / (1000 * 60 * 60);
             const isUrgent = timeToStartHours > 0 && timeToStartHours < 24;
 
-            const rawSub = (s as any).roster_subgroup;
-            const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
-            const rawRg = sub?.roster_groups ?? sub?.roster_group;
-            const rg = Array.isArray(rawRg) ? rawRg[0] : rawRg;
-
-            const groupType = rg?.external_id || (s as any).group_type || undefined;
-            const subGroupName = sub?.name || (s as any).sub_group_name || 'General';
-
-            const group = rg?.name || (() => {
-                const t = groupType;
-                if (!t) return s.departments?.name || 'General';
-                const map: Record<string, string> = {
-                    'convention_centre': 'Convention Centre',
-                    'exhibition_centre': 'Exhibition Centre',
-                    'theatre': 'Theatre',
-                    'the_cutaway': 'The Cutaway',
-                    'cutaway': 'The Cutaway',
-                    'office': 'Office',
-                };
-                if (map[t]) return map[t];
-                if (t.toLowerCase().includes('cutaway')) return 'The Cutaway';
-                return t.replace(/_/g, ' ');
-            })();
+            const { groupId, groupName: group, subGroupName, badgeClass: subGroupColor } =
+                resolveBidShiftGroup(s as any, shiftGroupIndex);
 
             return {
                 id: s.id,
@@ -285,6 +266,7 @@ const EmployeeBidsPage: React.FC = () => {
                 department: s.departments?.name || 'Unknown',
                 subDepartment: s.sub_departments?.name || 'General',
                 subDepartmentId: (s as any).sub_department_id ?? null,
+                groupId,
                 group,
                 subGroupName,
                 subGroup: subGroupName,
@@ -302,19 +284,19 @@ const EmployeeBidsPage: React.FC = () => {
                 assignedTo: s.assigned_employee_id,
                 isEligible: eligibilityMap.get(s.id)?.eligible ?? true,
                 ineligibilityReason: eligibilityMap.get(s.id)?.reasons.join(' · ') ?? undefined,
-                groupType,
+                groupType: groupId ?? group,
                 priority: isUrgent ? 'urgent' : 'normal',
                 biddingWindowOpens: (s as any).bidding_open_at || null,
                 biddingWindowCloses: (s as any).bidding_close_at || null,
                 isUrgent,
                 stateId: determineShiftState(s as any),
                 lifecycleStatus: s.lifecycle_status,
-                subGroupColor: getDeptColor(groupType, s.departments?.name || ''),
+                subGroupColor,
                 last_dropped_by: (s as any).last_dropped_by,
                 last_rejected_by: (s as any).last_rejected_by ?? null
             };
         });
-    }, [rawAvailableShifts, eligibilityMap]);
+    }, [rawAvailableShifts, eligibilityMap, shiftGroupIndex]);
 
     const myBids: BidData[] = React.useMemo(() => {
         return rawMyBids.map(b => {
@@ -332,29 +314,8 @@ const EmployeeBidsPage: React.FC = () => {
             const unpaidBreak = s.unpaid_break_minutes || 0;
             const netLength = durationMin - unpaidBreak;
 
-            const rawSub = (s as any).roster_subgroup;
-            const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
-            const rawRg = sub?.roster_groups ?? sub?.roster_group;
-            const rg = Array.isArray(rawRg) ? rawRg[0] : rawRg;
-
-            const groupType = rg?.external_id || (s as any).group_type || undefined;
-            const subGroupName = sub?.name || (s as any).sub_group_name || 'General';
-
-            const group = rg?.name || (() => {
-                const t = groupType;
-                if (!t) return s.departments?.name || 'General';
-                const map: Record<string, string> = {
-                    'convention_centre': 'Convention Centre',
-                    'exhibition_centre': 'Exhibition Centre',
-                    'theatre': 'Theatre',
-                    'the_cutaway': 'The Cutaway',
-                    'cutaway': 'The Cutaway',
-                    'office': 'Office',
-                };
-                if (map[t]) return map[t];
-                if (t.toLowerCase().includes('cutaway')) return 'The Cutaway';
-                return t.replace(/_/g, ' ');
-            })();
+            const { groupId, groupName: group, subGroupName, badgeClass: subGroupColor } =
+                resolveBidShiftGroup(s as any, shiftGroupIndex);
 
             return {
                 id: b.id,
@@ -363,6 +324,7 @@ const EmployeeBidsPage: React.FC = () => {
                 organization: (s as any).organizations?.name || 'ICC Sydney',
                 department: s.departments?.name || 'Unknown',
                 subDepartment: s.sub_departments?.name || 'General',
+                groupId,
                 group,
                 subGroupName,
                 subGroup: subGroupName,
@@ -381,11 +343,11 @@ const EmployeeBidsPage: React.FC = () => {
                 lifecycleStatus: s.lifecycle_status,
                 bidTime: formatInTimezone(parseISO(b.created_at), venueZone(), 'yyyy-MM-dd HH:mm'),
                 notes: b.notes,
-                groupType,
-                subGroupColor: getDeptColor(groupType, s.departments?.name || '')
+                groupType: groupId ?? group,
+                subGroupColor
             };
         }).filter(Boolean) as BidData[];
-    }, [rawMyBids]);
+    }, [rawMyBids, shiftGroupIndex]);
 
     // ========================================================================
     // SORTING
@@ -853,7 +815,7 @@ const EmployeeBidsPage: React.FC = () => {
                                                         key={opp.id}
                                                         className={cn(
                                                             "cursor-pointer",
-                                                            getRowClass(opp.groupType, opp.group || opp.department)
+                                                            getRowClass(opp.groupId || opp.groupType || opp.group)
                                                         )}
                                                         onClick={() => {
                                                             if (isBulkModeActive) {

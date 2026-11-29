@@ -1,77 +1,74 @@
 # Templates and rosters
 
-How a template turns into roster sub-groups and shifts, and what the Roster Planner does with them. The rules below are enforced by the database (migration `20261017111129_template_roster_subgroup_integrity`); the UI only explains them.
+How organisation-owned shift groups (`shift_groups`), sub-department-owned subgroups (`shift_subgroups`), templates, and the Roster Planner fit together. The rules below are enforced by the database (`20261129012819_shift_group_catalogue`, `20261129031500_shift_group_writers`, `20261129050000_template_group_catalogue`, and the post-deploy retirement in `supabase/pending/20261129080000_retire_legacy_roster_groups.sql`); the UI only explains them.
 
-## The one rule: a sub-group is its name
+## Groups and subgroups are live lists, not per-day copies
 
-A template and a roster share no ids. Applying a template walks its groups and sub-groups and, on each day of each roster:
+- **`shift_groups`** — one list per **organisation**. Unlimited, named, ordered (`sort_order`), and coloured from a 14-token palette (`src/modules/shift-groups/domain/palette.ts`). Organisation admins (`org.manage`) manage them in Settings → Shift Groups.
+- **`shift_subgroups`** — one list per **sub-department** under an organisation's group. Anyone with `roster.edit` or `template.manage` in that sub-department can create, rename, reorder, archive, or (when unreferenced) delete them.
+- **Shifts place directly by `subgroup_id`** (plus `shift_date` and composite tenancy FK `(subgroup_id, organization_id, sub_department_id)`). Per-day `rosters`, `roster_groups`, and `roster_subgroups` containers are retired; empty groups and subgroups appear in the Roster Planner automatically.
+- **Rename relabels everywhere** (past and future shifts alike, plus templates via `v_template_full`).
+- **Archive, don't delete** — archiving hides a group or subgroup from pickers while keeping historical shifts readable. Archiving is blocked while upcoming non-cancelled shifts exist (`GROUP_HAS_UPCOMING_SHIFTS` / `SUBGROUP_HAS_UPCOMING_SHIFTS`); hard-deleting any row referenced by a shift or template is refused by foreign keys.
 
-- maps the template group to a roster group by name (`Convention Centre` → `convention_centre`, …, `Office` → `office`);
-- reuses the roster sub-group **with the same name in that group**, or creates it;
-- adds the template's shifts for that weekday into it (`day_of_week` NULL means every day).
+## Office has one locked subgroup: Administration
 
-Because the name is the link, it is a key: trimmed, and unique case-insensitively within its group, on rosters and templates alike (unique index on `(group, lower(name))`). "AM Base" and "am base" are the same sub-group, so applying either lands in one row.
+Every organisation has exactly one locked system group, **Office** (`system_key = 'office'`), and every sub-department has exactly one locked subgroup under it, **Administration** (`system_key = 'administration'`):
 
-## Office has one sub-group: Administration
+- triggers seed Office on every new organisation, Administration on every new sub-department, and Office → Administration on every new template;
+- Office can be recoloured and reordered, never renamed, archived, or deleted;
+- Administration cannot be renamed, archived, or deleted, and no second subgroup can be created under Office (`OFFICE_ADMINISTRATION_ONLY`);
+- shifts in Office must be Full-Time (`trg_shift_z_office_is_ft_only`), and templates cannot hold Full-Time shifts (`enforce_no_ft_template_shifts`).
 
-Every roster and every template has Office → Administration, and nothing else:
+## How templates connect to live groups
 
-- new rosters and new templates are seeded with it; existing ones were backfilled;
-- triggers on `roster_subgroups` and `template_subgroups` refuse any other name in Office and refuse deleting Administration directly (deleting a whole roster or template still works);
-- the Planner shows no Rename / Clone / Delete for it, the "Add subgroup" dialog does not offer Office, and the template editor shows it as **Fixed**.
+`v_template_full` joins every active group of the template's organisation (plus any archived group the template still holds) onto `template_groups` via `group_id`, returning live names, colours, `systemKey`, and `archived` state. Groups not yet saved on the template appear with `temp-group-<group_id>` and are persisted when `save_template_full` saves.
 
-Templates still cannot hold full-time shifts (`enforce_no_ft_template_shifts`), so Office's Administration in a template holds part-time and casual shifts only.
+When applying a template (`apply_template_to_date_range_v2`) to a target sub-department and date range:
+
+- each template group maps to its live `shift_groups.id`;
+- each template subgroup resolves (or creates) a `shift_subgroups` row by trimmed, case-insensitive name `(sub_department_id, group_id, lower(name))` in the target sub-department;
+- archived groups or subgroups are skipped and reported;
+- "today" and shift-start times use the organisation's timezone (`organization_timezone` / `organization_today`);
+- shifts are inserted straight onto `subgroup_id` + `shift_date` with uniqueness per `(sub_department_id, shift_date, template_instance_id)`.
 
 ## Applying a second template adds on top
 
 Nothing is replaced. Applying template B over days that already have template A:
 
-| B's sub-group | Result |
+| B's subgroup | Result |
 |---|---|
-| Same name as one of A's (any case) | B's shifts go into the same row, next to A's |
-| A new name | A new row appears in that group |
+| Same name as one of A's (any case) | B's shifts go into the same `shift_subgroups` row, next to A's |
+| A new name | A new `shift_subgroups` row is created in that sub-department under that group |
 
-The only duplicate check is per template shift and day: re-applying the **same** template skips what is already there. A **different** template with an identical shift adds a second copy. So before writing, the Templates dialog asks the database what is already on those days (`preview_template_application`) and, if anything is, shows a confirmation listing the templates already applied, any hand-added shifts, how many of the new shifts duplicate existing ones (same sub-group, times and role), and that nothing is replaced. On empty days it applies straight away.
+Re-applying the **same** template skips instances already on that `(sub_department_id, shift_date, template_instance_id)`. Before writing, the Templates dialog calls `preview_template_application` and confirms if shifts already exist on those days.
 
-`p_force_stack` on `apply_template_to_date_range_v2` does **not** control stacking. It only allows creating shifts that have already started (always `false` from the UI). The name is historical.
-
-**Undo** (Templates dialog → Recent applications) removes one application's shifts that have not started, and any sub-groups that leaves empty. Other templates' shifts and hand-added shifts are not touched. A confirmation shows the dry run first, and asks for a tick when assigned or published shifts would go.
+**Undo** (`undo_template_batch` via Templates dialog → Recent applications) deletes only that batch's unstarted shifts. Subgroups created in the target sub-department remain in the sub-department's list (archivable when unused).
 
 ## What each Planner view shows
 
-Rows are the union of every sub-group on any day in view, so a sub-group that exists on only some days shows empty cells on the others.
-
 | View | Rows come from | Notes |
 |---|---|---|
-| Group → Bucket View (default) | Roster structure + the per-day summary, keyed by (group, sub-group) | Sub-groups sorted A–Z within each group |
-| Group → DnD | Roster structure + shifts | Row label lists the source templates ("A, B (+ manual)"). Each shift stays in its own group; until 2026-10-17 a sub-group name present in two groups put both groups' shifts under the first. |
-| Roles | Shifts, by role | A cell's bucket summary is the first shift's sub-group, so with several sources feeding one role it is approximate |
-| Day | Timeline | Shifts from every template side by side |
+| Group → Bucket View (default) | Live `shift_groups` + `shift_subgroups` + `get_roster_summary` keyed by `(group_id, subgroup_id)` | Empty active groups/subgroups render; colours come from `groupToneStyle` |
+| Group → DnD | Live `shift_groups` + `shift_subgroups` + shifts (hydrated via `get-roster-view` / `shiftsQueries`) | Moving a card updates `subgroup_id` via `sm_move_shift` / `sm_apply_shift_op` |
+| Roles | Shifts, by role | Each shift carries its live `subgroup_id` and `shift_subgroup.shift_groups` |
+| People / Day | Timeline by employee / hour | Colours resolved solely via `shiftGroupStore` (`findShiftGroup`) — never by department or role name |
 
-## Deleting, renaming and cloning a roster sub-group
+## Subgroup actions in Group mode
 
-From the sub-group's ⋯ menu in Group mode. Each acts on **one group of one sub-department's roster**, across the days in view, **from today on**:
+From a subgroup's menu in Group mode (or Settings → Subgroups):
 
-| | Delete | Rename | Clone |
-|---|---|---|---|
-| Days before today | untouched (history) | keep the old name | not copied |
-| Shifts that have started or been worked | kept; the sub-group stays on that day | renamed with their day's row | not copied |
-| Other groups' same-named sub-groups | untouched | untouched | untouched |
-| Needs | `roster.edit` + `shift.delete` | `roster.edit` | `roster.edit` + `shift.create` |
-| Confirmation | dry-run counts; a tick when assigned or published shifts would go | dry-run review step; refused if the new name is already used on any day | dry-run review step; refused if the new name is taken |
-
-The menu is disabled, with the reason shown, unless exactly one department and one sub-department are selected in the scope filter. With several, the grid merges their rows, and acting on one would quietly change one team and not the others.
-
-Deleted shifts are deleted for good, and assigned staff are not notified. The confirmation says so.
-
-## Capture (roster → template)
-
-`capture_roster_as_template` reuses the new template's five seeded groups and makes one template sub-group per sub-group **name** across the range (it used to make one per roster day). It leaves out full-time shifts and reports how many.
+- **Add subgroup** inserts directly into `shift_subgroups` (requires exactly one department and sub-department in scope, or an explicit sub-department pick).
+- **Rename** updates `shift_subgroups.name` directly; case-insensitive duplicates within `(sub_department_id, group_id)` are refused (`23505`).
+- **Archive / Restore** sets or clears `shift_subgroups.archived_at` (blocked while upcoming shifts exist).
+- Office's locked **Administration** subgroup exposes no rename, archive, or delete actions.
 
 ## Where it lives
 
-- Database: `supabase/migrations/20261017111129_template_roster_subgroup_integrity.sql`
-- Client API (all with `dryRun`): `src/modules/rosters/api/rosterSubgroups.api.ts`
+- Database: `supabase/migrations/20261129012819_shift_group_catalogue.sql`, `20261129031500_shift_group_writers.sql`, `20261129050000_template_group_catalogue.sql`, `20261129060000_synthesis_runs_nullable_roster.sql`, and post-deploy retirement `supabase/pending/20261129080000_retire_legacy_roster_groups.sql`
+- Shift groups domain, palette, API & store: `src/modules/shift-groups/`
+- Template preview/undo API: `src/modules/rosters/api/rosterSubgroups.api.ts`
 - Confirmation copy: `src/modules/rosters/ui/dialogs/rosterChangeCopy.ts`; dialog: `ImpactConfirmDialog.tsx`
-- Shared rules (Office, name comparison): `src/modules/rosters/domain/subgroupRules.ts`
-- HTTP tests: `tests/integration/flows/template-roster-subgroups.int.test.ts`
+- Shared rules (Office `systemKey`, name comparison): `src/modules/rosters/domain/subgroupRules.ts`
+- Edge function BFF: `supabase/functions/get-roster-view/index.ts`
+- SQL tests: `supabase/tests/shift_group_catalogue.sql`, `shift_group_writers.sql`, `template_group_catalogue.sql`, `retire_legacy_roster_groups.sql`
+- HTTP integration tests: `tests/integration/flows/template-roster-subgroups.int.test.ts`, `tests/integration/flows/roster-toolbar-db.int.test.ts`

@@ -13,97 +13,38 @@ import {
   toTargetEmploymentType,
 } from '@/modules/core/model/employment.types';
 import { useAuth } from '@/platform/auth/useAuth';
-import { resolveGroupVariant, type GroupVariant } from '@/modules/rosters/domain/shift-ui';
+import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { findShiftGroup, resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
 interface MobileShiftCardProps {
   shiftData: {
     shift: Shift;
     groupName: string;
-    groupColor: string;
+    groupColor?: string;
     subGroupName?: string;
   };
   selectedDay?: Date;
   onClick?: () => void;
 }
 
-const colorClasses: Record<
-  string,
-  { bg: string; border: string; text: string; bgHover: string }
-> = {
-  blue: {
-    bg: 'bg-blue-500/5 dark:bg-blue-500/10',
-    bgHover: 'hover:bg-blue-500/10 dark:hover:bg-blue-500/20',
-    border: 'border-blue-500/20 dark:border-blue-500/30',
-    text: 'text-blue-600 dark:text-blue-400',
-  },
-  green: {
-    bg: 'bg-emerald-500/5 dark:bg-emerald-500/10',
-    bgHover: 'hover:bg-emerald-500/10 dark:hover:bg-emerald-500/20',
-    border: 'border-emerald-500/20 dark:border-emerald-500/30',
-    text: 'text-emerald-600 dark:text-emerald-400',
-  },
-  emerald: {
-    bg: 'bg-emerald-500/5 dark:bg-emerald-500/10',
-    bgHover: 'hover:bg-emerald-500/10 dark:hover:bg-emerald-500/20',
-    border: 'border-emerald-500/20 dark:border-emerald-500/30',
-    text: 'text-emerald-600 dark:text-emerald-400',
-  },
-  red: {
-    bg: 'bg-red-500/5 dark:bg-red-500/10',
-    bgHover: 'hover:bg-red-500/10 dark:hover:bg-red-500/20',
-    border: 'border-red-500/20 dark:border-red-500/30',
-    text: 'text-red-600 dark:text-red-400',
-  },
-  amber: {
-    bg: 'bg-amber-500/5 dark:bg-amber-500/10',
-    bgHover: 'hover:bg-amber-500/10 dark:hover:bg-amber-500/20',
-    border: 'border-amber-500/20 dark:border-amber-500/30',
-    text: 'text-amber-600 dark:text-amber-400',
-  },
-  cyan: {
-    bg: 'bg-cyan-500/5 dark:bg-cyan-500/10',
-    bgHover: 'hover:bg-cyan-500/10 dark:hover:bg-cyan-500/20',
-    border: 'border-cyan-500/20 dark:border-cyan-500/30',
-    text: 'text-cyan-600 dark:text-cyan-400',
-  },
-  // Not a sixth group colour: only for a shift that maps to none of the five.
-  slate: {
-    bg: 'bg-slate-500/5 dark:bg-slate-500/10',
-    bgHover: 'hover:bg-slate-500/10 dark:hover:bg-slate-500/20',
-    border: 'border-slate-500/20 dark:border-slate-500/30',
-    text: 'text-slate-600 dark:text-slate-400',
-  },
-};
-
-const COLOR_KEY_BY_VARIANT: Record<GroupVariant, string> = {
-  convention: 'blue',
-  exhibition: 'green',
-  theatre: 'red',
-  cutaway: 'amber',
-  office: 'cyan',
-  default: 'slate',
-};
-
-function resolveColorKey(groupColor?: string, groupName?: string): string {
-  // The group decides (exact name), then the group's colour token. No guess:
-  // a shift that is neither is a wiring bug and renders neutral.
-  const variant = resolveGroupVariant(groupName, groupColor);
-  if (variant !== 'default') return COLOR_KEY_BY_VARIANT[variant];
-  const c = (groupColor || '').toLowerCase();
-  if (c.includes('cyan')) return 'cyan';
-  if (c.includes('blue')) return 'blue';
-  if (c.includes('green') || c.includes('emerald')) return 'green';
-  if (c.includes('red') || c.includes('rose')) return 'red';
-  if (c.includes('amber') || c.includes('yellow')) return 'amber';
-  return 'slate';
-}
+/** The card's accents, in the shift's group colour (variables set on the card root). */
+const TONE = {
+  bg: 'bg-[rgb(var(--gc)/0.05)] dark:bg-[rgb(var(--gc)/0.10)]',
+  bgHover: 'hover:bg-[rgb(var(--gc)/0.10)] dark:hover:bg-[rgb(var(--gc)/0.20)]',
+  border: 'border-[rgb(var(--gc)/0.2)] dark:border-[rgb(var(--gc)/0.3)]',
+  text: GROUP_TONE.text,
+} as const;
 
 export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onClick }) => {
   const { shift, groupName, groupColor } = shiftData;
   const { user } = useAuth();
 
-  const colorKey = resolveColorKey(groupColor, groupName);
-  const colors = colorClasses[colorKey] || colorClasses.blue;
+  const groupIndex = useShiftGroupIndex();
+  // The group decides: the colour the row carries, else its group, else its group's name. Neutral when none.
+  const toneStyle = groupToneStyle(
+    resolveGroupColor(groupColor, shift, groupIndex) ?? findShiftGroup(groupName, groupIndex)?.color,
+  );
+  const colors = TONE;
 
   const roleLabel =
     (shift as any).roleName ||
@@ -175,6 +116,7 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
           onClick?.();
         }
       }}
+      style={toneStyle}
       className={cn(
         cardTokens.shell,
         cardTokens.interactive,

@@ -75,11 +75,8 @@ import { toast } from 'sonner';
 import { useAuth } from '@/platform/auth/useAuth';
 import { getTodayInTimezone, formatInTimezone } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
-import { useTemplates, useRostersLookup, useSubDepartments } from '@/modules/rosters/state/useRosterShifts';
-import {
-    useApplyTemplate,
-    useEnsureRosters,
-} from '@/modules/rosters/state/useRosterMutations';
+import { useTemplates } from '@/modules/rosters/state/useRosterShifts';
+import { useApplyTemplate } from '@/modules/rosters/state/useRosterMutations';
 import {
     useTemplateHistory,
     useUndoTemplateBatch,
@@ -113,12 +110,11 @@ function getPresetRange(key: PresetKey, anchor: Date): { start: Date; end: Date 
 
 // ── Calendar preview ────────────────────────────────────────────────────────
 
-type DayStatus = 'existing' | 'new' | 'past';
+type DayStatus = 'apply' | 'past';
 
 const STATUS_LABEL: Record<DayStatus, string> = {
-    existing: 'already has a roster',
     past: 'in the past, will be skipped',
-    new: 'roster will be created',
+    apply: 'template will apply',
 };
 
 /**
@@ -147,8 +143,7 @@ const RangePreview: React.FC<{
     const modifiers = useMemo(
         () => ({
             outOfRange: (date: Date) => !inRange(date),
-            statusExisting: (date: Date) => inRange(date) && getDayStatus(date) === 'existing',
-            statusNew: (date: Date) => inRange(date) && getDayStatus(date) === 'new',
+            statusApply: (date: Date) => inRange(date) && getDayStatus(date) === 'apply',
             statusPast: (date: Date) => inRange(date) && getDayStatus(date) === 'past',
         }),
         [inRange, getDayStatus],
@@ -167,8 +162,7 @@ const RangePreview: React.FC<{
                     dayModifiers={modifiers}
                     modifiersClassNames={{
                         outOfRange: 'border-transparent text-muted-foreground/30 opacity-30',
-                        statusExisting: 'bg-amber-500/15 border-transparent text-amber-300 dark:text-amber-200 font-semibold',
-                        statusNew: 'bg-primary/15 border-transparent text-primary font-semibold',
+                        statusApply: 'bg-primary/15 border-transparent text-primary font-semibold',
                         statusPast: 'bg-muted/10 border-transparent text-muted-foreground/40 font-normal',
                     }}
                     dayLabel={ctx => {
@@ -183,10 +177,7 @@ const RangePreview: React.FC<{
                             {inRange(ctx.date) && getDayStatus(ctx.date) !== 'past' && (
                                 <span
                                     aria-hidden="true"
-                                    className={cn(
-                                        'h-1 w-1 rounded-full',
-                                        getDayStatus(ctx.date) === 'existing' ? 'bg-amber-400' : 'bg-primary',
-                                    )}
+                                    className="h-1 w-1 rounded-full bg-primary"
                                 />
                             )}
                         </span>
@@ -264,9 +255,6 @@ interface RosterTemplatesDialogProps {
     selectedDate: Date;
 }
 
-const NO_TEMPLATE = '__none__';
-
-
 export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
     isOpen,
     onOpenChange,
@@ -281,10 +269,8 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
         subDepartmentId || undefined,
         departmentId || undefined,
     );
-    const { data: subDepts = [] } = useSubDepartments(departmentId || undefined);
 
     const applyTemplate = useApplyTemplate();
-    const ensureRosters = useEnsureRosters();
 
     // ── Range — SHARED between both tabs ─────────────────────────────────────
     const [preset, setPreset] = useState<PresetKey>('this-month');
@@ -306,44 +292,19 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
     const endDateStr   = isRangeValid ? format(range.end, 'yyyy-MM-dd') : '';
 
     // ── Apply tab ────────────────────────────────────────────────────────────
-    const [selectedId, setSelectedId] = useState<string>(NO_TEMPLATE);
+    const [selectedId, setSelectedId] = useState<string>('');
     const [searchQuery, setSearchQuery] = useState('');
 
-    const isTemplateMode = selectedId !== NO_TEMPLATE;
-    const isApplyBusy = applyTemplate.isPending || ensureRosters.isPending;
+    const isApplyBusy = applyTemplate.isPending;
     const [isCheckingStack, setIsCheckingStack] = useState(false);
     const [stackSummary, setStackSummary] = useState<(ChangeSummary & { needsConfirmation: boolean }) | null>(null);
 
-    const scopedSubDeptIds: (string | null)[] = useMemo(
-        () => (subDepartmentId ? [subDepartmentId] : (subDepts as { id: string }[]).map(s => s.id)),
-        [subDepartmentId, subDepts],
-    );
-
-    const { data: existingRosters = [] } = useRostersLookup(
-        organizationId || undefined,
-        {
-            departmentIds: departmentId ? [departmentId] : [],
-            subDepartmentIds: scopedSubDeptIds.filter((v): v is string => !!v),
-        },
-    );
-
-    const existingDates = useMemo(() => {
-        const set = new Set<string>();
-        (existingRosters as { start_date?: string }[]).forEach(r => r.start_date && set.add(r.start_date));
-        return set;
-    }, [existingRosters]);
-
     const today = getTodayInTimezone();
-    const getDayStatus = (date: Date): DayStatus => {
-        if (existingDates.has(format(date, 'yyyy-MM-dd'))) return 'existing';
-        if (isBefore(startOfDay(date), today)) return 'past';
-        return 'new';
-    };
+    const getDayStatus = (date: Date): DayStatus => (
+        isBefore(startOfDay(date), today) ? 'past' : 'apply'
+    );
 
     const pastDayCount = allDates.filter(d => getDayStatus(d) === 'past').length;
-    const newDayCount = allDates.filter(d => getDayStatus(d) === 'new').length;
-
-    const { data: history = [] } = useTemplateHistory(isTemplateMode ? selectedId : undefined);
 
     const filteredTemplates = useMemo(
         () => templates.filter((t: TemplateSummary) =>
@@ -352,10 +313,14 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
         ),
         [templates, searchQuery],
     );
-    const selectedTemplate = templates.find((t: TemplateSummary) => t.id === selectedId);
+    const activeTemplateId = selectedId || filteredTemplates[0]?.id || '';
+    const selectedTemplate = templates.find((t: TemplateSummary) => t.id === activeTemplateId);
+
+    const { data: history = [] } = useTemplateHistory(activeTemplateId || undefined);
 
     const applyBlocker =
         !organizationId || !departmentId ? 'Select an organisation and department first'
+        : !activeTemplateId ? 'Select a template to apply'
         : !isRangeValid ? 'End date is before the start date'
         : dayCount > 0 && pastDayCount === dayCount ? 'Every day in this range is already past'
         : null;
@@ -363,9 +328,9 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
     const canApply = !applyBlocker && !isApplyBusy && !isCheckingStack;
 
     const applySelectedTemplate = async () => {
-        if (!user || !departmentId) return;
+        if (!user || !departmentId || !activeTemplateId) return;
         await applyTemplate.mutateAsync({
-            templateId: selectedId,
+            templateId: activeTemplateId,
             startDate: startDateStr,
             endDate: endDateStr,
             userId: user.id,
@@ -380,12 +345,13 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
     // the days already hold shifts, say so (and what would be duplicated) before
     // writing. On empty days there is nothing to weigh, so it applies directly.
     const handleApplyTemplate = async () => {
+        if (!activeTemplateId) return;
         setIsCheckingStack(true);
         let summary: ChangeSummary & { needsConfirmation: boolean };
         try {
             summary = describeTemplateStacking(
                 await previewTemplateApplication({
-                    templateId: selectedId,
+                    templateId: activeTemplateId,
                     startDate: startDateStr,
                     endDate: endDateStr,
                     targetDepartmentId: departmentId || undefined,
@@ -412,31 +378,11 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
 
     const handleApply = async () => {
         if (!organizationId || !departmentId || !user || applyBlocker) return;
-        if (isTemplateMode) {
-            await handleApplyTemplate();
-            return;
-        }
-        try {
-            await ensureRosters.mutateAsync({
-                organizationId,
-                departmentId,
-                subDepartmentIds: scopedSubDeptIds.length ? scopedSubDeptIds : [subDepartmentId],
-                startDate: startDateStr,
-                endDate: endDateStr,
-            });
-            onOpenChange(false);
-        } catch {
-            // useEnsureRosters surfaces its own destructive toast.
-        }
+        await handleApplyTemplate();
     };
 
-    // A template STACKS onto days that already have a roster, so it reaches every
-    // day that is not past. Counting only roster-less days read "0 days" for a
-    // month that was already set up.
     const applyDayCount = dayCount - pastDayCount;
-    const applySummary = isTemplateMode
-        ? `Applies “${selectedTemplate?.name ?? ''}” to ${applyDayCount} day${applyDayCount !== 1 ? 's' : ''}`
-        : `Prepares ${newDayCount} empty day${newDayCount !== 1 ? 's' : ''}`;
+    const applySummary = `Applies “${selectedTemplate?.name ?? ''}” to ${applyDayCount} day${applyDayCount !== 1 ? 's' : ''}`;
 
     // ── Keyboard navigation for ARIA radiogroups ──────────────────────────────
     const PRESET_KEYS: PresetKey[] = ['this-week', 'next-week', 'this-month', 'next-month', 'custom'];
@@ -454,7 +400,7 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
     };
 
     const allTemplateIds = useMemo(
-        () => [NO_TEMPLATE, ...filteredTemplates.map((t: TemplateSummary) => t.id)],
+        () => filteredTemplates.map((t: TemplateSummary) => t.id),
         [filteredTemplates],
     );
 
@@ -497,7 +443,7 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
                     <div className="px-2">
                         <DialogTitle id="rtd-dialog-title" className="text-[15px] font-bold tracking-tight">Templates</DialogTitle>
                         <DialogDescription id="rtd-dialog-desc" className="mt-0.5 text-[11px]">
-                            Apply a template to a date range, or prepare empty days.
+                            Apply a template to a date range.
                         </DialogDescription>
                     </div>
 
@@ -520,26 +466,6 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
                         </div>
 
                         <div role="radiogroup" aria-label="Template to apply" className="space-y-1">
-                            <button
-                                type="button"
-                                role="radio"
-                                aria-checked={!isTemplateMode}
-                                tabIndex={!isTemplateMode ? 0 : -1}
-                                onKeyDown={(e) => handleTemplateKeyDown(e, NO_TEMPLATE)}
-                                onClick={() => setSelectedId(NO_TEMPLATE)}
-                                className={railRow(!isTemplateMode)}
-                            >
-                                <div className="flex items-start gap-3">
-                                    <div className={railTick(!isTemplateMode)}>
-                                        {!isTemplateMode && <Check className="h-3.5 w-3.5 stroke-[3]" aria-hidden="true" />}
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                        <span className="block text-[13px] font-semibold text-foreground">No template — prepare empty days</span>
-                                        <span className="block text-[11px] text-muted-foreground">Creates the days so you can add shifts by hand.</span>
-                                    </div>
-                                </div>
-                            </button>
-
                             {isLoadingTemplates ? (
                                 <div className="flex items-center gap-2 p-3 text-[11px] text-muted-foreground">
                                     <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
@@ -557,15 +483,15 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
                                         key={t.id}
                                         type="button"
                                         role="radio"
-                                        aria-checked={selectedId === t.id}
-                                        tabIndex={selectedId === t.id ? 0 : -1}
+                                        aria-checked={activeTemplateId === t.id}
+                                        tabIndex={activeTemplateId === t.id ? 0 : -1}
                                         onKeyDown={(e) => handleTemplateKeyDown(e, t.id)}
                                         onClick={() => setSelectedId(t.id)}
-                                        className={railRow(selectedId === t.id)}
+                                        className={railRow(activeTemplateId === t.id)}
                                     >
                                         <div className="flex items-start gap-3">
-                                            <div className={railTick(selectedId === t.id)}>
-                                                {selectedId === t.id && <Check className="h-3.5 w-3.5 stroke-[3]" aria-hidden="true" />}
+                                            <div className={railTick(activeTemplateId === t.id)}>
+                                                {activeTemplateId === t.id && <Check className="h-3.5 w-3.5 stroke-[3]" aria-hidden="true" />}
                                             </div>
                                             <div className="min-w-0 flex-1">
                                                 <span className="block truncate text-[13px] font-semibold text-foreground">{t.name}</span>
@@ -580,7 +506,7 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
                         </div>
                     </section>
 
-                    {isTemplateMode && history.length > 0 && (
+                    {activeTemplateId && history.length > 0 && (
                         <section aria-labelledby="rtd-history" className="mt-auto pt-6 space-y-3">
                             <h3 id="rtd-history" className={cn(sectionLabel, 'px-2 flex items-center gap-2')}>
                                 <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -663,11 +589,8 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
                                 <div className="flex items-center justify-between flex-wrap gap-2">
                                     <span className={sectionLabel}>Preview</span>
                                     <div className="flex items-center gap-3 text-[11px] font-semibold">
-                                        <span className="flex items-center gap-1.5 text-amber-500 dark:text-amber-400">
-                                            <span className="h-2.5 w-2.5 rounded-full bg-amber-400" aria-hidden="true" /> Has roster
-                                        </span>
                                         <span className="flex items-center gap-1.5 text-primary">
-                                            <span className="h-2.5 w-2.5 rounded-full bg-primary" aria-hidden="true" /> Will be created
+                                            <span className="h-2.5 w-2.5 rounded-full bg-primary" aria-hidden="true" /> Will apply
                                         </span>
                                         <span className="flex items-center gap-1.5 text-muted-foreground">
                                             <span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/50" aria-hidden="true" /> Past
@@ -721,7 +644,7 @@ export const RosterTemplatesDialog: React.FC<RosterTemplatesDialogProps> = ({
                             >
                                 {isApplyBusy || isCheckingStack
                                     ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{isCheckingStack ? 'Checking…' : 'Working…'}</>
-                                    : <><Check className="h-4 w-4" aria-hidden="true" />{isTemplateMode ? 'Apply Template' : 'Prepare Days'}</>}
+                                    : <><Check className="h-4 w-4" aria-hidden="true" />Apply Template</>}
                             </Button>
                         </div>
                     </div>

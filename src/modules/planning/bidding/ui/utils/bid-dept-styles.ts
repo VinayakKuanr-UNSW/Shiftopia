@@ -1,87 +1,86 @@
-// Department badge / card classes — uses CSS defined in index.css (light + dark adaptive)
+/**
+ * Group colour classes for the bid and offer lists, built while their rows are
+ * mapped (outside render), so they read the group list's current snapshot.
+ * The group comes from the shift's own group fields — its id, name or legacy
+ * key — never from a department or role name ("Box Office" is no group).
+ */
+import {
+    GROUP_COLOR_CLASSES, NEUTRAL_COLOR_CLASSES, isShiftGroupColor, type GroupColorClasses,
+} from '@/modules/shift-groups/domain/palette';
+import {
+    findShiftGroup,
+    useShiftGroupStore,
+    type ShiftGroupIndex,
+} from '@/modules/shift-groups/state/shiftGroupStore';
 
-export function getDeptColor(groupType: string | null | undefined, dept: string): string {
-    const gt = (groupType || '').toLowerCase();
-    const d = (dept || '').toLowerCase();
-    if (gt === 'office')
-        return 'dept-badge-office';
-    if (gt === 'convention_centre' || d.includes('convention'))
-        return 'dept-badge-convention';
-    if (gt === 'exhibition_centre' || d.includes('exhibition'))
-        return 'dept-badge-exhibition';
-    if (gt === 'theatre' || d.includes('theatre'))
-        return 'dept-badge-theatre';
-    if (gt === 'the_cutaway' || gt.includes('cutaway') || d.includes('cutaway'))
-        return 'dept-badge-cutaway';
-    return 'dept-badge-default';
+export interface ResolvedBidShiftGroup {
+    groupId: string | null;
+    groupName: string;
+    subGroupName: string;
+    badgeClass: string;
 }
 
+/**
+ * Resolve a bid/open shift's live group id, display name, subgroup name, and
+ * colour badge from the organisation's `shift_groups` store with fallback to
+ * the embedded `shift_subgroup -> shift_groups` relation.
+ */
+export function resolveBidShiftGroup(
+    shift: Record<string, any>,
+    index: ShiftGroupIndex = useShiftGroupStore.getState().index,
+): ResolvedBidShiftGroup {
+    const liveGroup = findShiftGroup(shift, index);
+    const rawSub = shift.shift_subgroup;
+    const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
+    const rawSg = sub?.shift_groups;
+    const sg = Array.isArray(rawSg) ? rawSg[0] : rawSg;
 
-export function getRowClass(groupType: string | null | undefined, dept: string): string {
-    const gt = (groupType || '').toLowerCase();
-    const d = (dept || '').toLowerCase();
-    if (gt === 'office')
-        return 'dept-row-office';
-    if (gt === 'convention_centre' || d.includes('convention'))
-        return 'dept-row-convention';
-    if (gt === 'exhibition_centre' || d.includes('exhibition'))
-        return 'dept-row-exhibition';
-    if (gt === 'theatre' || d.includes('theatre'))
-        return 'dept-row-theatre';
-    if (gt === 'the_cutaway' || gt.includes('cutaway') || d.includes('cutaway'))
-        return 'dept-row-cutaway';
-    return 'dept-row-default';
+    const groupId: string | null =
+        liveGroup?.id ?? sg?.id ?? shift.group_id ?? sub?.group_id ?? null;
+    const groupName: string =
+        liveGroup?.name
+        || sg?.name
+        || shift.group_name
+        || shift.departments?.name
+        || 'General';
+    const subGroupName: string =
+        shift.sub_group_name
+        || sub?.name
+        || 'General';
+
+    const colorClasses = liveGroup
+        ? GROUP_COLOR_CLASSES[liveGroup.color]
+        : (sg?.color && isShiftGroupColor(sg.color)
+            ? GROUP_COLOR_CLASSES[sg.color]
+            : NEUTRAL_COLOR_CLASSES);
+
+    return { groupId, groupName, subGroupName, badgeClass: colorClasses.badge };
 }
 
-// Inline Tailwind classes for mobile list rows (div-based, not table-row).
-// Pairs a soft bg tint with a 4px left stripe — same palette as `getRowClass`.
+function classesFor(groupRef: unknown): GroupColorClasses {
+    const group = findShiftGroup(groupRef, useShiftGroupStore.getState().index);
+    return group ? GROUP_COLOR_CLASSES[group.color] : NEUTRAL_COLOR_CLASSES;
+}
+
+/** A badge in the group's colour. */
+export function getDeptColor(groupRef: unknown): string {
+    return classesFor(groupRef).badge;
+}
+
+/** A table row tinted in the group's colour, with a stripe on its first cell. */
+export function getRowClass(groupRef: unknown): string {
+    return classesFor(groupRef).row;
+}
+
+// Inline classes for mobile list rows (div-based, not table-row):
+// a soft tint with a 4px left stripe, in the same colour as getRowClass.
 export type DeptAccent = {
     bg: string;
     stripe: string;
     dot: string;
 };
 
-export function getDeptAccent(groupType: string | null | undefined, dept: string): DeptAccent {
-    const d = (dept || '').toLowerCase();
-    const gt = (groupType || '').toLowerCase();
-    if (gt === 'office') {
-        return {
-            bg: 'bg-cyan-500/[0.06] dark:bg-cyan-500/[0.10]',
-            stripe: 'border-l-cyan-500/70 dark:border-l-cyan-400/70',
-            dot: 'bg-cyan-500',
-        };
-    }
-    if (gt === 'convention_centre' || d.includes('convention')) {
-        return {
-            bg: 'bg-blue-500/[0.06] dark:bg-blue-500/[0.10]',
-            stripe: 'border-l-blue-500/70 dark:border-l-blue-400/70',
-            dot: 'bg-blue-500',
-        };
-    }
-    if (gt === 'exhibition_centre' || d.includes('exhibition')) {
-        return {
-            bg: 'bg-emerald-500/[0.06] dark:bg-emerald-500/[0.10]',
-            stripe: 'border-l-emerald-500/70 dark:border-l-emerald-400/70',
-            dot: 'bg-emerald-500',
-        };
-    }
-    if (gt === 'theatre' || d.includes('theatre')) {
-        return {
-            bg: 'bg-rose-500/[0.06] dark:bg-rose-500/[0.10]',
-            stripe: 'border-l-rose-500/70 dark:border-l-rose-400/70',
-            dot: 'bg-rose-500',
-        };
-    }
-    if (gt === 'the_cutaway' || gt.includes('cutaway') || d.includes('cutaway')) {
-        return {
-            bg: 'bg-amber-500/[0.06] dark:bg-amber-500/[0.10]',
-            stripe: 'border-l-amber-500/70 dark:border-l-amber-400/70',
-            dot: 'bg-amber-500',
-        };
-    }
-    return {
-        bg: 'bg-slate-500/[0.04] dark:bg-slate-500/[0.08]',
-        stripe: 'border-l-slate-400/60 dark:border-l-slate-500/60',
-        dot: 'bg-slate-400',
-    };
+export function getDeptAccent(groupRef: unknown): DeptAccent {
+    const c = classesFor(groupRef);
+    return { bg: c.tint, stripe: c.stripe, dot: c.swatch };
 }

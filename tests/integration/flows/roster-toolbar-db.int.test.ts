@@ -78,34 +78,35 @@ describe('trg_shift_notifications — confirmed is not an offer', () => {
     });
 });
 
-describe('add_roster_subgroup_range — bounded, by the Sydney date', () => {
-    const call = (start: string, end: string) => personaClient('G2').rpc('add_roster_subgroup_range', {
-        p_org_id: ORG, p_dept_id: D1, p_sub_dept_id: SUB_S2, p_group_external_id: 'theatre',
-        p_name: 'Int Range', p_start_date: start, p_end_date: end,
-    });
-    const sydneyDay = (offset: number) =>
-        db(`SELECT ((now() AT TIME ZONE 'Australia/Sydney')::date + ${offset})::text`)[0][0];
+describe('shift_subgroups — scoped, trimmed, and non-empty', () => {
+    const theatreGroupId = () => db(`
+        INSERT INTO public.shift_groups (organization_id, name, color, sort_order)
+        VALUES ('${ORG}', 'Theatre', 'red', 2)
+        ON CONFLICT (organization_id, lower(name)) DO NOTHING;
+        SELECT id FROM public.shift_groups WHERE organization_id = '${ORG}' AND lower(name) = 'theatre'
+    `)[0][0];
 
-    it('refuses a backwards range', async () => {
-        const r = await call(sydneyDay(20), sydneyDay(10));
-        expect(r.error?.code).toBe('22023');
-    });
-
-    it('refuses a range over 366 days', async () => {
-        const r = await call(sydneyDay(1), sydneyDay(400));
-        expect(r.error?.code).toBe('22023');
-        expect(r.error?.message).toMatch(/366/);
+    it('refuses a blank subgroup name', async () => {
+        const r = await personaClient('G2').from('shift_subgroups').insert({
+            organization_id: ORG, sub_department_id: SUB_S2, group_id: theatreGroupId(), name: '   ',
+        });
+        expect(r.error?.code).toBe('23514');
     });
 
-    it('never adds the sub-group to a day already past in Sydney', async () => {
-        const yesterday = sydneyDay(-1);
-        const r = await call(yesterday, yesterday);
-        expect(r.error).toBeNull();
-        expect(db(`SELECT count(*) FROM public.rosters
-                    WHERE sub_department_id = '${SUB_S2}' AND start_date = '${yesterday}'
-                      AND id IN (SELECT g.roster_id FROM public.roster_groups g
-                                   JOIN public.roster_subgroups s ON s.roster_group_id = g.id
-                                  WHERE s.name = 'Int Range')`)[0][0]).toBe('0');
+    it('trims valid subgroup names and refuses callers outside the sub-department scope', async () => {
+        const gId = theatreGroupId();
+        db(`DELETE FROM public.shift_subgroups WHERE sub_department_id = '${SUB_S2}' AND lower(name) = 'int toolbar'`);
+
+        const denied = await personaClient('G').from('shift_subgroups').insert({
+            organization_id: ORG, sub_department_id: SUB_S2, group_id: gId, name: 'Int Toolbar',
+        });
+        expect(denied.error?.code).toBe('42501');
+
+        const ok = await personaClient('G2').from('shift_subgroups').insert({
+            organization_id: ORG, sub_department_id: SUB_S2, group_id: gId, name: '  Int Toolbar  ',
+        }).select('name').single();
+        expect(ok.error).toBeNull();
+        expect(ok.data?.name).toBe('Int Toolbar');
     });
 });
 

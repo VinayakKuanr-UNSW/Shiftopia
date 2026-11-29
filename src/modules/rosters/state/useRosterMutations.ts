@@ -16,12 +16,12 @@ import { useToast } from '@/modules/core/hooks/use-toast';
 import { ROSTER_STRUCTURE_KEY } from './useRosterStructure';
 import { shiftKeys, rosterKeys } from '@/modules/rosters/api/queryKeys';
 import { templateKeys } from '@/modules/templates/hooks/queries/useTemplateQueries';
-import { rostersApi } from '@/modules/rosters/api/rosters.api';
 import {
-  deleteRosterSubgroup,
-  renameRosterSubgroup,
-  type SubgroupScope,
-} from '@/modules/rosters/api/rosterSubgroups.api';
+  createShiftSubgroup,
+  updateShiftSubgroup,
+  shiftGroupErrorMessage,
+} from '@/modules/shift-groups/api/shiftGroups.api';
+import { SHIFT_SUBGROUPS_KEY } from '@/modules/shift-groups/state/useShiftGroups';
 import {
   validateTemplateApplication,
   describeTemplateApplicationFailures,
@@ -43,110 +43,13 @@ function errorMessage(err: unknown, fallback: string): string {
 
 
 
-// ── useAddSubGroupRange ───────────────────────────────────────────────────────
+// `useAddSubGroupRange` was replaced by `useAddSubGroup` (below), which writes
+// directly to `shift_subgroups` without per-day rosters.
 
-interface AddSubGroupRangeVariables {
-  organizationId:  string;
-  departmentId:    string;
-  subDepartmentId: string | null;
-  groupExternalId: string;
-  name:            string;
-  startDate:       string;
-  endDate:         string;
-}
-
-export function useAddSubGroupRange() {
-  const queryClient = useQueryClient();
-  const { toast }   = useToast();
-
-  return useMutation({
-    mutationFn: async (vars: AddSubGroupRangeVariables) => {
-      const { error } = await supabase.rpc('add_roster_subgroup_range', {
-        p_org_id:            vars.organizationId,
-        p_dept_id:           vars.departmentId,
-        p_sub_dept_id:       vars.subDepartmentId || null,
-        p_group_external_id: vars.groupExternalId,
-        p_name:              vars.name,
-        p_start_date:        vars.startDate,
-        p_end_date:          vars.endDate,
-      });
-
-      if (error) throw error;
-      return true;
-    },
-
-    onSuccess: (_, vars) => {
-      queryClient.invalidateQueries({ queryKey: [ROSTER_STRUCTURE_KEY] });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.lookups._root });
-      toast({
-        title:       'Subgroup Added to Range',
-        description: `Added "${vars.name}" to ${vars.startDate} – ${vars.endDate}.`,
-      });
-    },
-
-    onError: (err) => {
-      console.error('[useAddSubGroupRange]', err);
-      toast({ title: 'Error', description: errorMessage(err, 'Failed to add subgroup range'), variant: 'destructive' });
-    },
-  });
-}
-
-// NOTE: `useActivateRoster` (and the ActivateRosterDialog that never had a mount
-// point) were removed on 2026-08-05. Roster activation is implicit — the day
-// container is created on first write by sm_resolve_roster, called from
-// sm_create_shift, apply_template_to_date_range_v2 and sm_move_shift. The
-// underlying `activate_roster_for_range` RPC is left in place but has no callers.
-//
-// `useCreatePlanningPeriod` went the same way. It wrote a `planning_periods` row
-// that no screen in the application ever read — the only consumer was the dialog
-// that created it, checking for its own duplicates (5 rows against 193 rosters in
-// prod). Its two real jobs are now explicit: `useEnsureRosters` below creates the
-// day containers, and `useApplyTemplate` seeds the shifts. The RPC and the table
-// are left in place so the 99 rosters already linked to a period keep their
-// reference; nothing writes them any more.
-
-// ── useEnsureRosters ──────────────────────────────────────────────────────────
-
-interface EnsureRostersVariables {
-  organizationId:   string;
-  departmentId:     string;
-  /** May contain `null` — a department-level roster, not "unset". */
-  subDepartmentIds: (string | null)[];
-  startDate:        string;
-  endDate:          string;
-}
-
-export function useEnsureRosters() {
-  const queryClient = useQueryClient();
-  const { toast }   = useToast();
-
-  return useMutation({
-    mutationFn: (vars: EnsureRostersVariables) =>
-      rostersApi.ensureRostersForRange(vars),
-
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: [ROSTER_STRUCTURE_KEY] });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.lists });
-      queryClient.invalidateQueries({ queryKey: rosterKeys.all });
-
-      // Report what actually happened, including the days deliberately not
-      // touched — a range starting in the past silently does less than the user
-      // asked for unless we say so.
-      const parts = [`${data.days_created} day${data.days_created !== 1 ? 's' : ''} prepared`];
-      if (data.days_existing > 0) parts.push(`${data.days_existing} already existed`);
-      if (data.days_skipped  > 0) parts.push(`${data.days_skipped} past day${data.days_skipped !== 1 ? 's' : ''} skipped`);
-
-      toast({ title: 'Days Prepared', description: `${parts.join(' · ')}.` });
-    },
-
-    onError: (err) => {
-      console.error('[useEnsureRosters]', err);
-      toast({ title: 'Error', description: errorMessage(err, 'Failed to prepare roster days'), variant: 'destructive' });
-    },
-  });
-}
-
-
+// Legacy per-day roster creation hooks (`useActivateRoster`, `useCreatePlanningPeriod`,
+// `useEnsureRosters`) have been retired: shifts live directly in organisation-scoped
+// `shift_groups` / sub-department-scoped `shift_subgroups`, and empty groups render
+// without per-day `rosters` rows.
 
 // ── useApplyTemplate ──────────────────────────────────────────────────────────
 
@@ -364,41 +267,74 @@ export function useApplyTemplate() {
 // ── useClearTemplate ──────────────────────────────────────────────────────────
 
 
-// ── Sub-group changes: delete / rename ────────────────────────────────────────
-//
-// Each acts on ONE group of ONE sub-department's roster, from today to the end
-// of the range (days before today are never changed). The dialogs preview with
-// the same RPC in dry-run mode first; see api/rosterSubgroups.api.ts.
+// ── Sub-group changes: add / rename / archive on `shift_subgroups` ────────────
 
 /** Everything a sub-group change can make stale, including the Bucket View summary. */
 function invalidateRosterContent(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: [ROSTER_STRUCTURE_KEY] });
+  queryClient.invalidateQueries({ queryKey: [SHIFT_SUBGROUPS_KEY] });
   queryClient.invalidateQueries({ queryKey: shiftKeys.lists });
   queryClient.invalidateQueries({ queryKey: shiftKeys.summaries });
   queryClient.invalidateQueries({ queryKey: shiftKeys.lookups._root });
 }
 
-export function useDeleteSubGroup() {
+export interface AddSubGroupVariables {
+  organizationId: string;
+  subDepartmentId: string;
+  groupId: string;
+  name: string;
+  sortOrder: number;
+}
+
+export function useAddSubGroup() {
   const queryClient = useQueryClient();
   const { toast }   = useToast();
 
   return useMutation({
-    mutationFn: ({ scope, name }: { scope: SubgroupScope; name: string }) =>
-      deleteRosterSubgroup(scope, name, false),
+    mutationFn: (vars: AddSubGroupVariables) => createShiftSubgroup(vars),
 
-    onSuccess: (result, { name }) => {
+    onSuccess: (_, vars) => {
       invalidateRosterContent(queryClient);
       toast({
-        title: result.daysKept > 0 ? `“${name}” partly deleted` : `“${name}” deleted`,
-        description:
-          `${result.shiftsDeleted} shift${result.shiftsDeleted !== 1 ? 's' : ''} deleted.` +
-          (result.shiftsKept > 0 ? ` ${result.shiftsKept} that had already started stay.` : ''),
+        title: 'Subgroup added',
+        description: `Added “${vars.name}”.`,
       });
     },
 
     onError: (err) => {
-      console.error('[useDeleteSubGroup]', err);
-      toast({ title: 'Could not delete the subgroup', description: errorMessage(err, 'Failed to delete subgroup'), variant: 'destructive' });
+      console.error('[useAddSubGroup]', err);
+      toast({
+        title: 'Could not add subgroup',
+        description: shiftGroupErrorMessage(err, 'subgroup'),
+        variant: 'destructive',
+      });
+    },
+  });
+}
+
+export function useArchiveSubGroup() {
+  const queryClient = useQueryClient();
+  const { toast }   = useToast();
+
+  return useMutation({
+    mutationFn: ({ id }: { id: string; name: string }) =>
+      updateShiftSubgroup(id, { archivedAt: new Date().toISOString() }),
+
+    onSuccess: (_, { name }) => {
+      invalidateRosterContent(queryClient);
+      toast({
+        title: `“${name}” archived`,
+        description: 'Hidden from pickers while past shifts stay intact.',
+      });
+    },
+
+    onError: (err) => {
+      console.error('[useArchiveSubGroup]', err);
+      toast({
+        title: 'Could not archive the subgroup',
+        description: shiftGroupErrorMessage(err, 'subgroup'),
+        variant: 'destructive',
+      });
     },
   });
 }
@@ -408,20 +344,24 @@ export function useRenameSubGroup() {
   const { toast }   = useToast();
 
   return useMutation({
-    mutationFn: ({ scope, oldName, newName }: { scope: SubgroupScope; oldName: string; newName: string }) =>
-      renameRosterSubgroup(scope, oldName, newName, false),
+    mutationFn: ({ id, newName }: { id: string; newName: string }) =>
+      updateShiftSubgroup(id, { name: newName }),
 
-    onSuccess: (result, { newName }) => {
+    onSuccess: (_, { newName }) => {
       invalidateRosterContent(queryClient);
       toast({
         title: 'Subgroup renamed',
-        description: `Now “${newName}” on ${result.days} day${result.days !== 1 ? 's' : ''}.`,
+        description: `Renamed to “${newName}” everywhere on the calendar.`,
       });
     },
 
     onError: (err) => {
       console.error('[useRenameSubGroup]', err);
-      toast({ title: 'Could not rename the subgroup', description: errorMessage(err, 'Failed to rename subgroup'), variant: 'destructive' });
+      toast({
+        title: 'Could not rename the subgroup',
+        description: shiftGroupErrorMessage(err, 'subgroup'),
+        variant: 'destructive',
+      });
     },
   });
 }

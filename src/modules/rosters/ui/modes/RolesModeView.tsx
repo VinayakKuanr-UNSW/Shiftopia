@@ -24,7 +24,7 @@ import { ShiftAuditDialog } from '@/modules/rosters/ui/dialogs/ShiftAuditDialog'
 import { CancelShiftDialog, type CancelShiftTarget } from '@/modules/rosters/ui/dialogs/CancelShiftDialog';
 import { useToast } from '@/modules/core/hooks/use-toast';
 import { Shift } from '@/modules/rosters/api/shifts.api';
-import { resolveGroupType, resolveShiftStatus } from '@/modules/rosters/utils/roster-utils';
+import { resolveShiftStatus } from '@/modules/rosters/utils/roster-utils';
 import { 
   DND_SHIFT_TYPE, 
   DND_UNFILLED_SHIFT, 
@@ -162,7 +162,6 @@ const RoleShiftCardView: React.FC<RoleShiftCardProps & { isDragging?: boolean }>
       isPast={isPast}
       isDnDActive={isDnDModeActive}
       showStatusIcons={true}
-      groupColor={resolveGroupType(shift)}
       isSelected={isSelected}
       headerAction={headerAction}
     />
@@ -178,8 +177,8 @@ const DraggableShiftCardActive: React.FC<RoleShiftCardProps> = (props) => {
     type: DND_SHIFT_TYPE,
     item: (): ShiftDragItem => ({
       shiftId: shift.id,
-      sourceGroupType: (shift as any).group_type || 'unassigned',
-      sourceSubGroup: (shift as any).sub_group_name || 'Unassigned',
+      sourceGroupType: (shift as any).group_id || (shift as any).shift_subgroup?.group_id || 'unassigned',
+      sourceSubGroup: (shift as any).sub_group_name || (shift as any).shift_subgroup?.name || 'Unassigned',
       shiftDate: shift.shift_date,
       startTime: shift.start_time,
       endTime: shift.end_time,

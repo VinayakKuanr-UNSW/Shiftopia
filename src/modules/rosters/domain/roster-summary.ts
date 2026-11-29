@@ -15,9 +15,13 @@
 import type { Shift } from './shift.entity';
 import type { RosterSummaryCellDTO } from '../api/rosterSummary.queries';
 
-/** The cell key every summary consumer looks up: date :: group :: sub-group. */
-export function rosterSummaryKey(shiftDate: string, groupType: string | null | undefined, subGroupName: string | null | undefined): string {
-    return `${shiftDate}::${groupType || 'unassigned'}::${subGroupName || ''}`;
+/** The cell key every summary consumer looks up: date :: group_id :: subgroup_id. */
+export function rosterSummaryKey(
+    shiftDate: string,
+    groupId: string | null | undefined,
+    subgroupId: string | null | undefined,
+): string {
+    return `${shiftDate}::${groupId || 'unassigned'}::${subgroupId || ''}`;
 }
 
 const PUBLISHED_OR_LATER = new Set(['Published', 'InProgress', 'Completed']);
@@ -26,13 +30,20 @@ export function buildRosterSummaryMap(shifts: readonly Shift[]): Map<string, Ros
     const cells = new Map<string, RosterSummaryCellDTO & { _employees: Set<string> }>();
 
     for (const s of shifts) {
-        const key = rosterSummaryKey(s.shift_date, s.group_type, s.sub_group_name);
+        const groupId = s.group_id ?? s.shift_subgroup?.group_id ?? s.shift_subgroup?.shift_groups?.id ?? '';
+        const subgroupId = s.subgroup_id ?? s.shift_subgroup?.id ?? '';
+        const key = rosterSummaryKey(s.shift_date, groupId || null, subgroupId || null);
         let cell = cells.get(key);
         if (!cell) {
             cell = {
                 shift_date: s.shift_date,
-                group_type: s.group_type ?? null,
-                sub_group_name: s.sub_group_name ?? null,
+                group_id: groupId,
+                group_name: s.group_name ?? s.shift_subgroup?.shift_groups?.name ?? '',
+                group_color: s.group_color ?? s.shift_subgroup?.shift_groups?.color ?? 'slate',
+                group_sort: s.group_sort ?? s.shift_subgroup?.shift_groups?.sort_order ?? 0,
+                subgroup_id: subgroupId,
+                sub_group_name: s.sub_group_name ?? s.shift_subgroup?.name ?? '',
+                subgroup_sort: s.subgroup_sort ?? s.shift_subgroup?.sort_order ?? 0,
                 total_shifts: 0,
                 assigned_shifts: 0,
                 open_shifts: 0,

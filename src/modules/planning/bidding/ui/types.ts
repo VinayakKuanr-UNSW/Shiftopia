@@ -29,6 +29,7 @@ export interface ShiftData {
     assignedTo: string | null;
     isEligible: boolean;
     ineligibilityReason?: string;
+    groupId?: string | null;
     groupType?: string | null;
     priority?: string | null;
     biddingWindowOpens?: string | null;
@@ -65,6 +66,7 @@ export interface BidData {
     status: 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'expired' | 'cancelled' | 'selected';
     bidTime: string;
     notes: string | null;
+    groupId?: string | null;
     groupType?: string | null;
     stateId?: string;
     lifecycleStatus?: string;

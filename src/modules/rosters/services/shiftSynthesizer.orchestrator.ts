@@ -19,7 +19,7 @@ import {
   fetchMinimumStaffRules,
 } from '../api/workRules.queries';
 import type { CreateShiftData } from '../api/shifts.dto';
-import type { TemplateGroupType } from '../domain/shift.entity';
+import { OFFICE_SYSTEM_KEY, ADMINISTRATION_SYSTEM_KEY } from '../domain/subgroupRules';
 import { supabase } from '@/platform/supabase/client';
 import { createModuleLogger } from '@/modules/core/lib/logger';
 import { tryAutoBuildTemplate, buildClusterKey } from './templateBuilder.service';
@@ -46,7 +46,8 @@ const logger = createModuleLogger('shiftSynthesizer.orchestrator');
 export interface SynthesizeAndInsertParams {
   demandTensors?: DemandTensor[];
   demandTensorRows?: DemandTensorInsertRow[];
-  rosterId: string;
+  /** Optional legacy roster audit reference (shifts themselves are placed by `subgroup_id`). */
+  rosterId?: string | null;
   departmentId: string;
   shiftDate: string; // YYYY-MM-DD
   organizationId?: string;
@@ -80,68 +81,131 @@ export interface SynthesizeAndInsertResult {
   synthesizedShifts: SynthesizedShift[];
 }
 
-/** Map the shift's building type to the roster_group name a DB trigger accepts. */
-function buildingTypeToGroupName(
-  buildingType: string,
-): 'Convention Centre' | 'Exhibition Centre' | 'Theatre' {
-  if (buildingType === 'exhibition_centre') return 'Exhibition Centre';
-  if (buildingType === 'theatre') return 'Theatre';
-  return 'Convention Centre'; // Default
+export interface ResolveSynthesizerSubgroupParams {
+  organizationId: string;
+  subDepartmentId: string;
+  isFullTime: boolean;
+  preferredGroupHint?: string | null;
+}
+
+interface ActiveShiftGroupRow {
+  id: string;
+  name: string;
+  system_key: string | null;
+  sort_order: number;
+}
+
+interface ActiveShiftSubgroupRow {
+  id: string;
+  name: string;
+  group_id: string;
+  system_key: string | null;
+  sort_order: number;
+}
+
+async function fetchActiveShiftGroups(organizationId: string): Promise<ActiveShiftGroupRow[]> {
+  const { data, error } = await supabase
+    .from('shift_groups')
+    .select('id, name, system_key, sort_order')
+    .eq('organization_id', organizationId)
+    .is('archived_at', null)
+    .order('sort_order', { ascending: true })
+    .order('name', { ascending: true });
+  if (error) throw new Error(`Failed to read shift groups: ${error.message}`);
+  return (data ?? []) as ActiveShiftGroupRow[];
 }
 
 /**
- * Every shift row needs a `roster_subgroup_id` (NOT NULL). Resolve one for the
- * roster by reusing what's there, falling back to creating a minimal default.
+ * Resolve (or create a `'General'` row in `shift_subgroups` for) the subgroup
+ * a synthesized shift belongs in:
+ *  - Full-time (`isFullTime === true`) → locked Office / Administration subgroup
+ *    (`system_key = 'office'` / `'administration'`).
+ *  - Non-FT → active non-Office group matching `preferredGroupHint` (by id or
+ *    normalised name) if any, else first active non-Office group that already
+ *    has a subgroup in `subDepartmentId`, else first active non-Office group —
+ *    creating a `'General'` row in `shift_subgroups` only if none exists.
  */
-async function ensureDefaultRosterSubgroup(
-  rosterId: string,
-  buildingType: string,
+export async function resolveSynthesizerSubgroupId(
+  params: ResolveSynthesizerSubgroupParams,
+  prefetchedGroups?: ActiveShiftGroupRow[],
 ): Promise<string> {
-  const { data: groups, error: qErr } = await supabase
-    .from('roster_groups')
-    .select('id, name, roster_subgroups(id)')
-    .eq('roster_id', rosterId);
-  if (qErr) throw new Error(`Failed to read roster subgroups: ${qErr.message}`);
+  const groups = prefetchedGroups ?? await fetchActiveShiftGroups(params.organizationId);
+  const { data: sgRows, error: sgErr } = await supabase
+    .from('shift_subgroups')
+    .select('id, name, group_id, system_key, sort_order')
+    .eq('organization_id', params.organizationId)
+    .eq('sub_department_id', params.subDepartmentId)
+    .is('archived_at', null)
+    .order('sort_order', { ascending: true })
+    .order('name', { ascending: true });
+  if (sgErr) throw new Error(`Failed to read shift subgroups: ${sgErr.message}`);
 
-  const existingGroups = (groups ?? []) as Array<{
-    id: string;
-    name: string;
-    roster_subgroups?: { id: string }[];
-  }>;
+  const subgroups = (sgRows ?? []) as ActiveShiftSubgroupRow[];
 
-  // 1. Any subgroup already attached anywhere on the roster — use it.
-  for (const g of existingGroups) {
-    if ((g.roster_subgroups ?? []).length > 0) return g.roster_subgroups![0].id;
-  }
-
-  // 2/3. Reuse an existing same-named group, or create the correctly-named one.
-  const groupName = buildingTypeToGroupName(buildingType);
-  let groupId = existingGroups.find((g) => g.name === groupName)?.id;
-
-  if (!groupId) {
-    const { data: newGroup, error: gErr } = await supabase
-      .from('roster_groups')
-      .insert({ roster_id: rosterId, name: groupName, sort_order: 0 })
-      .select('id')
-      .single();
-    if (gErr || !newGroup)
+  if (params.isFullTime) {
+    const officeGroup = groups.find((g) => g.system_key === OFFICE_SYSTEM_KEY);
+    if (!officeGroup) {
       throw new Error(
-        `Failed to create default roster_group: ${gErr?.message}`,
+        `Cannot place full-time synthesized shift: no active Office shift group exists for organisation ${params.organizationId}.`,
       );
-    groupId = newGroup.id;
+    }
+    const adminSubgroup =
+      subgroups.find((sg) => sg.group_id === officeGroup.id && sg.system_key === ADMINISTRATION_SYSTEM_KEY)
+      ?? subgroups.find((sg) => sg.group_id === officeGroup.id);
+    if (!adminSubgroup) {
+      throw new Error(
+        `Cannot place full-time synthesized shift: no active Administration subgroup exists for sub-department ${params.subDepartmentId}.`,
+      );
+    }
+    return adminSubgroup.id;
   }
 
-  const { data: newSub, error: sErr } = await supabase
-    .from('roster_subgroups')
-    .insert({ roster_group_id: groupId, name: 'General', sort_order: 0 })
+  const nonOfficeGroups = groups.filter((g) => g.system_key !== OFFICE_SYSTEM_KEY);
+  if (nonOfficeGroups.length === 0) {
+    throw new Error(
+      `Cannot place synthesized shift: no active non-Office shift group exists for organisation ${params.organizationId}.`,
+    );
+  }
+
+  const normalizedHint = params.preferredGroupHint?.trim().toLowerCase().replace(/_/g, ' ') || '';
+  const hintedGroup = normalizedHint
+    ? nonOfficeGroups.find(
+        (g) => g.id === params.preferredGroupHint || g.name.trim().toLowerCase() === normalizedHint,
+      )
+    : undefined;
+
+  const targetGroup =
+    hintedGroup
+    ?? nonOfficeGroups.find((g) => subgroups.some((sg) => sg.group_id === g.id))
+    ?? nonOfficeGroups[0];
+
+  const groupSubgroups = subgroups.filter((sg) => sg.group_id === targetGroup.id);
+  const existingSubgroup =
+    groupSubgroups.find((sg) => sg.name.trim().toLowerCase() === 'general')
+    ?? groupSubgroups[0];
+  if (existingSubgroup) {
+    return existingSubgroup.id;
+  }
+
+  const { data: created, error: createErr } = await supabase
+    .from('shift_subgroups')
+    .insert({
+      organization_id: params.organizationId,
+      sub_department_id: params.subDepartmentId,
+      group_id: targetGroup.id,
+      name: 'General',
+      sort_order: 0,
+    })
     .select('id')
     .single();
-  if (sErr || !newSub)
-    throw new Error(
-      `Failed to create default roster_subgroup: ${sErr?.message}`,
-    );
+  if (createErr || !created) {
+    throw new Error(`Failed to create default shift subgroup: ${createErr?.message}`);
+  }
+  return created.id;
+}
 
-  return newSub.id;
+function subgroupResolutionKey(shift: SynthesizedShift): string {
+  return `${shift.subDepartmentId}|${shift.target_employment_type === 'FT' ? 'FT' : 'NON_FT'}|${shift.buildingType ?? ''}`;
 }
 
 /**
@@ -249,28 +313,32 @@ function runSkeletonCompliance(
 function expandToCreatePayloads(
   shifts: SynthesizedShift[],
   params: SynthesizeAndInsertParams,
-  rosterSubgroupId: string,
+  organizationId: string,
+  subgroupByKey: ReadonlyMap<string, string>,
 ): CreateShiftData[] {
   const payloads: CreateShiftData[] = [];
 
   for (const shift of shifts) {
+    const subgroupId = subgroupByKey.get(subgroupResolutionKey(shift));
+    if (!subgroupId) {
+      throw new Error(`Missing resolved shift_subgroup_id for sub-department ${shift.subDepartmentId}`);
+    }
     const base: CreateShiftData = {
-      roster_id: params.rosterId,
+      roster_id: null,
       department_id: params.departmentId,
       shift_date: params.shiftDate,
       start_time: minutesToTime(shift.startMinutes),
       end_time: minutesToTime(shift.endMinutes),
       sub_department_id: shift.subDepartmentId,
       role_id: shift.roleId,
-      group_type: shift.buildingType as TemplateGroupType,
-      organization_id: params.organizationId ?? null,
+      organization_id: organizationId,
       timezone: params.timezone ?? 'Australia/Sydney',
       creation_source: 'synthesizer',
       // A lawful break, placed by the synthesiser — see skeletonBreaks. The
       // manager can move it; there is no exemption to write one without.
       ...skeletonBreaks(shift.startMinutes, shift.endMinutes),
       synthesis_run_id: params.synthesisRunId ?? null,
-      shift_subgroup_id: rosterSubgroupId,
+      subgroup_id: subgroupId,
       notes: shift.reasons?.[0],
       demand_source: shift.demand_source,
       target_employment_type: shift.target_employment_type,
@@ -328,7 +396,6 @@ async function mapRowsToTensors(rows: DemandTensorInsertRow[]): Promise<DemandTe
         roleTensors.set(roleId, {
           roleId,
           subDepartmentId: m.sub_department_id,
-          buildingType: 'convention_centre', // Default
           demandSource: 'derived',
           slots: SLOT_MINUTES.map(start => ({
             slotStart: start,
@@ -572,18 +639,47 @@ export async function synthesizeAndInsertShifts(
     });
   }
 
-  // 5. Every shift needs a roster_subgroup_id -- use or create a default on this roster.
-  const buildingType = finalShifts[0]?.buildingType ?? 'convention_centre';
-  const defaultSubgroupId = await ensureDefaultRosterSubgroup(
-    params.rosterId,
-    buildingType,
-  );
+  // 5. Resolve a live shift_subgroups row for each (subDepartmentId, isFullTime, hint) tuple.
+  let organizationId = params.organizationId;
+  if (!organizationId) {
+    const { data: dept, error: deptErr } = await supabase
+      .from('departments')
+      .select('organization_id')
+      .eq('id', params.departmentId)
+      .single();
+    if (deptErr || !dept?.organization_id) {
+      throw new Error(
+        `Cannot resolve organisation for department ${params.departmentId}: ${deptErr?.message ?? 'not found'}`,
+      );
+    }
+    organizationId = dept.organization_id;
+  }
+
+  const subgroupByKey = new Map<string, string>();
+  if (finalShifts.length > 0) {
+    const activeGroups = await fetchActiveShiftGroups(organizationId);
+    for (const shift of finalShifts) {
+      const key = subgroupResolutionKey(shift);
+      if (subgroupByKey.has(key)) continue;
+      const resolvedId = await resolveSynthesizerSubgroupId(
+        {
+          organizationId,
+          subDepartmentId: shift.subDepartmentId,
+          isFullTime: shift.target_employment_type === 'FT',
+          preferredGroupHint: shift.buildingType ?? null,
+        },
+        activeGroups,
+      );
+      subgroupByKey.set(key, resolvedId);
+    }
+  }
 
   // 6. Expand headcount into individual CreateShiftData payloads
   const payloads = expandToCreatePayloads(
     finalShifts,
     params,
-    defaultSubgroupId,
+    organizationId,
+    subgroupByKey,
   );
 
   if (payloads.length === 0) {

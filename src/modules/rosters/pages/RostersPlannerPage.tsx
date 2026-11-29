@@ -58,12 +58,6 @@ import {
 import { useRosterSummary, useCellSummaryMap } from '@/modules/rosters/state/useRosterSummary';
 import { useRosterPlannerStats } from '@/modules/rosters/state/useRosterPlannerStats';
 import { EligibilityService } from '@/modules/rosters/services/eligibility.service';
-import {
-  TemplateGroupType,
-} from '@/modules/rosters/domain/shift.entity';
-import {
-  GROUP_DISPLAY_NAMES,
-} from '@/modules/rosters/domain/projections/constants';
 import { useRosterUI } from '@/modules/rosters/contexts/RosterUIContext';
 import {
   Shift,
@@ -193,9 +187,12 @@ const NewRostersPage: React.FC = () => {
   const [drillDownState, setDrillDownState] = useState<{
     isOpen: boolean;
     date: string;
-    groupType: string;
+    groupId: string;
+    groupName: string;
+    groupColor?: string;
+    subgroupId?: string;
     subGroupName?: string;
-  }>({ isOpen: false, date: '', groupType: '' });
+  }>({ isOpen: false, date: '', groupId: '', groupName: '' });
   const isShiftFormOpen = useShiftFormModalStore((s) => s.isOpen);
 
   const selectedCount = selectedV8ShiftIds.size;
@@ -514,25 +511,30 @@ const NewRostersPage: React.FC = () => {
 
   // ==================== MODAL HANDLERS ====================
 
-  const handleAddShiftWithGroup = (
-    groupName: string,
-    subGroupName: string,
-    groupColor: string,
-    date?: Date,
-    rosterId?: string
-  ) => {
-    if (date && isPastInTimezone(date)) return;
+  const handleAddShiftWithGroup = (target: {
+    groupId: string;
+    groupName: string;
+    subGroupId: string;
+    subGroupName: string;
+    groupColor: string;
+    date?: Date;
+    subDepartmentId?: string;
+  }) => {
+    if (target.date && isPastInTimezone(target.date)) return;
     const context: ShiftContext = {
       mode: 'group',
       launchSource: 'grid', // Date will be locked
-      date: format(date || selectedDate, 'yyyy-MM-dd'),
+      date: format(target.date || selectedDate, 'yyyy-MM-dd'),
       organizationId: selectedOrganizationId || undefined,
-      rosterId: rosterId || selectedRosterId || undefined,
+      departmentId: soleId(selectedDepartmentIds) ?? undefined,
+      subDepartmentId: target.subDepartmentId ?? soleId(selectedSubDepartmentIds) ?? undefined,
       departmentIds: selectedDepartmentIds,
       subDepartmentIds: selectedSubDepartmentIds,
-      groupName,
-      subGroupName,
-      groupColor,
+      groupId: target.groupId,
+      groupName: target.groupName,
+      subGroupId: target.subGroupId,
+      subGroupName: target.subGroupName,
+      groupColor: target.groupColor,
     };
     modalsRef.current?.openAddShift(context);
   };
@@ -1077,8 +1079,11 @@ const NewRostersPage: React.FC = () => {
       rosterId: rawShift.roster_id || selectedRosterId || undefined,
       roleId: rawShift.role_id || undefined,
       employeeId: rawShift.assigned_employee_id || undefined,
-      group_type: rawShift.group_type || undefined,
-      sub_group_name: rawShift.sub_group_name || undefined,
+      groupId: rawShift.group_id || rawShift.shift_subgroup?.group_id || undefined,
+      groupName: rawShift.group_name || rawShift.shift_subgroup?.shift_groups?.name || undefined,
+      subGroupId: rawShift.subgroup_id || rawShift.shift_subgroup?.id || undefined,
+      subGroupName: rawShift.sub_group_name || rawShift.shift_subgroup?.name || undefined,
+      sub_group_name: rawShift.sub_group_name || rawShift.shift_subgroup?.name || undefined,
     });
   };
 
@@ -1309,9 +1314,9 @@ const NewRostersPage: React.FC = () => {
             organizationId={selectedOrganizationId || undefined}
             organizationName={undefined} // TODO: Get from context
             rosterId={selectedRosterId || undefined}
-            departmentId={selectedDepartmentIds[0] || undefined}
+            departmentId={soleId(selectedDepartmentIds) ?? undefined}
             departmentName={undefined} // TODO: Get from RosterFunctionBar
-            subDepartmentId={selectedSubDepartmentIds[0] || undefined}
+            subDepartmentId={soleId(selectedSubDepartmentIds) ?? undefined}
             subDepartmentName={undefined}
             // Ghost Cell Navigation props
             templateStartDate={templateStartDate}
@@ -1494,14 +1499,16 @@ const NewRostersPage: React.FC = () => {
         isOpen={drillDownState.isOpen && !isShiftFormOpen}
         onClose={() => setDrillDownState({ ...drillDownState, isOpen: false })}
         date={drillDownState.date}
-        groupType={drillDownState.groupType}
+        groupId={drillDownState.groupId}
+        subgroupId={drillDownState.subgroupId}
         subGroupName={drillDownState.subGroupName}
         organizationId={selectedOrganizationId || soleOrgId(scope) || undefined}
         departmentId={soleId(selectedDepartmentIds) ?? undefined}
         subDepartmentId={soleId(selectedSubDepartmentIds) ?? undefined}
         departmentIds={selectedDepartmentIds}
         subDepartmentIds={selectedSubDepartmentIds}
-        groupName={GROUP_DISPLAY_NAMES[drillDownState.groupType as TemplateGroupType | 'unassigned'] || drillDownState.groupType}
+        groupName={drillDownState.groupName}
+        groupColor={drillDownState.groupColor}
         rosterId={selectedRosterId || undefined}
       />
 

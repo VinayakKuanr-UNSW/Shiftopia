@@ -11,6 +11,7 @@ import { Shift, ShiftWithDetails, doesShiftTrulyCrossMidnight } from '@/modules/
 import { useOrgSelection } from '@/modules/core/contexts/OrgSelectionContext';
 
 import { ScopeSelection } from '@/platform/auth/types';
+import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
 /**
  * Local-field `YYYY-MM-DD`. Deliberately NOT `date-fns#format`: this is called
@@ -31,34 +32,8 @@ const toDateKey = (date: Date): string => {
  */
 const NO_SHIFTS: ShiftWithDetails[] = [];
 
-/**
- * `Map`, not a plain object, and deliberately so.
- *
- * These replaced a ternary chain during the date-index refactor, and an object
- * lookup is NOT a safe translation of one: `GROUP_NAMES['constructor']` returns
- * a function off `Object.prototype`, not `undefined`, so `?? 'General'` never
- * fires and a FUNCTION lands in `groupName` — which React then refuses to render
- * as a child. Same for `__proto__`, `toString`, `valueOf`, `hasOwnProperty`.
- *
- * `shifts.group_type` is a 5-value Postgres enum today, so the DB cannot produce
- * those. But the wrapper is also built from optimistic cache writes and offer
- * mappings, and this codebase does use `ALTER TYPE ... ADD VALUE`. A `Map` has no
- * prototype chain to fall through, so the question cannot arise.
- */
-const GROUP_NAMES = new Map<string, string>([
-    ['convention_centre', 'Convention'],
-    ['exhibition_centre', 'Exhibition'],
-    ['theatre', 'Theatre'],
-    ['the_cutaway', 'The Cutaway'],
-    ['office', 'Office'],
-]);
-const GROUP_COLORS = new Map<string, string>([
-    ['convention_centre', 'convention'],
-    ['exhibition_centre', 'exhibition'],
-    ['theatre', 'theatre'],
-    ['the_cutaway', 'cutaway'],
-    ['office', 'office'],
-]);
+const safeLabel = (v: unknown): string | null =>
+    typeof v === 'string' && v.trim() ? v.trim() : null;
 
 interface DayBucket {
     /** Shifts starting on this day, plus continuations spilling in from the day before. */
@@ -146,6 +121,7 @@ export const useMyRoster = (view: CalendarView, selectedDate: Date, scope?: Scop
      * shifts with continuations from the night before. That ordering is load
      * bearing: the month view renders `dayShifts.slice(0, 3)`.
      */
+    const groupIndex = useShiftGroupIndex();
     const index = useMemo(() => {
         const byDate = new Map<string, DayBucket>();
 
@@ -189,11 +165,13 @@ export const useMyRoster = (view: CalendarView, selectedDate: Date, scope?: Scop
             if (s.lifecycle_status === 'Published' && s.assignment_status === 'assigned' && !s.assignment_outcome) continue;
             if (!inScope(s)) continue;
 
+            const group = findShiftGroup(s, groupIndex);
             const entry: ShiftWithDetails = {
                 shift: s,
-                groupName: GROUP_NAMES.get(s.group_type as string) ?? 'General',
-                groupColor: GROUP_COLORS.get(s.group_type as string) ?? 'default',
-                subGroupName: s.sub_group_name || '',
+                groupName: safeLabel(group?.name) ?? safeLabel(s.group_name) ?? 'General',
+                // The organisation's colour for the shift's group (a palette token), 'default' when none.
+                groupColor: safeLabel(group?.color) ?? safeLabel(s.group_color) ?? 'default',
+                subGroupName: safeLabel(s.sub_group_name) ?? '',
             };
 
             const own = bucket(s.shift_date);
@@ -211,7 +189,7 @@ export const useMyRoster = (view: CalendarView, selectedDate: Date, scope?: Scop
 
         return byDate;
         // `shifts` is a react-query array: stable until the query data changes.
-    }, [shifts, scopeKey, scope, organizationId]);
+    }, [shifts, scopeKey, scope, organizationId, groupIndex]);
 
     /**
      * Stable across renders, so the month/week views' `useCallback`s — and the

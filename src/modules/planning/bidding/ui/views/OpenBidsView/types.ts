@@ -45,6 +45,9 @@ export interface ManagerBidShift {
   organizationId?: string;
   departmentId?: string;
   subDepartmentId?: string;
+  groupId?: string | null;
+  group?: string;
+  subGroupName?: string;
   groupType?: string | null;
   lifecycleStatus?: string;
   /** Raw row column (the mapper spreads the row): 'Casual' | 'FT' | 'PT'. */

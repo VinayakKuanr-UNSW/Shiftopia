@@ -38,8 +38,8 @@ VALUES ('c7000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-0000000
 UPDATE public.shifts SET user_contract_id = 'c0c00000-0000-4000-8000-000000000001' WHERE id = 'b1000000-0000-4000-8000-000000000001';
 -- open bids: shift 2 (S2) goes on bidding; shift 5 is a new open shift in S1
 UPDATE public.shifts SET bidding_status = 'on_bidding' WHERE id = 'b1000000-0000-4000-8000-000000000002';
-INSERT INTO public.shifts (id, roster_id, roster_subgroup_id, organization_id, department_id, sub_department_id, shift_date, start_time, end_time, target_employment_type, assignment_status, bidding_status, version)
-VALUES ('b1000000-0000-4000-8000-000000000005', 'f0000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001',
+INSERT INTO public.shifts (id, subgroup_id, organization_id, department_id, sub_department_id, shift_date, start_time, end_time, target_employment_type, assignment_status, bidding_status, version)
+VALUES ('b1000000-0000-4000-8000-000000000005', 'f1000000-0000-4000-8000-000000000001',
         '00000000-0000-0000-0000-000000000001', '54c4c466-8d56-41c1-bf36-98ee4d7364f3', '707b57f8-77f5-4751-8bfd-5f652ef84fcd',
         '2026-12-04', '09:00', '12:00', 'Casual', 'unassigned', 'on_bidding', 1);
 -- a broadcast group placed in S3 (D2)

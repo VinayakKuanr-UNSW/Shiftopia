@@ -41,23 +41,61 @@ describe('parseTimesheetBreaks / completedBreakMinutes', () => {
 });
 
 describe('normalizeShiftRow — group fields', () => {
-    // group_type / sub_group_name are no longer shift columns; Group mode buckets
-    // on them, so they must come from the embedded sub-group or every shift
-    // falls into Convention Centre → General.
-    it('derives them from roster_subgroup → roster_group', () => {
+    // Shifts carry subgroup_id and embed shift_subgroup -> shift_groups (the
+    // organisation's live group/subgroup lists). normalizeShiftRow flattens the
+    // identity, display name, colour, sort order and system keys onto Shift.
+    it('derives group and subgroup metadata from shift_subgroup → shift_groups', () => {
         const shift = normalizeShiftRow({
             id: 's1',
-            roster_subgroup: { name: 'AM Base', roster_group: { name: 'Theatre', external_id: 'theatre' } },
+            subgroup_id: 'sub-1',
+            shift_subgroup: {
+                id: 'sub-1',
+                name: 'AM Base',
+                group_id: 'grp-1',
+                sort_order: 2,
+                system_key: null,
+                shift_groups: {
+                    id: 'grp-1',
+                    name: 'Theatre',
+                    color: 'red',
+                    sort_order: 3,
+                    system_key: null,
+                },
+            },
         });
-        expect(shift.group_type).toBe('theatre');
+        expect(shift.subgroup_id).toBe('sub-1');
         expect(shift.sub_group_name).toBe('AM Base');
+        expect(shift.subgroup_sort).toBe(2);
+        expect(shift.subgroup_system_key).toBeNull();
+        expect(shift.group_id).toBe('grp-1');
+        expect(shift.group_name).toBe('Theatre');
+        expect(shift.group_color).toBe('red');
+        expect(shift.group_sort).toBe(3);
+        expect(shift.group_system_key).toBeNull();
     });
 
-    it('reads the un-aliased roster_groups embed too', () => {
+    it('preserves locked system_key values for Office / Administration', () => {
         const shift = normalizeShiftRow({
             id: 's2',
-            roster_subgroup: { name: 'Bar', roster_groups: { external_id: 'the_cutaway' } },
+            subgroup_id: 'sub-admin',
+            shift_subgroup: {
+                id: 'sub-admin',
+                name: 'Administration',
+                group_id: 'grp-office',
+                sort_order: 0,
+                system_key: 'administration',
+                shift_groups: {
+                    id: 'grp-office',
+                    name: 'Office',
+                    color: 'cyan',
+                    sort_order: 5,
+                    system_key: 'office',
+                },
+            },
         });
-        expect(shift.group_type).toBe('the_cutaway');
+        expect(shift.group_system_key).toBe('office');
+        expect(shift.subgroup_system_key).toBe('administration');
+        expect(shift.group_name).toBe('Office');
+        expect(shift.sub_group_name).toBe('Administration');
     });
 });

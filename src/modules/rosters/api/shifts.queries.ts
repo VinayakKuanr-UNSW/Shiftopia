@@ -56,9 +56,12 @@ export interface ProfileSummary {
     contracted_weekly_hours?: number;
 }
 export interface TemplateSummary { id: string; name: string; description: string | null; department_id: string; sub_department_id: string | null; status: string; organization_id: string; applied_count: number | null }
-interface RosterSlot { groupType: string; subGroupName: string }
 
 // ── Shared select fragment for shift rows ─────────────────────────────────────
+
+/** Live shift-group / subgroup embed shared across every shift query. */
+const SHIFT_SUBGROUP_EMBED =
+  'shift_subgroup:shift_subgroups(id, name, group_id, sort_order, system_key, shift_groups(id, name, color, sort_order, system_key))';
 
 /**
  * SHIFT_DETAIL_SELECT — Full select used for single-shift detail views
@@ -74,7 +77,7 @@ const SHIFT_DETAIL_SELECT = `
   roles(id, name, remuneration_level),
   assigned_profiles:profiles!assigned_employee_id(first_name, last_name, employment_type),
   templates:roster_templates!template_id(id, name),
-  roster_subgroup:roster_subgroups(name, roster_group:roster_groups(name, external_id)),
+  ${SHIFT_SUBGROUP_EMBED},
   timesheets(id, clock_in, clock_out, arrival_track, departure_track, is_no_show, timesheet_breaks(id, timesheet_id, shift_id, break_seq, break_start, break_end, duration_minutes)),
   billables(id, status, billable_start, billable_end, unpaid_break_minutes, unpaid_break_is_manual, paid_break_minutes, notes, rejected_reason, payroll_exported)
 ` as const;
@@ -111,7 +114,7 @@ const SHIFT_SELECT = `
   template_instance_id,
   display_order,
   shift_group_id,
-  roster_subgroup_id,
+  subgroup_id,
   role_id,
   start_time,
   end_time,
@@ -157,7 +160,7 @@ const SHIFT_SELECT = `
   roles(id, name, remuneration_level),
   assigned_profiles:profiles!assigned_employee_id(first_name, last_name, employment_type),
   templates:roster_templates!template_id(id, name),
-  roster_subgroup:roster_subgroups(name, roster_group:roster_groups(name, external_id)),
+  ${SHIFT_SUBGROUP_EMBED},
   timesheets(id, clock_in, clock_out, arrival_track, departure_track, is_no_show, timesheet_breaks(id, timesheet_id, shift_id, break_seq, break_start, break_end, duration_minutes)),
   billables(id, status, billable_start, billable_end, unpaid_break_minutes, unpaid_break_is_manual, paid_break_minutes, notes, rejected_reason, payroll_exported)
 ` as const;
@@ -270,15 +273,36 @@ export function normalizeShiftRow(row: Record<string, any>): Shift {
         shift.unpaid_breaks = parseScheduledBreaks(row.unpaid_breaks);
     }
 
-    // group_type / sub_group_name stopped being columns (20261102103000); every
-    // reader (Group mode buckets on them) gets them from the embedded sub-group.
-    const sub = row.roster_subgroup as
-        | { name?: string | null; roster_group?: { external_id?: string | null } | null; roster_groups?: { external_id?: string | null } | null }
+    // Group & subgroup identity come from the live organisation lists
+    // (`shifts.subgroup_id` -> `shift_subgroups` -> `shift_groups`).
+    const sub = row.shift_subgroup as
+        | {
+            id?: string | null;
+            name?: string | null;
+            group_id?: string | null;
+            sort_order?: number | null;
+            system_key?: string | null;
+            shift_groups?: {
+                id?: string | null;
+                name?: string | null;
+                color?: string | null;
+                sort_order?: number | null;
+                system_key?: string | null;
+            } | null;
+        }
         | null
         | undefined;
     if (sub) {
+        const grp = sub.shift_groups ?? null;
+        shift.subgroup_id = (row.subgroup_id ?? sub.id ?? null) as string | null;
         shift.sub_group_name = sub.name ?? null;
-        shift.group_type = ((sub.roster_group ?? sub.roster_groups)?.external_id ?? null) as Shift['group_type'];
+        shift.subgroup_sort = sub.sort_order ?? null;
+        shift.subgroup_system_key = sub.system_key === 'administration' ? 'administration' : null;
+        shift.group_id = (sub.group_id ?? grp?.id ?? null) as string | null;
+        shift.group_name = grp?.name ?? null;
+        shift.group_color = grp?.color ?? null;
+        shift.group_sort = grp?.sort_order ?? null;
+        shift.group_system_key = grp?.system_key === 'office' ? 'office' : null;
     }
 
     // 1. Hydrate ground-truth attendance actuals from public.timesheets (1:1 embed)
@@ -687,7 +711,7 @@ export const shiftsQueries = {
                   sub_departments(id, name),
                   roles(id, name, remuneration_level),
                   assigned_profiles:profiles!assigned_employee_id(first_name, last_name, employment_type),
-                  roster_subgroup:roster_subgroups(name, roster_group:roster_groups(name, external_id)),
+                  ${SHIFT_SUBGROUP_EMBED},
                   timesheets(id, clock_in, clock_out, arrival_track, departure_track, is_no_show, timesheet_breaks(id, timesheet_id, shift_id, break_seq, break_start, break_end, duration_minutes)),
                   billables(id, status, billable_start, billable_end, unpaid_break_minutes, unpaid_break_is_manual, paid_break_minutes, notes, rejected_reason, payroll_exported)
                 `)
@@ -734,7 +758,7 @@ export const shiftsQueries = {
                   sub_departments(id, name),
                   roles(id, name, remuneration_level),
                   assigned_profiles:profiles!assigned_employee_id(first_name, last_name, employment_type),
-                  roster_subgroup:roster_subgroups(name, roster_group:roster_groups(name, external_id)),
+                  ${SHIFT_SUBGROUP_EMBED},
                   timesheets(id, clock_in, clock_out, arrival_track, departure_track, is_no_show, timesheet_breaks(id, timesheet_id, shift_id, break_seq, break_start, break_end, duration_minutes)),
                   billables(id, status, billable_start, billable_end, unpaid_break_minutes, unpaid_break_is_manual, paid_break_minutes, notes, rejected_reason, payroll_exported)
                 `)
@@ -1040,120 +1064,6 @@ export const shiftsQueries = {
         }
     },
 
-    async getRosters(organizationId: string, filters?: {
-        departmentId?: string;
-        departmentIds?: string[];
-        subDepartmentId?: string;
-        subDepartmentIds?: string[];
-    }): Promise<{
-        id: string; start_date: string; end_date: string;
-        organization_id: string; department_id: string | null;
-        sub_department_id: string | null; status: string | null;
-        description: string | null; is_locked: boolean | null;
-        groups: { id: string; name: string; subGroups: { id: string; name: string }[] }[];
-    }[]> {
-        try {
-            if (!isValidUuid(organizationId)) return [];
-
-            let query = supabase
-                .from('rosters')
-                .select(`
-                id,
-                start_date,
-                end_date,
-                organization_id,
-                department_id,
-                sub_department_id,
-                status,
-                description,
-                is_locked,
-                groups: roster_groups(
-                    id,
-                    name,
-                    subGroups: roster_subgroups(id, name)
-                )
-            `)
-                .eq('organization_id', organizationId)
-                .order('start_date', { ascending: false });
-
-            if (filters?.departmentId && isValidUuid(filters.departmentId)) {
-                query = query.or(`department_id.eq.${filters.departmentId},department_id.is.null`);
-            } else if (filters?.departmentIds && filters.departmentIds.length > 0) {
-                const deptIds = filters.departmentIds.filter(isValidUuid);
-                if (deptIds.length > 0) {
-                    query = query.or(`department_id.in.(${deptIds.join(',')}),department_id.is.null`);
-                }
-            }
-
-            if (filters?.subDepartmentId && isValidUuid(filters.subDepartmentId)) {
-                query = query.eq('sub_department_id', filters.subDepartmentId);
-            } else if (filters?.subDepartmentIds && filters.subDepartmentIds.length > 0) {
-                const validSubDeptIds = filters.subDepartmentIds.filter(isValidUuid);
-                if (validSubDeptIds.length > 0) {
-                    query = query.in('sub_department_id', validSubDeptIds);
-                }
-            }
-
-            const { data, error } = await query;
-
-            if (error) {
-                console.error('[getRosters] Error fetching rosters:', error);
-                return [];
-            }
-
-            return data || [];
-        } catch (error) {
-            console.error('[getRosters] Exception:', error);
-            return [];
-        }
-    },
-
-    /**
-     * Get the full structure for a specific roster (groups and subgroups)
-     */
-    async getRosterStructure(rosterId: string): Promise<RosterSlot[]> {
-        try {
-            if (!isValidUuid(rosterId)) return [];
-
-            const { data, error } = await supabase
-                .from('roster_groups')
-                .select(`
-                id,
-                name,
-                subGroups: roster_subgroups(
-                    id,
-                    name
-                )
-            `)
-                .eq('roster_id', rosterId)
-                .order('sort_order', { ascending: true });
-
-            if (error) {
-                console.error('Error fetching roster structure:', error);
-                return [];
-            }
-
-            if (!data) return [];
-
-            const flattened: RosterSlot[] = [];
-            (data as { name: string; subGroups: { name: string }[] }[]).forEach(group => {
-                const normalizedGroup = group.name.toLowerCase().replace(/\s+/g, '_');
-                if (group.subGroups && group.subGroups.length > 0) {
-                    group.subGroups.forEach(sub => {
-                        flattened.push({ groupType: normalizedGroup, subGroupName: sub.name });
-                    });
-                } else {
-                    flattened.push({ groupType: normalizedGroup, subGroupName: '' });
-                }
-            });
-
-            return flattened;
-        } catch (error) {
-            console.error('Exception in getRosterStructure:', error);
-            return [];
-        }
-    },
-
     /**
      * Get count of pending shift offers (S3 - Published + Offered) for an employee
      */
@@ -1203,7 +1113,8 @@ export const shiftsQueries = {
                 unpaid_break_minutes,
                 timezone,
                 offer_expires_at,
-                roster_subgroup:roster_subgroups(name, roster_groups(name, external_id)),
+                subgroup_id,
+                ${SHIFT_SUBGROUP_EMBED},
                 roles(name, remuneration_level),
                 departments(id, name),
                 sub_departments(name),
@@ -1251,8 +1162,12 @@ export const shiftsQueries = {
                     unpaid_break_minutes: shift.unpaid_break_minutes,
                     offer_expires_at: (shift as any).offer_expires_at,
                     remuneration_levels: (shift as any).remuneration_levels ?? null,
-                    group_type: ((shift as any).roster_subgroup?.roster_groups?.external_id as any) || null,
-                    sub_group_name: (shift as any).roster_subgroup?.name || null,
+                    subgroup_id: (shift as any).subgroup_id ?? (shift as any).shift_subgroup?.id ?? null,
+                    group_id: (shift as any).shift_subgroup?.group_id ?? (shift as any).shift_subgroup?.shift_groups?.id ?? null,
+                    group_name: (shift as any).shift_subgroup?.shift_groups?.name ?? null,
+                    group_color: (shift as any).shift_subgroup?.shift_groups?.color ?? null,
+                    sub_group_name: (shift as any).shift_subgroup?.name ?? null,
+                    shift_subgroup: (shift as any).shift_subgroup ?? null,
                 },
             }));
         } catch (error) {
@@ -1297,7 +1212,8 @@ export const shiftsQueries = {
                     unpaid_break_minutes,
                     timezone,
                     offer_expires_at,
-                    roster_subgroup:roster_subgroups(name, roster_groups(name, external_id)),
+                    subgroup_id,
+                    ${SHIFT_SUBGROUP_EMBED},
                     roles(name, remuneration_level),
                     departments(id, name),
                     sub_departments(name),
@@ -1366,8 +1282,12 @@ export const shiftsQueries = {
                     unpaid_break_minutes: shift.unpaid_break_minutes,
                     offer_expires_at: (shift as any).offer_expires_at,
                     remuneration_levels: (shift as any).remuneration_levels ?? null,
-                    group_type: ((shift as any).roster_subgroup?.roster_groups?.external_id as any) || null,
-                    sub_group_name: (shift as any).roster_subgroup?.name || null,
+                    subgroup_id: (shift as any).subgroup_id ?? (shift as any).shift_subgroup?.id ?? null,
+                    group_id: (shift as any).shift_subgroup?.group_id ?? (shift as any).shift_subgroup?.shift_groups?.id ?? null,
+                    group_name: (shift as any).shift_subgroup?.shift_groups?.name ?? null,
+                    group_color: (shift as any).shift_subgroup?.shift_groups?.color ?? null,
+                    sub_group_name: (shift as any).shift_subgroup?.name ?? null,
+                    shift_subgroup: (shift as any).shift_subgroup ?? null,
                 },
             }));
         } catch (error) {
@@ -1409,7 +1329,7 @@ export const shiftsQueries = {
                     departments(name),
                     sub_departments(name),
                     roles(name, remuneration_level),
-                    roster_subgroup:roster_subgroups(name, roster_groups(name, external_id)),
+                    ${SHIFT_SUBGROUP_EMBED},
                     assigned_profiles:profiles!assigned_employee_id(first_name, last_name, employment_type),
                     shift_bids(id, status)
                 `)
@@ -1440,7 +1360,7 @@ export const shiftsQueries = {
             }
 
             console.log(`[getManagerBidShifts] Fetched ${data?.length || 0} shifts using filters:`, filters);
-            return (data || []) as unknown as Shift[];
+            return (data || []).map(row => normalizeShiftRow(row as Record<string, unknown>));
         } catch (error) {
             console.error('[getManagerBidShifts] Exception:', error);
             return [];

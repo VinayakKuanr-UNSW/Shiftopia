@@ -48,12 +48,22 @@ export interface Shift {
     created_at: string;
     updated_at: string;
     version: number;
-    roster_id: string;
+    roster_id: string | null;
     shift_date: string;
     template_id: string | null;
     is_from_template: boolean;
     template_instance_id: string | null;
-    group_type: TemplateGroupType | null;
+    /** Dynamic shift-groups catalogue identity (Phase 1–6). */
+    subgroup_id?: string | null;
+    group_id?: string | null;
+    group_name?: string | null;
+    group_color?: string | null;
+    group_sort?: number | null;
+    subgroup_sort?: number | null;
+    group_system_key?: 'office' | null;
+    subgroup_system_key?: 'administration' | null;
+    /** @deprecated Legacy group key — cleared from rosters in Phase 6; kept only for Phase 7 sweep. */
+    group_type?: TemplateGroupType | null;
     sub_group_name: string | null;
     display_order: number;
     shift_group_id: string | null;
@@ -185,6 +195,20 @@ export interface Shift {
         first_name: string;
         last_name: string;
         employment_type?: string | null;
+    } | null;
+    shift_subgroup?: {
+        id: string;
+        name: string;
+        group_id: string;
+        sort_order: number;
+        system_key?: string | null;
+        shift_groups?: {
+            id: string;
+            name: string;
+            color: string;
+            sort_order: number;
+            system_key?: string | null;
+        } | null;
     } | null;
     roster_subgroup?: {
         name: string;

@@ -11,7 +11,7 @@ import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCard
 import { RosterEmptyState } from '@/modules/rosters/ui/components/RosterEmptyState';
 import { ShiftExpandDialog } from '@/modules/rosters/ui/dialogs/ShiftExpandDialog';
 import { ShiftAuditDialog } from '@/modules/rosters/ui/dialogs/ShiftAuditDialog';
-import { resolveGroupType, resolveShiftStatus } from '@/modules/rosters/utils/roster-utils';
+import { resolveShiftStatus } from '@/modules/rosters/utils/roster-utils';
 import { cn } from '@/modules/core/lib/utils';
 import { useRosterStore } from '@/modules/rosters/state/useRosterStore';
 import type { EventsProjection } from '@/modules/rosters/domain/projections/types';
@@ -428,7 +428,6 @@ export const EventsModeView: React.FC<EventsModeViewProps> = ({
                             <SmartShiftCard
                               shift={shift}
                               variant="compact"
-                              groupColor={resolveGroupType(shift)}
                               compliance={complianceMap?.[shift.id]}
                               isLocked={isLocked}
                               isPast={isPast}

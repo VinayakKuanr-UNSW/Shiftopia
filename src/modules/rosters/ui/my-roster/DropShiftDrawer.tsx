@@ -39,7 +39,7 @@ export const DropShiftDrawer: React.FC<DropShiftDrawerProps> = ({
   shift,
   groupName = '',
   subGroupName,
-  groupColor = 'blue',
+  groupColor,
   onConfirmDrop,
   isDropping,
 }) => {
@@ -91,9 +91,9 @@ export const DropShiftDrawer: React.FC<DropShiftDrawerProps> = ({
             <MobileShiftCard
               shiftData={{
                 shift,
-                groupName: groupName || shift.departments?.name || '',
+                groupName: groupName || shift.group_name || shift.shift_subgroup?.shift_groups?.name || '',
                 groupColor,
-                subGroupName: subGroupName || (shift as any).sub_group_name,
+                subGroupName: subGroupName || (shift as any).sub_group_name || shift.shift_subgroup?.name,
               }}
             />
           </div>

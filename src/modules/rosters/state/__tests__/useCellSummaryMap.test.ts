@@ -10,12 +10,19 @@ import { useRosterStore, DEFAULT_ADVANCED_FILTERS } from '../useRosterStore';
 import type { Shift } from '../../domain/shift.entity';
 import type { RosterSummaryCellDTO } from '../../api/rosterSummary.queries';
 
-const KEY = '2026-10-05::theatre::Ushers';
+const GROUP_ID = '11111111-1111-1111-1111-111111111111';
+const SUBGROUP_ID = '22222222-2222-2222-2222-222222222222';
+const KEY = `2026-10-05::${GROUP_ID}::${SUBGROUP_ID}`;
 const shift = (over: Partial<Shift>): Shift => ({
     id: Math.random().toString(36),
     shift_date: '2026-10-05',
-    group_type: 'theatre',
+    group_id: GROUP_ID,
+    group_name: 'Theatre',
+    group_color: 'red',
+    group_sort: 3,
+    subgroup_id: SUBGROUP_ID,
     sub_group_name: 'Ushers',
+    subgroup_sort: 1,
     lifecycle_status: 'Draft',
     assigned_employee_id: null,
     is_cancelled: false,
@@ -29,7 +36,14 @@ const shifts = [
     shift({ assigned_employee_id: null }),
 ];
 const serverMap = new Map<string, RosterSummaryCellDTO>([[KEY, {
-    shift_date: '2026-10-05', group_type: 'theatre', sub_group_name: 'Ushers',
+    shift_date: '2026-10-05',
+    group_id: GROUP_ID,
+    group_name: 'Theatre',
+    group_color: 'red',
+    group_sort: 3,
+    subgroup_id: SUBGROUP_ID,
+    sub_group_name: 'Ushers',
+    subgroup_sort: 1,
     total_shifts: 3, assigned_shifts: 2, open_shifts: 1, published_shifts: 0,
     draft_shifts: 3, cancelled_shifts: 0, total_net_minutes: 1080, unique_employees: 2,
 }]]);

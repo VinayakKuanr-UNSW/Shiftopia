@@ -19,7 +19,6 @@ import {
 } from '@/modules/core/ui/primitives/select';
 import type { TimesheetRow } from '../../model/timesheet.types';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
-import { resolveGroupVariant } from '@/modules/rosters/domain/shift-ui';
 import { isShiftFinished, isEntryReviewable, cleanTime } from './TimesheetTable.utils';
 import { ARRIVAL_VARIANCE_REASONS, DEPARTURE_VARIANCE_REASONS, VARIANCE_GRACE_MIN } from '../../domain/variance-reasons';
 import { validateBillableEdit, parseHHMM } from '../../domain/billable-edit';
@@ -267,7 +266,7 @@ export const TimesheetMobileCard = forwardRef<HTMLDivElement, TimesheetMobileCar
             actualBreakStart={entry.actualBreakStart}
             actualBreakEnd={entry.actualBreakEnd}
             lifecycleStatus={entry.liveStatus}
-            groupVariant={resolveGroupVariant(entry.groupType, `${entry.group} ${entry.department}`, entry.role)}
+            groupRef={entry.groupId || entry.groupType || entry.group}
             employeeName={entry.employee}
             clockIn={formatTime(entry.clockIn)}
             clockOut={formatTime(entry.clockOut)}

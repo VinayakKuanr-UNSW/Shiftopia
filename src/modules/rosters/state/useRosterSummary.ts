@@ -41,13 +41,12 @@ export function useRosterSummary(
     });
 
     // Transform the raw array into a fast lookup Map keyed by
-    // `${shift_date}::${group_type}::${sub_group_name}` so each per-subgroup grid
-    // cell (3-Day / Week / Month Bucket View) resolves its own totals.
+    // `${shift_date}::${group_id}::${subgroup_id}` so each per-subgroup grid
+    // cell (Day / 3-Day / Week / Month Bucket View) resolves its own totals.
     const summaryMap = useMemo(() => {
         const map = new Map<string, RosterSummaryCellDTO>();
         for (const cell of rawData) {
-            // Treat null group_type as a default/empty bucket if necessary
-            map.set(rosterSummaryKey(cell.shift_date, cell.group_type, cell.sub_group_name), cell);
+            map.set(rosterSummaryKey(cell.shift_date, cell.group_id, cell.subgroup_id), cell);
         }
         return map;
     }, [rawData]);

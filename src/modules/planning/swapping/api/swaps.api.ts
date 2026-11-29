@@ -15,6 +15,7 @@ import type { V8OrchestratorShift } from '@/modules/compliance/v8/orchestrator/t
 /** Days either side of the requester's shift that both parties' history spans. */
 const SWAP_HISTORY_WINDOW_DAYS = 30;
 const SWAP_PROFILE_COLUMNS = 'id, first_name, last_name, full_name, email, avatar_url, employment_type';
+const SWAP_SHIFT_GROUP_EMBED = 'shift_subgroup:shift_subgroups(id, name, group_id, shift_groups(id, name, color))';
 
 // Audit C-4: the swap engine's SwapPartyInput.contract_type uses the
 // shorthand 'FT' | 'PT' | 'CASUAL' union; fetchV8EmployeeContext (the
@@ -281,14 +282,16 @@ export const swapsApi = {
                     roles(name),
                     departments(name),
                     sub_departments(name),
-                    organizations(name)
+                    organizations(name),
+                    ${SWAP_SHIFT_GROUP_EMBED}
                 ),
                 target_shift:shifts!target_shift_id(
                     *,
                     roles(name),
                     departments(name),
                     sub_departments(name),
-                    organizations(name)
+                    organizations(name),
+                    ${SWAP_SHIFT_GROUP_EMBED}
                 ),
                 requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
                 swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS})
@@ -308,26 +311,29 @@ export const swapsApi = {
                         roles(name),
                         departments(name),
                         sub_departments(name),
-                        organizations(name)
+                        organizations(name),
+                        ${SWAP_SHIFT_GROUP_EMBED}
                     ),
                     target_shift:shifts!target_shift_id(
                         *,
                         roles(name),
                         departments(name),
                         sub_departments(name),
-                        organizations(name)
+                        organizations(name),
+                        ${SWAP_SHIFT_GROUP_EMBED}
                     ),
                     requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
                     swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS})
                 ),
                 offered_shift:shifts!offered_shift_id(
                     id, shift_date, start_time, end_time, paid_break_minutes, unpaid_break_minutes, net_length_minutes,
-                    scheduled_length_minutes, is_training, sub_group_name, lifecycle_status, group_type,
+                    scheduled_length_minutes, is_training, sub_group_name, lifecycle_status, subgroup_id,
                     target_employment_type,
                     roles(name, remuneration_level),
                     departments(name),
                     sub_departments(name),
-                    organizations(name)
+                    organizations(name),
+                    ${SWAP_SHIFT_GROUP_EMBED}
                 )
             `)
             .eq('offerer_id', employeeId);
@@ -401,14 +407,16 @@ export const swapsApi = {
                     roles(name),
                     departments(name),
                     sub_departments(name),
-                    organizations(name)
+                    organizations(name),
+                    ${SWAP_SHIFT_GROUP_EMBED}
                 ),
                 target_shift:shifts!target_shift_id(
                     *,
                     roles(name),
                     departments(name),
                     sub_departments(name),
-                    organizations(name)
+                    organizations(name),
+                    ${SWAP_SHIFT_GROUP_EMBED}
                 ),
                 requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
                 swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS})
@@ -457,14 +465,16 @@ export const swapsApi = {
                     roles(name),
                     departments(name),
                     sub_departments(name),
-                    organizations(name)
+                    organizations(name),
+                    ${SWAP_SHIFT_GROUP_EMBED}
                 ),
                 target_shift:shifts!target_shift_id(
                     *,
                     roles(name),
                     departments(name),
                     sub_departments(name),
-                    organizations(name)
+                    organizations(name),
+                    ${SWAP_SHIFT_GROUP_EMBED}
                 ),
                 requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
                 swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS})
@@ -550,12 +560,13 @@ export const swapsApi = {
                 offerer:profiles!offerer_id(${SWAP_PROFILE_COLUMNS}),
                 offered_shift:shifts!offered_shift_id(
                     id, shift_date, start_time, end_time, paid_break_minutes, unpaid_break_minutes, net_length_minutes,
-                    scheduled_length_minutes, is_training, sub_group_name, lifecycle_status, group_type,
+                    scheduled_length_minutes, is_training, sub_group_name, lifecycle_status, subgroup_id,
                     target_employment_type,
                     roles(name, remuneration_level),
                     departments(name),
                     sub_departments(name),
-                    organizations(name)
+                    organizations(name),
+                    ${SWAP_SHIFT_GROUP_EMBED}
                 )
             `)
             .eq('swap_request_id', swapId)
@@ -600,14 +611,16 @@ export const swapsApi = {
                     roles(name, remuneration_level),
                     departments(name),
                     sub_departments(name),
-                    organizations(name)
+                    organizations(name),
+                    ${SWAP_SHIFT_GROUP_EMBED}
                 ),
                 target_shift:shifts!target_shift_id(
                     *,
                     roles(name, remuneration_level),
                     departments(name),
                     sub_departments(name),
-                    organizations(name)
+                    organizations(name),
+                    ${SWAP_SHIFT_GROUP_EMBED}
                 ),
                 requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
                 swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS}),
@@ -620,13 +633,14 @@ export const swapsApi = {
                     offered_shift:shifts!offered_shift_id(
                         id, shift_date, start_time, end_time, paid_break_minutes, unpaid_break_minutes,
                         net_length_minutes, scheduled_length_minutes, is_training, sub_group_name,
-                        lifecycle_status, group_type,
+                        lifecycle_status, subgroup_id,
                         target_employment_type,
                         user_contract_id, assigned_employee_id,
                         roles(name, remuneration_level),
                         departments(name),
                         sub_departments(name),
-                        organizations(name)
+                        organizations(name),
+                        ${SWAP_SHIFT_GROUP_EMBED}
                     ),
                     offerer:profiles!offerer_id(id, first_name, last_name, avatar_url)
                 )
@@ -952,6 +966,11 @@ function mapDbToSwapRequest(row: any): SwapRequestWithDetails {
 function mapDbShift(shift: any): any {
     if (!shift) return undefined;
 
+    const rawSub = shift.shift_subgroup;
+    const sub = Array.isArray(rawSub) ? rawSub[0] : rawSub;
+    const rawSg = sub?.shift_groups;
+    const sg = Array.isArray(rawSg) ? rawSg[0] : rawSg;
+
     // Map snake_case to CamelCase, including nested relations
     return {
         ...shift, // Spread raw data to keep ID and others if needed
@@ -966,6 +985,12 @@ function mapDbShift(shift: any): any {
         netLength: shift.net_length_minutes,
         lifecycleStatus: shift.lifecycle_status,
         stateId: undefined,
+        subgroup_id: shift.subgroup_id ?? sub?.id ?? null,
+        group_id: sg?.id ?? sub?.group_id ?? shift.group_id ?? null,
+        group_name: sg?.name ?? shift.group_name ?? null,
+        group_color: sg?.color ?? shift.group_color ?? null,
+        sub_group_name: sub?.name ?? shift.sub_group_name ?? null,
+        shift_subgroup: sub ?? null,
 
         // Relations explicitly requested in SwapRequestWithDetails
         roles: shift.roles,

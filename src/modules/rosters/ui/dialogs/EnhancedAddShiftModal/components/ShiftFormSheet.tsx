@@ -60,24 +60,21 @@ import { TemplateDaySelect, firstTemplateDay } from './TemplateDaySelect';
 import { SingleSelect } from './SingleSelect';
 import { BreaksEditor } from './BreaksEditor';
 import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { isValidUuid } from '@/modules/rosters/domain/shift.entity';
+import { hasFixedSubgroup, OFFICE_SYSTEM_KEY } from '@/modules/rosters/domain/subgroupRules';
+import type { RosterGroupStructure } from '@/modules/rosters/model/roster.types';
+import { useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { FIELD_CARD, FIELD_INPUT, FIELD_LABEL } from '@/modules/core/ui/components/PickerField';
 import { formatHours } from '../utils';
 import type { ShiftFormSheetProps } from '../types';
 import {
+    FULL_TIME_GROUP_TYPE,
     targetEmploymentTypeOptions,
     targetAfterGroupChange,
     TARGET_EMPLOYMENT_TYPES,
     TARGET_EMPLOYMENT_TYPE_LABELS,
     contractMatchesTarget,
 } from '@/modules/core/model/employment.types';
-
-const GROUP_LABEL: Record<string, string> = {
-    convention_centre: 'Convention Centre',
-    exhibition_centre: 'Exhibition Centre',
-    theatre: 'Theatre',
-    the_cutaway: 'The Cutaway',
-    office: 'Office',
-};
 
 /* ═══════════════════════════════════════════════════════════════════════
    PRIMITIVES — sized for touch: 48px controls, 44px minimum hit areas
@@ -155,6 +152,7 @@ export const ShiftFormSheet: React.FC<ShiftFormSheetProps> = ({
     licenses,
     events,
     rosters,
+    availableGroups: availableGroupsProp,
     isLoadingData,
     isLoadingShifts,
     resolvedContext,
@@ -195,23 +193,78 @@ export const ShiftFormSheet: React.FC<ShiftFormSheetProps> = ({
     const watchTargetType   = form.watch('target_employment_type');
     const watchTargetFlex   = form.watch('target_requires_flexible');
 
-    /* ── Roster-derived group / sub-group options ── */
-    const availableGroups = useMemo(() => {
+    /* ── Live organisation group / sub-group options ── */
+    const shiftGroupIndex = useShiftGroupIndex();
+
+    const availableGroups = useMemo<RosterGroupStructure[]>(() => {
+        if (availableGroupsProp && availableGroupsProp.length > 0) return availableGroupsProp;
         const roster = rosters.find(
             (r: any) => r.id === (selectedRosterId || resolvedContext.rosterId),
         );
-        return roster?.groups || [];
-    }, [rosters, selectedRosterId, resolvedContext.rosterId]);
+        return (roster?.groups ?? []).map((g: any) => ({
+            id: g.id ?? g.external_id ?? g.name.toLowerCase().replace(/\s+/g, '_'),
+            name: g.name,
+            color: g.color ?? 'slate',
+            sortOrder: g.sortOrder ?? 0,
+            systemKey: g.systemKey ?? (g.external_id === OFFICE_SYSTEM_KEY ? OFFICE_SYSTEM_KEY : null),
+            archivedAt: null,
+            subGroups: (g.subGroups ?? []).map((sg: any) => ({
+                id: sg.id ?? sg.name,
+                name: sg.name,
+                groupId: g.id ?? '',
+                subDepartmentId: sg.subDepartmentId ?? '',
+                subDepartmentName: sg.subDepartmentName ?? null,
+                sortOrder: sg.sortOrder ?? 0,
+                systemKey: sg.systemKey ?? null,
+                archivedAt: null,
+            })),
+        }));
+    }, [availableGroupsProp, rosters, selectedRosterId, resolvedContext.rosterId]);
 
-    const availableSubGroups = useMemo(() => {
-        if (!watchGroup) return [];
-        const g = availableGroups.find(
-            (x: any) =>
-                x.external_id === watchGroup ||
-                x.name.toLowerCase().replace(/\s+/g, '_') === watchGroup,
-        );
-        return g?.subGroups || [];
+    const activeGroup = useMemo(() => {
+        if (!watchGroup) return null;
+        return availableGroups.find((x) => x.id === watchGroup)
+            ?? availableGroups.find((x) => x.name.toLowerCase().replace(/\s+/g, '_') === watchGroup)
+            ?? null;
     }, [availableGroups, watchGroup]);
+
+    const availableSubGroups = useMemo(
+        () => activeGroup?.subGroups || [],
+        [activeGroup],
+    );
+
+    const showSubDeptOnSubgroup = useMemo(() => {
+        const subDepts = new Set(availableSubGroups.map((sg) => sg.subDepartmentId).filter(Boolean));
+        return subDepts.size > 1;
+    }, [availableSubGroups]);
+
+    const activeSubGroup = useMemo(() => {
+        if (!watchSubGroupName) return null;
+        return availableSubGroups.find((sg) => sg.id === watchSubGroupName)
+            ?? availableSubGroups.find((sg) => sg.name === watchSubGroupName)
+            ?? null;
+    }, [availableSubGroups, watchSubGroupName]);
+
+    const isOfficeGroup = useMemo(() => {
+        if (activeGroup) return hasFixedSubgroup(activeGroup);
+        if (watchGroup) {
+            const storeGroup = shiftGroupIndex.byId.get(watchGroup);
+            if (storeGroup) return storeGroup.systemKey === OFFICE_SYSTEM_KEY;
+        }
+        return watchGroup === FULL_TIME_GROUP_TYPE;
+    }, [activeGroup, watchGroup, shiftGroupIndex]);
+
+    const lockedGroupLabel =
+        activeGroup?.name
+        || (watchGroup ? shiftGroupIndex.byId.get(watchGroup)?.name : undefined)
+        || resolvedContext.groupName
+        || (!isValidUuid(watchGroup) ? watchGroup : '')
+        || 'General';
+
+    const subGroupDisplayName =
+        activeSubGroup?.name
+        || resolvedContext.subGroupName
+        || (!isValidUuid(watchSubGroupName) ? watchSubGroupName : '');
 
     const dateDisplay = useMemo(() => {
         if (watchShiftDate) return format(watchShiftDate, 'EEE, d MMM yyyy');
@@ -366,11 +419,11 @@ export const ShiftFormSheet: React.FC<ShiftFormSheetProps> = ({
                 <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] font-medium text-muted-foreground">
                     <Calendar className="h-3.5 w-3.5 shrink-0 text-primary" />
                     <span className="truncate">{isTemplateMode ? 'Template' : dateDisplay}</span>
-                    {(watchSubGroupName || resolvedContext.subGroupName) && (
+                    {subGroupDisplayName && (
                         <>
                             <span className="text-muted-foreground/40">·</span>
                             <span className="truncate font-semibold text-foreground/80">
-                                {watchSubGroupName || resolvedContext.subGroupName}
+                                {subGroupDisplayName}
                             </span>
                         </>
                     )}
@@ -685,12 +738,7 @@ export const ShiftFormSheet: React.FC<ShiftFormSheetProps> = ({
                         {isGroupLocked ? (
                             <ReadOnlyField
                                 label="Group"
-                                value={
-                                    GROUP_LABEL[watchGroup] ||
-                                    watchGroup ||
-                                    resolvedContext.groupName ||
-                                    'General'
-                                }
+                                value={lockedGroupLabel}
                             />
                         ) : (
                             <FormField
@@ -702,16 +750,23 @@ export const ShiftFormSheet: React.FC<ShiftFormSheetProps> = ({
                                             id="sheet-group-select"
                                             label="Group"
                                             required
-                                            options={availableGroups.map((g: any) => ({
-                                                id: g.external_id || g.name.toLowerCase().replace(/\s+/g, '_'),
+                                            options={availableGroups.map((g) => ({
+                                                id: g.id,
                                                 name: g.name,
                                             }))}
                                             value={field.value || ''}
                                             onChange={(val) => {
                                                 field.onChange(val);
-                                                form.setValue('sub_group_name', '', { shouldValidate: false });
+                                                const nextGroup = availableGroups.find((g) => g.id === val) ?? null;
+                                                const nextSystemKey = nextGroup
+                                                    ? nextGroup.systemKey
+                                                    : (shiftGroupIndex.byId.get(val)?.systemKey ?? val);
+                                                const autoSubgroup = nextGroup && hasFixedSubgroup(nextGroup) && nextGroup.subGroups.length === 1
+                                                    ? nextGroup.subGroups[0].id
+                                                    : '';
+                                                form.setValue('sub_group_name', autoSubgroup, { shouldValidate: false });
                                                 form.setValue('target_employment_type', targetAfterGroupChange(
-                                                    form.getValues('target_employment_type'), val,
+                                                    form.getValues('target_employment_type'), nextSystemKey,
                                                 ) as never);
                                             }}
                                             placeholder="Select group…"
@@ -726,7 +781,7 @@ export const ShiftFormSheet: React.FC<ShiftFormSheetProps> = ({
                         {isSubGroupLocked ? (
                             <ReadOnlyField
                                 label="Sub-group"
-                                value={watchSubGroupName || resolvedContext.subGroupName || 'General'}
+                                value={subGroupDisplayName || 'General'}
                             />
                         ) : (
                             <FormField
@@ -738,7 +793,12 @@ export const ShiftFormSheet: React.FC<ShiftFormSheetProps> = ({
                                             id="sheet-subgroup-select"
                                             label="Sub-group"
                                             required
-                                            options={availableSubGroups.map((sg: any) => ({ id: sg.name, name: sg.name }))}
+                                            options={availableSubGroups.map((sg) => ({
+                                                id: sg.id,
+                                                name: showSubDeptOnSubgroup && sg.subDepartmentName
+                                                    ? `${sg.name} · ${sg.subDepartmentName}`
+                                                    : sg.name,
+                                            }))}
                                             value={field.value || ''}
                                             onChange={field.onChange}
                                             placeholder={!watchGroup ? 'Pick a group first' : 'Select sub-group…'}
@@ -927,7 +987,7 @@ export const ShiftFormSheet: React.FC<ShiftFormSheetProps> = ({
                                         label="Employment target"
                                         required
                                         options={targetEmploymentTypeOptions(field.value, {
-                                            groupType: watchGroup,
+                                            isOffice: isOfficeGroup,
                                         }).map((t) => ({ id: t, name: TARGET_EMPLOYMENT_TYPE_LABELS[t] }))}
                                         value={field.value ?? ''}
                                         onChange={(v) => {

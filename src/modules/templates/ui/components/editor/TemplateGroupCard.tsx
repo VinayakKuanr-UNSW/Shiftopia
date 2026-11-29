@@ -11,7 +11,9 @@ import {
     CollapsibleTrigger,
 } from '@/modules/core/ui/primitives/collapsible';
 import { Group } from '../../../model/templates.types';
-import { GROUP_CONFIG } from '../../constants';
+import { Briefcase, Layers } from 'lucide-react';
+import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 
 interface TemplateGroupCardProps {
     group: Group;
@@ -33,11 +35,13 @@ export function TemplateGroupCard({
     className,
     note,
 }: TemplateGroupCardProps) {
-    const config = GROUP_CONFIG[group.name] || {
-        gradient: 'from-gray-600/20 via-gray-500/10 to-transparent',
-        border: 'border-gray-500/30',
-        badge: 'bg-gray-500/20 text-gray-400 border-gray-500/30',
-        icon: null,
+    // The organisation's colour for this group (live from Settings), else the one the template read.
+    const toneStyle = groupToneStyle(useShiftGroupOf(group.groupId ?? group.name)?.color ?? group.color);
+    const config = {
+        gradient: 'from-[rgb(var(--gc)/0.3)] via-[rgb(var(--gc)/0.1)] to-transparent dark:from-[rgb(var(--gc)/0.2)] dark:via-[rgb(var(--gc)/0.1)]',
+        border: GROUP_TONE.border,
+        badge: `bg-[rgb(var(--gc)/0.2)] ${GROUP_TONE.text} border-[rgb(var(--gc)/0.3)]`,
+        icon: React.createElement(group.systemKey === 'office' ? Briefcase : Layers, { className: 'h-5 w-5' }),
     };
 
     const shiftCount = group.subGroups.reduce(
@@ -48,6 +52,7 @@ export function TemplateGroupCard({
     return (
         <Collapsible open={isExpanded} onOpenChange={onToggleExpand}>
             <div
+                style={toneStyle}
                 className={cn(
                     'rounded-xl border bg-gradient-to-r',
                     config.gradient,

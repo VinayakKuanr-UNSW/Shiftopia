@@ -63,8 +63,8 @@ import { projectFairnessImpact } from '@/modules/rosters/domain/fairness-ledger'
 import { fairnessLedgerQueries } from '@/modules/rosters/api/fairnessLedger.queries';
 import { BidLedgerImpact, type BidLedgerImpactData } from './BidLedgerImpact';
 import { isCasualTargetShift, orderBidsByFairness } from './bid-fairness';
-import { groupVariantFor } from '@/modules/rosters/domain/shift-ui';
-import type { GroupVariant } from '@/modules/rosters/domain/shift-ui';
+import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 
 // =============================================================================
 // GROUP COLOR SYSTEM — venue-inherited theming
@@ -72,72 +72,12 @@ import type { GroupVariant } from '@/modules/rosters/domain/shift-ui';
 // =============================================================================
 
 
-const GROUP_THEME: Record<GroupVariant, {
-  bar: string;       // left stripe color
-  tint: string;      // subtle card bg
-  ring: string;      // focus ring
-  text: string;      // accent text
-  boost: string;     // Boost CTA bg + text
-  badge: string;     // group badge
-  dot: string;       // selection dot fill
-}> = {
-  convention: {
-    bar:   'bg-blue-500',
-    tint:  'bg-blue-500/[0.05]',
-    ring:  'ring-blue-500/30',
-    text:  'text-blue-600 dark:text-blue-400',
-    boost: 'bg-blue-500 hover:bg-blue-600 text-white shadow-blue-500/25',
-    badge: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20',
-    dot:   'bg-blue-500',
-  },
-  exhibition: {
-    bar:   'bg-emerald-500',
-    tint:  'bg-emerald-500/[0.05]',
-    ring:  'ring-emerald-500/30',
-    text:  'text-emerald-600 dark:text-emerald-400',
-    boost: 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-emerald-500/25',
-    badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
-    dot:   'bg-emerald-500',
-  },
-  theatre: {
-    bar:   'bg-rose-500',
-    tint:  'bg-rose-500/[0.05]',
-    ring:  'ring-rose-500/30',
-    text:  'text-rose-600 dark:text-rose-400',
-    boost: 'bg-rose-500 hover:bg-rose-600 text-white shadow-rose-500/25',
-    badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20',
-    dot:   'bg-rose-500',
-  },
-  cutaway: {
-    bar:   'bg-amber-500',
-    tint:  'bg-amber-500/[0.05]',
-    ring:  'ring-amber-500/30',
-    text:  'text-amber-600 dark:text-amber-400',
-    boost: 'bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/25',
-    badge: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20',
-    dot:   'bg-amber-500',
-  },
-  office: {
-    bar:   'bg-cyan-500',
-    tint:  'bg-cyan-500/[0.05]',
-    ring:  'ring-cyan-500/30',
-    text:  'text-cyan-600 dark:text-cyan-400',
-    boost: 'bg-cyan-500 hover:bg-cyan-600 text-white shadow-cyan-500/25',
-    badge: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/20',
-    dot:   'bg-cyan-500',
-  },
-  // Not a sixth group colour: only reached when a shift maps to none of the
-  // five (a wiring bug, logged by groupVariantFor). Neutral on purpose.
-  default: {
-    bar:   'bg-slate-400',
-    tint:  'bg-slate-500/[0.04]',
-    ring:  'ring-slate-400/30',
-    text:  'text-slate-600 dark:text-slate-400',
-    boost: 'bg-slate-600 hover:bg-slate-700 text-white shadow-slate-500/25',
-    badge: 'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/20',
-    dot:   'bg-slate-400',
-  },
-};
+/** The bid screens' accents, in the shift's group colour (variables set on each row's root). */
+const TONE_THEME = {
+  bar: GROUP_TONE.dot,
+  ring: 'ring-[rgb(var(--gc)/0.3)]',
+  dot: GROUP_TONE.dot,
+} as const;
 
 
 // =============================================================================
@@ -436,12 +376,14 @@ interface BidderRowProps {
   index: number;
   isSelected: boolean;
   isWinner: boolean;
-  groupVariant: GroupVariant;
+  /** The shift's group: id, name or legacy key. */
+  groupRef?: unknown;
   onSelect: () => void;
 }
 
-const BidderRow: React.FC<BidderRowProps> = ({ bid, index, isSelected, isWinner, groupVariant, onSelect }) => {
-  const theme = GROUP_THEME[groupVariant];
+const BidderRow: React.FC<BidderRowProps> = ({ bid, index, isSelected, isWinner, groupRef, onSelect }) => {
+  const theme = TONE_THEME;
+  const toneStyle = groupToneStyle(useShiftGroupOf(groupRef)?.color);
 
   const formattedTime = useMemo(() => formatClockTime(bid.submittedAt, 'h:mm a', '') ?? '', [bid.submittedAt]);
 
@@ -457,6 +399,7 @@ const BidderRow: React.FC<BidderRowProps> = ({ bid, index, isSelected, isWinner,
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.2, delay: index * 0.04, ease: [0.23, 1, 0.32, 1] }}
       onClick={onSelect}
+      style={toneStyle}
       className={cn(
         'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl transition-colors text-left group/bid relative overflow-hidden',
         isSelected
@@ -593,8 +536,8 @@ interface RoleCardProps {
 const RoleCard: React.FC<RoleCardProps> = ({
   shift, isSelected, onSelect,
 }) => {
-  const groupVariant = groupVariantFor(shift.groupType);
-  const theme = GROUP_THEME[groupVariant];
+  const theme = TONE_THEME;
+  const toneStyle = groupToneStyle(useShiftGroupOf(shift.groupId || shift.groupType || shift.group)?.color);
   const isResolved = shift.toggle === 'resolved';
   const isExpired = shift.toggle === 'expired';
 
@@ -616,6 +559,7 @@ const RoleCard: React.FC<RoleCardProps> = ({
   return (
     <motion.button
       onClick={onSelect}
+      style={toneStyle}
       className={cn(
         "w-full flex items-center justify-between gap-3 px-4 py-1.5 rounded-full border transition-all text-left group relative overflow-hidden",
         isSelected
@@ -1541,7 +1485,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
                               index={i}
                               isSelected={selectedBid?.id === bid.id}
                               isWinner={expandedShift ? (expandedShift.assignedEmployeeId === bid.employeeId || (!expandedShift.assignedEmployeeId && bid.isWinner)) : false}
-                              groupVariant={groupVariantFor(expandedShift?.groupType)}
+                              groupRef={expandedShift?.groupId || expandedShift?.groupType || expandedShift?.group}
                               onSelect={() => {
                                 handleSelectBid(bid, true);
                               }}
@@ -1821,7 +1765,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
                             index={i}
                             isSelected={selectedBid?.id === bid.id}
                             isWinner={expandedShift ? (expandedShift.assignedEmployeeId === bid.employeeId || (!expandedShift.assignedEmployeeId && bid.isWinner)) : false}
-                            groupVariant={groupVariantFor(expandedShift?.groupType)}
+                            groupRef={expandedShift?.groupId || expandedShift?.groupType || expandedShift?.group}
                             onSelect={() => handleSelectBid(bid)}
                           />
                         ))}
@@ -2081,7 +2025,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
                         index={i}
                         isSelected={selectedBid?.id === bid.id}
                         isWinner={expandedShift.assignedEmployeeId === bid.employeeId || (!expandedShift.assignedEmployeeId && bid.isWinner)}
-                        groupVariant={groupVariantFor(expandedShift.groupType)}
+                        groupRef={expandedShift.groupId || expandedShift.groupType || expandedShift.group}
                         onSelect={() => handleSelectBid(bid)}
                       />
                     ))}

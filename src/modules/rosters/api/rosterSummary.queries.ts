@@ -5,17 +5,25 @@ import { isValidUuid } from '../domain/shift.entity';
 
 // ── DTOs & Schemas ────────────────────────────────────────────────────────────
 
-const RosterSummaryCellSchema = z.object({
+// `bigint` / `numeric` columns can arrive from PostgREST as strings.
+const numeric = z.coerce.number();
+
+export const RosterSummaryCellSchema = z.object({
     shift_date: z.string(),
-    group_type: z.string().nullable(),
-    sub_group_name: z.string().nullable(),
+    group_id: z.string(),
+    group_name: z.string(),
+    group_color: z.string(),
+    group_sort: z.number(),
+    subgroup_id: z.string(),
+    sub_group_name: z.string(),
+    subgroup_sort: z.number(),
     total_shifts: z.number(),
     assigned_shifts: z.number(),
     open_shifts: z.number(),
     published_shifts: z.number(),
     draft_shifts: z.number(),
     cancelled_shifts: z.number(),
-    total_net_minutes: z.number(),
+    total_net_minutes: numeric,
     unique_employees: z.number(),
 });
 
@@ -25,12 +33,9 @@ export type RosterSummaryCellDTO = z.infer<typeof RosterSummaryCellSchema>;
 const RosterSummaryResponseSchema = z.array(RosterSummaryCellSchema);
 
 // Single-row totals for the Roster Planner stats footer.
-// `numeric` columns arrive from PostgREST as STRINGS (they exceed JS number
-// precision in the general case), so every bigint field is coerced.
 // The RPC also returns cost and budget columns; they are not read (money is
 // shown in Gross Pay alone) and z.object strips them, so the schema survives
 // their removal from the RPC.
-const numeric = z.coerce.number();
 
 const RosterPlannerStatsSchema = z.object({
     total_shifts: z.number(),

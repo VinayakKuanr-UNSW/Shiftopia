@@ -73,6 +73,11 @@ export interface SubGroup {
   description?: string;
   shifts: TemplateShift[];
   sortOrder: number;
+  /** The sub-department's list entry this template subgroup stands for. */
+  subgroupId?: string;
+  /** 'administration' for Office's locked subgroup. */
+  systemKey?: string | null;
+  archived?: boolean;
 }
 
 export interface Group {
@@ -83,6 +88,12 @@ export interface Group {
   icon?: string;
   subGroups: SubGroup[];
   sortOrder: number;
+  /** The organisation's group (shift_groups.id). Name and colour come from it. */
+  groupId?: string;
+  /** 'office' for the locked full-time group. */
+  systemKey?: string | null;
+  /** Archived in Settings: shown while the template still holds it, takes no new subgroups. */
+  archived?: boolean;
 }
 
 
@@ -250,6 +261,9 @@ function dbSubgroupToFrontend(dbSubgroup: any): SubGroup {
       .map(dbShiftToFrontend)
       .sort((a, b) => a.sortOrder - b.sortOrder),
     sortOrder: dbSubgroup.sortOrder ?? dbSubgroup.sort_order ?? 0,
+    subgroupId: dbSubgroup.subgroupId ?? undefined,
+    systemKey: dbSubgroup.systemKey ?? null,
+    archived: dbSubgroup.archived ?? false,
   };
 }
 
@@ -259,12 +273,15 @@ function dbGroupToFrontend(dbGroup: any): Group {
     id: dbGroup.id,
     name: dbGroup.name,
     description: dbGroup.description || undefined,
-    color: dbGroup.color || '#3b82f6',
+    color: dbGroup.color || 'blue',
     icon: dbGroup.icon || undefined,
     subGroups: subGroups
       .map(dbSubgroupToFrontend)
       .sort((a, b) => a.sortOrder - b.sortOrder),
     sortOrder: dbGroup.sortOrder ?? dbGroup.sort_order ?? 0,
+    groupId: dbGroup.groupId ?? undefined,
+    systemKey: dbGroup.systemKey ?? null,
+    archived: dbGroup.archived ?? false,
   };
 }
 
@@ -313,6 +330,7 @@ export function dbTemplateToFrontend(dbTemplate: any): Template {
 export function frontendToDbGroups(groups: Group[]): any[] {
   return groups.map((g, gIdx) => ({
     id: String(g.id).startsWith('temp-') ? g.id : g.id,
+    groupId: g.groupId ?? null,
     name: g.name,
     description: g.description || null,
     color: g.color,

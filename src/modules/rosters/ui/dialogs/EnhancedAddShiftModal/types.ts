@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import type { UseCompliancePanelReturn } from '@/modules/compliance/ui/useCompliancePanel';
 import type { ShapeResult, ShapeHit } from '@/modules/compliance/shape';
+import type { RosterGroupStructure } from '@/modules/rosters/model/roster.types';
 
 /* ============================================================
    FORM SCHEMA
@@ -233,6 +234,8 @@ export interface ShiftFormDrawerContentProps {
     licenses: License[];
     events: Event[];
     rosters: any[];
+    /** Active organisation groups & scoped subgroups from `shift_groups` / `shift_subgroups`. */
+    availableGroups?: RosterGroupStructure[];
     rosterStructure: any;
     activeSubGroups: any[];
     isLoadingData: boolean;
@@ -311,6 +314,8 @@ export interface ShiftFormSheetProps {
     licenses: License[];
     events: Event[];
     rosters: any[];
+    /** Active organisation groups & scoped subgroups from `shift_groups` / `shift_subgroups`. */
+    availableGroups?: RosterGroupStructure[];
     isLoadingData: boolean;
     isLoadingShifts: boolean;
 

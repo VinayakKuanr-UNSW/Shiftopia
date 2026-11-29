@@ -10,7 +10,8 @@ import {
   getTemplateStats,
 } from '../../model/templates.types';
 import { AddSubGroupDialog } from '@/modules/rosters/ui/dialogs/AddSubGroupDialog';
-import { hasFixedSubgroup, OFFICE_SUBGROUP_NAME } from '@/modules/rosters/domain/subgroupRules';
+import { OFFICE_SUBGROUP_NAME } from '@/modules/rosters/domain/subgroupRules';
+import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { EditSubGroupDialog } from '@/modules/rosters/ui/dialogs/EditSubGroupDialog';
 import ShiftCard from './ShiftCard';
 import { EnhancedAddShiftModal } from '@/modules/rosters';
@@ -150,23 +151,19 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
     });
   };
 
-  const getGroupColor = (groupName: string): string => {
-    const colorMap: Record<string, string> = {
-      'Convention Centre': 'blue',
-      'Exhibition Centre': 'green',
-      Theatre: 'red',
-      'The Cutaway': 'amber',
-      Office: 'cyan',
-    };
-    return colorMap[groupName] || 'blue';
-  };
+  // A group's colour is the organisation's (live from Settings), else the one the template read.
+  const groupIndex = useShiftGroupIndex();
+  const getGroupColor = (group: Group): string =>
+    findShiftGroup(group.groupId ?? group.name, groupIndex)?.color ?? group.color;
+  // Office holds one fixed subgroup, Administration: decided by its lock, never its name.
+  const hasFixedSubgroup = (group: Group): boolean => group.systemKey === 'office';
 
   const openAddShiftModal = (group: Group, subGroup: SubGroup) => {
     if (isReadOnly) return;
     setShiftModalContext({
       groupId: group.id,
       groupName: group.name,
-      groupColor: getGroupColor(group.name),
+      groupColor: getGroupColor(group),
       subGroupId: subGroup.id,
       subGroupName: subGroup.name,
     });
@@ -182,7 +179,7 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
     setShiftModalContext({
       groupId: group.id,
       groupName: group.name,
-      groupColor: getGroupColor(group.name),
+      groupColor: getGroupColor(group),
       subGroupId: subGroup.id,
       subGroupName: subGroup.name,
       editShift: shift,
@@ -295,12 +292,15 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
               isExpanded={expandedGroups.has(group.id)}
               onToggleExpand={() => toggleGroup(group.id)}
               // Office has one fixed sub-group, as on the roster: nothing to add.
-              onAddSubgroup={hasFixedSubgroup(group.name) ? undefined : () => {
+              // An archived group keeps what it holds but takes nothing new.
+              onAddSubgroup={hasFixedSubgroup(group) || group.archived ? undefined : () => {
                 if (isReadOnly) return;
                 setAddSubGroupTarget(group.id);
                 setAddSubGroupOpen(true);
               }}
-              note={hasFixedSubgroup(group.name) ? `Always one sub-group, ${OFFICE_SUBGROUP_NAME}, matching the roster.` : undefined}
+              note={hasFixedSubgroup(group)
+                ? `Always one sub-group, ${OFFICE_SUBGROUP_NAME}, matching the roster.`
+                : group.archived ? 'Archived in Settings: restore it there to add subgroups.' : undefined}
               renderSubgroups={(grp) =>
                 grp.subGroups.map((subGroup) => {
                   const subKey = `${grp.id}-${subGroup.id}`;
@@ -308,22 +308,22 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
                     <TemplateSubgroupCard
                       key={String(subGroup.id)}
                       subgroup={subGroup}
-                      groupColor={getGroupColor(grp.name)}
+                      groupColor={getGroupColor(grp)}
                       isExpanded={expandedSubgroups.has(subKey)}
                       onToggleExpand={() => toggleSubgroup(subKey)}
-                      isFixed={hasFixedSubgroup(grp.name)}
+                      isFixed={hasFixedSubgroup(grp)}
                       onUpdateName={
-                        !isReadOnly && !hasFixedSubgroup(grp.name)
+                        !isReadOnly && !hasFixedSubgroup(grp)
                           ? (name) => onUpdateSubgroup(grp.id, subGroup.id, { name })
                           : undefined
                       }
                       onDelete={
-                        !isReadOnly && !hasFixedSubgroup(grp.name)
+                        !isReadOnly && !hasFixedSubgroup(grp)
                           ? () => onDeleteSubgroup(grp.id, subGroup.id)
                           : undefined
                       }
                       onClone={
-                        !isReadOnly && !hasFixedSubgroup(grp.name)
+                        !isReadOnly && !hasFixedSubgroup(grp)
                           ? () => onCloneSubgroup(grp.id, subGroup.id)
                           : undefined
                       }
@@ -343,7 +343,7 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
                                     key={String(shift.id)}
                                     shift={shift}
                                     isReadOnly={isReadOnly}
-                                    groupColor={getGroupColor(grp.name)}
+                                    groupColor={getGroupColor(grp)}
                                     onEdit={() =>
                                       openEditShiftModal(grp, subGroup, shift)
                                     }

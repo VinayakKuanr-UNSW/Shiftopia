@@ -156,6 +156,21 @@ describe('Swap and Drop Bottom Sheet Drawers', () => {
       fireEvent.click(dropBtn);
       expect(onConfirmDrop).toHaveBeenCalledWith('jury duty', 'OTHER');
     });
+
+    it('uses neutral slate rather than a hardcoded blue when groupColor is omitted on an ungrouped shift', () => {
+      render(
+        <DropShiftDrawer
+          isOpen={true}
+          onClose={vi.fn()}
+          shift={sampleShift}
+          shiftDate={new Date('2026-08-20')}
+          onConfirmDrop={vi.fn()}
+          isDropping={false}
+        />
+      );
+      const card = screen.getByText('Team Leader').closest('[role="button"]') as HTMLElement;
+      expect(card.style.getPropertyValue('--gc')).toBe('100 116 139');
+    });
   });
 
   describe('CreateSwapRequestModal', () => {

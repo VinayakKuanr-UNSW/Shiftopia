@@ -57,7 +57,8 @@ import { useTableSorting } from '@/modules/core/hooks/useTableSorting';
 import { SortableTableHeader } from '@/modules/core/ui/primitives/sortable-table-header';
 import { PageState } from '@/modules/core/ui/components/PageState';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableStateRow } from '@/modules/core/ui/primitives/table';
-import { groupVariantFor } from '@/modules/rosters/domain/shift-ui';
+import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
 type TabType = 'available-swaps' | 'my-offers' | 'my-swaps';
 
@@ -67,15 +68,6 @@ type TabType = 'available-swaps' | 'my-offers' | 'my-swaps';
 
 // Premium Card Background Styling — semantic CSS classes handle light/dark
 
-function getRowClass(groupType: string | null | undefined, dept: string): string {
-    if (groupType === 'convention_centre' || dept.toLowerCase().includes('convention'))
-        return 'dept-row-convention';
-    if (groupType === 'exhibition_centre' || dept.toLowerCase().includes('exhibition'))
-        return 'dept-row-exhibition';
-    if (groupType === 'theatre' || dept.toLowerCase().includes('theatre'))
-        return 'dept-row-theatre';
-    return 'dept-row-default';
-}
 
 // Status configuration with icons, colors, and labels
 
@@ -243,6 +235,9 @@ const getSwapClose = (
 // Simplified check for styling
 
 const EmployeeSwapsPage: React.FC = () => {
+    const groupIndex = useShiftGroupIndex();
+    // The colour of a shift's group as CSS variables (neutral when unknown).
+    const toneOf = (ref: unknown) => groupToneStyle(findShiftGroup(ref, groupIndex)?.color);
     const now = useMinuteTick();
     const { toast } = useToast();
     const { isDark } = useTheme();
@@ -497,8 +492,6 @@ const EmployeeSwapsPage: React.FC = () => {
 
         const status = deriveOfferStatus();
 
-        // Consistent groupVariant derivation (same as renderMySwapCard / renderAvailableSwapCard)
-        const offerGroupVariant = groupVariantFor(shift?.group_type);
 
         // Derive status icon + label for the icon grid
 
@@ -520,7 +513,7 @@ const EmployeeSwapsPage: React.FC = () => {
                     unpaidBreak={shift?.unpaid_break_minutes ?? 0}
                     timerText={timerDisplay}
                     isExpired={isExpired}
-                    groupVariant={offerGroupVariant}
+                    groupRef={shift}
 
                     footerActions={
                         <div className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-md border text-[13px] font-medium ${status.color}`}>
@@ -561,7 +554,6 @@ const EmployeeSwapsPage: React.FC = () => {
         const isTerminalRequest = swap.status === 'APPROVED' || swap.status === 'REJECTED' || swap.status === 'CANCELLED' || swap.status === 'MANAGER_PENDING';
         const timerDisplay = isTerminalRequest ? null : timerText;
 
-        const groupVariant = groupVariantFor(shift?.group_type);
 
         return (
             <motion.div key={swap.id} {...listItemSpring} whileHover={{ y: -2, transition: { duration: 0.15 } }} whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}>
@@ -582,7 +574,7 @@ const EmployeeSwapsPage: React.FC = () => {
                     timerText={timerDisplay}
                     isExpired={isExpired}
                     lifecycleStatus={shift?.lifecycle_status}
-                    groupVariant={groupVariant}
+                    groupRef={shift}
 
                     footerActions={
                         <div className="flex flex-col gap-1.5">
@@ -670,7 +662,6 @@ const EmployeeSwapsPage: React.FC = () => {
         const isExpired = isClosed;
         const hasOffered = myActiveOfferSwapIds.has(swap.id);
 
-        const groupVariant = groupVariantFor(shift?.group_type);
 
         return (
             <motion.div key={swap.id} {...listItemSpring} whileHover={{ y: -2, transition: { duration: 0.15 } }} whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}>
@@ -691,7 +682,7 @@ const EmployeeSwapsPage: React.FC = () => {
                 timerText={timerText}
                 isExpired={isExpired}
                 lifecycleStatus={shift?.lifecycle_status}
-                groupVariant={groupVariant}
+                groupRef={shift}
 
                 footerActions={
                     isExpired ? (
@@ -739,7 +730,6 @@ const EmployeeSwapsPage: React.FC = () => {
         const { isClosed, timerText } = getSwapClose(shift, now);
         const isExpired = isClosed;
 
-        const groupVariant = groupVariantFor(shift?.group_type);
 
         const isSelected = selectedSwapIds.includes(swap.id);
 
@@ -798,7 +788,7 @@ const EmployeeSwapsPage: React.FC = () => {
                         unpaidBreak={shift?.unpaid_break_minutes || 0}
                         timerText={isExpired ? 'Closed' : timerText}
                         isExpired={isExpired}
-                        groupVariant={groupVariant}
+                        groupRef={shift}
                         shiftData={{
                             lifecycle_status: swap.status,
                         }}
@@ -1027,10 +1017,11 @@ const EmployeeSwapsPage: React.FC = () => {
 
                                         return (
                                             <TableRow
+                                                style={toneOf(shift)}
                                                 key={swap.id}
                                                 className={cn(
                                                     isBulkModeActive && !hasOffered && "cursor-pointer hover:bg-muted/20",
-                                                    getRowClass(shift?.group_type || shift?.roles?.group_type, shift?.departments?.name || '')
+                                                    'group-row'
                                                 )}
                                                 onClick={() => {
                                                     if (isBulkModeActive && !hasOffered) {
@@ -1212,10 +1203,11 @@ const EmployeeSwapsPage: React.FC = () => {
 
                                         return (
                                             <TableRow
+                                                style={toneOf(shift)}
                                                 key={swap.id}
                                                 className={cn(
                                                     isBulkModeActive && "cursor-pointer hover:bg-muted/20",
-                                                    getRowClass(shift?.group_type || shift?.roles?.group_type, shift?.departments?.name || '')
+                                                    'group-row'
                                                 )}
                                                 onClick={() => {
                                                     if (isBulkModeActive) {
@@ -1382,10 +1374,11 @@ const EmployeeSwapsPage: React.FC = () => {
 
                                         return (
                                             <TableRow
+                                                style={toneOf(shift)}
                                                 key={swap.id}
                                                 className={cn(
                                                     isBulkModeActive && "cursor-pointer hover:bg-muted/20",
-                                                    getRowClass(shift?.group_type || shift?.roles?.group_type, shift?.departments?.name || '')
+                                                    'group-row'
                                                 )}
                                                 onClick={() => {
                                                     if (isBulkModeActive) {

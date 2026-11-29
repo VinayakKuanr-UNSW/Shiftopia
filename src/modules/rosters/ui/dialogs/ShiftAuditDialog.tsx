@@ -67,8 +67,8 @@ export const ShiftAuditDialog: React.FC<ShiftAuditDialogProps> = ({
     : row.employeeName || row.employee_name || null;
 
   const roleName = row.roles?.name || row.role_name || row.role || 'Unspecified Role';
-  const groupName = row.roster_subgroup?.roster_group?.name || row.group_type || 'General';
-  const subGroupName = row.roster_subgroup?.name || row.sub_group_name || 'General';
+  const groupName = row.group_name || row.shift_subgroup?.shift_groups?.name || 'General';
+  const subGroupName = row.sub_group_name || row.shift_subgroup?.name || 'General';
   const targetEmployment = row.target_employment_type || (employeeName ? 'Casual' : 'Unspecified');
 
   const startTimeStr = row.start_time ? row.start_time.slice(0, 5) : '--:--';

@@ -376,166 +376,44 @@ body {
 }
 
 /* ============================================================
-   DEPARTMENT COLOR SYSTEM (light + dark adaptive)
+   GROUP COLOUR SYSTEM (light + dark adaptive)
+   One rule set for every group colour. A shift's element carries its group's
+   colour as variables (groupToneStyle in modules/shift-groups/domain/palette.ts):
+     --gc         r g b of the base (500) shade
+     --gc-strong  r g b of the strong (700) shade, for text in light mode
+     --gc-soft    r g b of the soft (300) shade, for text in dark mode
+   With no group the :root defaults below give neutral slate, never a
+   borrowed group colour. Adding a colour needs no CSS.
    ============================================================ */
-
-/* -- Badge: Convention Centre (Blue) -- */
-.light .dept-badge-convention {
-  @apply bg-blue-50 border-blue-200 text-blue-700 font-medium;
+:root {
+  --gc: 100 116 139;
+  --gc-strong: 51 65 85;
+  --gc-soft: 203 213 225;
 }
 
-.dark .dept-badge-convention {
-  @apply bg-blue-500/10 border-blue-400/30 text-blue-200 font-medium;
+/* -- Badge -- */
+.light .group-badge {
+  background-color: rgb(var(--gc) / 0.10);
+  border-color: rgb(var(--gc) / 0.30);
+  color: rgb(var(--gc-strong));
+  font-weight: 500;
+}
+.dark .group-badge {
+  background-color: rgb(var(--gc) / 0.10);
+  border-color: rgb(var(--gc) / 0.30);
+  color: rgb(var(--gc-soft));
+  font-weight: 500;
 }
 
-/* -- Badge: Exhibition Centre (Emerald) -- */
-.light .dept-badge-exhibition {
-  @apply bg-emerald-50 border-emerald-200 text-emerald-700 font-medium;
-}
+/* -- Table row: tint + 4px stripe on the first cell -- */
+.light .group-row { background-color: rgb(var(--gc) / 0.14) !important; }
+.light .group-row:hover { background-color: rgb(var(--gc) / 0.22) !important; }
+.dark .group-row { background-color: rgb(var(--gc) / 0.20) !important; }
+.dark .group-row:hover { background-color: rgb(var(--gc) / 0.30) !important; }
+.light .group-row td:first-child { border-left: 4px solid rgb(var(--gc) / 0.8) !important; }
+.dark .group-row td:first-child { border-left: 4px solid rgb(var(--gc) / 0.7) !important; }
 
-.dark .dept-badge-exhibition {
-  @apply bg-emerald-500/10 border-emerald-400/30 text-emerald-200 font-medium;
-}
-
-/* -- Badge: Theatre (Red) -- */
-.light .dept-badge-theatre {
-  @apply bg-red-50 border-red-200 text-red-700 font-medium;
-}
-
-.dark .dept-badge-theatre {
-  @apply bg-red-500/10 border-red-400/30 text-red-200 font-medium;
-}
-
-/* -- Badge: The Cutaway (Amber/Yellow) -- */
-.light .dept-badge-cutaway {
-  @apply bg-amber-50 border-amber-200 text-amber-700 font-medium;
-}
-
-.dark .dept-badge-cutaway {
-  @apply bg-amber-500/10 border-amber-400/30 text-amber-200 font-medium;
-}
-
-/* -- Badge: Office (Cyan) -- */
-.light .dept-badge-office {
-  @apply bg-cyan-50 border-cyan-200 text-cyan-700 font-medium;
-}
-
-.dark .dept-badge-office {
-  @apply bg-cyan-500/10 border-cyan-400/30 text-cyan-200 font-medium;
-}
-
-/* -- Badge: Default -- */
-.light .dept-badge-default {
-  @apply bg-slate-50 border-slate-200 text-slate-600 font-medium;
-}
-
-.dark .dept-badge-default {
-  @apply bg-white/5 border-white/20 text-slate-300 font-medium;
-}
-
-/* -- Table Rows: Department Color System (light + dark adaptive) -- */
-
-/* -- Convention (Blue) Row -- */
-.light .dept-row-convention {
-  background-color: rgba(59, 130, 246, 0.14) !important;
-}
-.light .dept-row-convention:hover {
-  background-color: rgba(59, 130, 246, 0.22) !important;
-}
-.dark .dept-row-convention {
-  background-color: rgba(59, 130, 246, 0.20) !important;
-}
-.dark .dept-row-convention:hover {
-  background-color: rgba(59, 130, 246, 0.30) !important;
-}
-.light .dept-row-convention td:first-child {
-  border-left: 4px solid rgba(59, 130, 246, 0.8) !important;
-}
-.dark .dept-row-convention td:first-child {
-  border-left: 4px solid rgba(59, 130, 246, 0.7) !important;
-}
-
-/* -- Exhibition (Green) Row -- */
-.light .dept-row-exhibition {
-  background-color: rgba(16, 185, 129, 0.14) !important;
-}
-.light .dept-row-exhibition:hover {
-  background-color: rgba(16, 185, 129, 0.22) !important;
-}
-.dark .dept-row-exhibition {
-  background-color: rgba(16, 185, 129, 0.20) !important;
-}
-.dark .dept-row-exhibition:hover {
-  background-color: rgba(16, 185, 129, 0.30) !important;
-}
-.light .dept-row-exhibition td:first-child {
-  border-left: 4px solid rgba(16, 185, 129, 0.8) !important;
-}
-.dark .dept-row-exhibition td:first-child {
-  border-left: 4px solid rgba(16, 185, 129, 0.7) !important;
-}
-
-/* -- Theatre (Red) Row -- */
-.light .dept-row-theatre {
-  background-color: rgba(244, 63, 94, 0.14) !important;
-}
-.light .dept-row-theatre:hover {
-  background-color: rgba(244, 63, 94, 0.22) !important;
-}
-.dark .dept-row-theatre {
-  background-color: rgba(244, 63, 94, 0.20) !important;
-}
-.dark .dept-row-theatre:hover {
-  background-color: rgba(244, 63, 94, 0.30) !important;
-}
-.light .dept-row-theatre td:first-child {
-  border-left: 4px solid rgba(244, 63, 94, 0.8) !important;
-}
-.dark .dept-row-theatre td:first-child {
-  border-left: 4px solid rgba(244, 63, 94, 0.7) !important;
-}
-
-/* -- Cutaway (Amber) Row -- */
-.light .dept-row-cutaway {
-  background-color: rgba(245, 158, 11, 0.14) !important;
-}
-.light .dept-row-cutaway:hover {
-  background-color: rgba(245, 158, 11, 0.22) !important;
-}
-.dark .dept-row-cutaway {
-  background-color: rgba(245, 158, 11, 0.20) !important;
-}
-.dark .dept-row-cutaway:hover {
-  background-color: rgba(245, 158, 11, 0.30) !important;
-}
-.light .dept-row-cutaway td:first-child {
-  border-left: 4px solid rgba(245, 158, 11, 0.8) !important;
-}
-.dark .dept-row-cutaway td:first-child {
-  border-left: 4px solid rgba(245, 158, 11, 0.7) !important;
-}
-
-/* -- Office (Cyan) Row -- */
-.light .dept-row-office {
-  background-color: rgba(6, 182, 212, 0.14) !important;
-}
-.light .dept-row-office:hover {
-  background-color: rgba(6, 182, 212, 0.22) !important;
-}
-.dark .dept-row-office {
-  background-color: rgba(6, 182, 212, 0.20) !important;
-}
-.dark .dept-row-office:hover {
-  background-color: rgba(6, 182, 212, 0.30) !important;
-}
-.light .dept-row-office td:first-child {
-  border-left: 4px solid rgba(6, 182, 212, 0.8) !important;
-}
-.dark .dept-row-office td:first-child {
-  border-left: 4px solid rgba(6, 182, 212, 0.7) !important;
-}
-
-/* -- Metropolis Glass Styling (Premium Glassmorphism) -- */
+/* -- Glass card -- */
 .dept-card-glass-base {
   @apply backdrop-blur-2xl border transition-all duration-500 !important;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;
@@ -543,7 +421,7 @@ body {
 
 /* Flat-embedded cards keep the glass tint but drop the frame.
    `.dept-card-glass-base` sets `border` (1px) with !important and each
-   `.dept-card-glass-<group>` colours it, so a card embedded inside another
+   `.group-card-glass` colours it, so a card embedded inside another
    container drew a coloured hairline that followed its OWN radius instead of
    the container's — the red line down the left and along the bottom of the
    shift-details dialog. A Tailwind `border-0` cannot win this: unlayered rules
@@ -553,72 +431,17 @@ body {
   border-width: 0 !important;
 }
 
-/* -- Glass: Convention (Blue) -- */
-.light .dept-card-glass-convention {
-  @apply bg-blue-500/15 border-blue-500/40 text-blue-950 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.3) 0px, transparent 80%), linear-gradient(135deg, rgba(37, 99, 235, 0.15) 0%, rgba(239, 246, 255, 0.95) 100%) !important;
+.light .group-card-glass {
+  background-color: rgb(var(--gc) / 0.15) !important;
+  border-color: rgb(var(--gc) / 0.40) !important;
+  color: rgb(var(--gc-strong)) !important;
+  background-image: radial-gradient(at 0% 0%, rgb(var(--gc) / 0.30) 0px, transparent 80%), linear-gradient(135deg, rgb(var(--gc) / 0.15) 0%, rgba(248, 250, 252, 0.95) 100%) !important;
 }
-
-.dark .dept-card-glass-convention {
-  @apply bg-blue-950/60 border-blue-500/50 text-blue-50 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.45) 0px, transparent 80%), linear-gradient(135deg, rgba(37, 99, 235, 0.25) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
-}
-
-/* -- Glass: Exhibition (Green) -- */
-.light .dept-card-glass-exhibition {
-  @apply bg-emerald-500/15 border-emerald-500/40 text-emerald-950 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.3) 0px, transparent 80%), linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(236, 253, 245, 0.95) 100%) !important;
-}
-
-.dark .dept-card-glass-exhibition {
-  @apply bg-emerald-950/60 border-emerald-500/50 text-emerald-50 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.45) 0px, transparent 80%), linear-gradient(135deg, rgba(16, 185, 129, 0.25) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
-}
-
-/* -- Glass: Theatre (Red) -- */
-.light .dept-card-glass-theatre {
-  @apply bg-rose-500/15 border-rose-500/40 text-rose-950 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(239, 68, 68, 0.3) 0px, transparent 80%), linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(255, 241, 242, 0.95) 100%) !important;
-}
-
-.dark .dept-card-glass-theatre {
-  @apply bg-rose-950/60 border-rose-500/50 text-rose-50 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(239, 68, 68, 0.45) 0px, transparent 80%), linear-gradient(135deg, rgba(239, 68, 68, 0.25) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
-}
-
-/* -- Glass: The Cutaway (Amber/Yellow) -- */
-.light .dept-card-glass-cutaway {
-  @apply bg-amber-500/15 border-amber-500/40 text-amber-950 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(245, 158, 11, 0.3) 0px, transparent 80%), linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(254, 243, 199, 0.95) 100%) !important;
-}
-
-.dark .dept-card-glass-cutaway {
-  @apply bg-amber-950/60 border-amber-500/50 text-amber-50 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(245, 158, 11, 0.45) 0px, transparent 80%), linear-gradient(135deg, rgba(245, 158, 11, 0.25) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
-}
-
-/* -- Glass: Office (Cyan) -- */
-.light .dept-card-glass-office {
-  @apply bg-cyan-500/15 border-cyan-500/40 text-cyan-950 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(6, 182, 212, 0.3) 0px, transparent 80%), linear-gradient(135deg, rgba(6, 182, 212, 0.15) 0%, rgba(207, 250, 254, 0.95) 100%) !important;
-}
-
-.dark .dept-card-glass-office {
-  @apply bg-cyan-950/60 border-cyan-500/50 text-cyan-50 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(6, 182, 212, 0.45) 0px, transparent 80%), linear-gradient(135deg, rgba(6, 182, 212, 0.25) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
-}
-
-/* -- Glass: Default -- not a sixth group colour. Only a shift that maps to none
-   of the five groups lands here (a wiring bug, logged by groupVariantFor), so it
-   is neutral. It was purple, which is how Office shifts read purple. */
-.light .dept-card-glass-default {
-  @apply bg-slate-500/10 border-slate-500/30 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(100, 116, 139, 0.18) 0px, transparent 80%), linear-gradient(135deg, rgba(100, 116, 139, 0.08) 0%, rgba(241, 245, 249, 0.95) 100%) !important;
-}
-
-.dark .dept-card-glass-default {
-  @apply bg-slate-900/50 border-slate-500/40 !important;
-  background-image: radial-gradient(at 0% 0%, rgba(100, 116, 139, 0.3) 0px, transparent 80%), linear-gradient(135deg, rgba(100, 116, 139, 0.15) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
+.dark .group-card-glass {
+  background-color: rgba(15, 23, 42, 0.6) !important;
+  border-color: rgb(var(--gc) / 0.50) !important;
+  color: rgb(248 250 252) !important;
+  background-image: radial-gradient(at 0% 0%, rgb(var(--gc) / 0.45) 0px, transparent 80%), linear-gradient(135deg, rgb(var(--gc) / 0.25) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
 }
 
 /* ============================================================

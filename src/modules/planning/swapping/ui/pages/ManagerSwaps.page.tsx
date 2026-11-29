@@ -37,7 +37,8 @@ import { groupSwapRequests } from '../components/swap-grouping';
 import { SwapRequestsFunctionBar } from '../components/SwapRequestsFunctionBar';
 import { FacetedLoadingSpinner } from '@/modules/core/ui/components/FacetedLoadingSpinner';
 import { Table, tableTokens, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/modules/core/ui/primitives/table';
-import { groupVariantFor, resolveGroupVariant, type GroupVariant } from '@/modules/rosters/domain/shift-ui';
+import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 
 /* ============================================================
    DESIGN TOKENS (Deprecated hex scales, using theme-aware variables)
@@ -50,24 +51,27 @@ import { groupVariantFor, resolveGroupVariant, type GroupVariant } from '@/modul
 
 
 
-// Authoritative: shift.group_type is the only signal. No name/uuid fallbacks.
+// Authoritative: shift group comes from live `shift_groups` / `shift_subgroups` (`groupId` / `groupName`).
 
 
 
 
-/** A request tag is coloured only when it names one of the five groups exactly. */
-const TAG_ACCENT: Record<GroupVariant, string> = {
-    convention: 'text-blue-600 dark:text-blue-400',
-    exhibition: 'text-emerald-600 dark:text-emerald-400',
-    theatre: 'text-rose-600 dark:text-rose-400',
-    cutaway: 'text-amber-600 dark:text-amber-400',
-    office: 'text-cyan-600 dark:text-cyan-400',
-    default: 'text-muted-foreground',
+/** A request tag is coloured only when it names one of the organisation's groups exactly. */
+const GroupTag: React.FC<{ tag: string }> = ({ tag }) => {
+    const group = useShiftGroupOf(tag);
+    return (
+        <Badge
+            variant="outline"
+            style={group ? groupToneStyle(group.color) : undefined}
+            className={cn(
+                "text-[11px] font-black font-mono px-1.5 py-0 border-border/50 bg-background/50",
+                group ? GROUP_TONE.text : 'text-muted-foreground',
+            )}
+        >
+            {tag}
+        </Badge>
+    );
 };
-
-function getDeptAccent(tag?: string | null): string {
-    return TAG_ACCENT[resolveGroupVariant(tag ?? null)];
-}
 
 /* ============================================================
    STATUS TABS
@@ -104,6 +108,8 @@ const ShiftPane: React.FC<{
                 identityGrid
                 organization={data.orgName || 'ICC Sydney'}
                 department={data.deptName || 'Department'}
+                subDepartment={data.subDeptName}
+                group={data.groupName || undefined}
                 subGroup={data.subGroupName}
                 role={data.roleName || 'Shift'}
                 shiftDate={data.formattedDate || 'N/A'}
@@ -113,7 +119,7 @@ const ShiftPane: React.FC<{
                 paidBreak={data.paidBreakMinutes}
                 unpaidBreak={data.unpaidBreakMinutes}
                 lifecycleStatus={data.lifecycleStatus}
-                groupVariant={groupVariantFor(data.groupType)}
+                groupRef={data.groupId || data.groupName || data.groupType}
                 employeeName={data.employeeName}
                 topContent={
                     <div className="flex items-center justify-between mb-4">
@@ -216,6 +222,9 @@ interface SwapRequestManagement {
         unpaidBreakMinutes: number;
         avatar?: string;
         deptName?: string;
+        subDeptName?: string;
+        groupId?: string | null;
+        groupName?: string | null;
         subGroupName?: string;
         orgName?: string;
         groupType?: string;
@@ -241,6 +250,9 @@ interface SwapRequestManagement {
         unpaidBreakMinutes: number;
         avatar?: string;
         deptName?: string;
+        subDeptName?: string;
+        groupId?: string | null;
+        groupName?: string | null;
         subGroupName?: string;
         orgName?: string;
         groupType?: string;
@@ -335,9 +347,12 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             unpaidBreakMinutes: apiData.requestedShift?.unpaidBreakDuration ?? 0,
             avatar: apiData.targetEmployee?.avatarUrl,
             deptName: apiData.requestedShift?.departments?.name || 'General',
-            subGroupName: apiData.requestedShift?.sub_departments?.name,
+            subDeptName: apiData.requestedShift?.sub_departments?.name,
+            groupId: (apiData.requestedShift as any)?.group_id ?? (apiData.requestedShift as any)?.shift_subgroup?.group_id ?? null,
+            groupName: (apiData.requestedShift as any)?.group_name ?? (apiData.requestedShift as any)?.shift_subgroup?.shift_groups?.name ?? null,
+            subGroupName: (apiData.requestedShift as any)?.sub_group_name ?? (apiData.requestedShift as any)?.shift_subgroup?.name ?? apiData.requestedShift?.sub_departments?.name,
             orgName: apiData.requestedShift?.organizations?.name || '',
-            groupType: apiData.requestedShift?.group_type || '',
+            groupType: (apiData.requestedShift as any)?.group_id ?? (apiData.requestedShift as any)?.group_name ?? '',
             organizationId: apiData.requestedShift?.organizationId,
             subDepartmentId: apiData.requestedShift?.subDepartmentId,
             lifecycleStatus: apiData.requestedShift?.lifecycleStatus || 'Published',
@@ -345,7 +360,7 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
         };
     } else if (activeOffer?.offered_shift) {
         // Open-market swap where an offer was accepted
-        const os = activeOffer.offered_shift;
+        const os = activeOffer.offered_shift as any;
         const offererName = activeOffer.offerer
             ? `${activeOffer.offerer.first_name} ${activeOffer.offerer.last_name}`.trim()
             : 'Offerer';
@@ -366,11 +381,14 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             unpaidBreakMinutes: os.unpaidBreakMinutes ?? 0,
             avatar: activeOffer.offerer?.avatar_url,
             deptName: os.departments?.name || 'General',
-            subGroupName: undefined,
-            orgName: undefined,
-            groupType: '',
-            organizationId: undefined,
-            subDepartmentId: undefined,
+            subDeptName: os.sub_departments?.name,
+            groupId: os.group_id ?? os.shift_subgroup?.group_id ?? null,
+            groupName: os.group_name ?? os.shift_subgroup?.shift_groups?.name ?? null,
+            subGroupName: os.sub_group_name ?? os.shift_subgroup?.name ?? os.sub_departments?.name,
+            orgName: os.organizations?.name,
+            groupType: os.group_id ?? os.group_name ?? '',
+            organizationId: os.organizationId,
+            subDepartmentId: os.subDepartmentId,
             lifecycleStatus: os.lifecycleStatus ?? 'Published',
             stateId: os.stateId || 'S?',
         };
@@ -391,9 +409,12 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             unpaidBreakMinutes: apiData.originalShift?.unpaidBreakDuration ?? 0,
             avatar: apiData.requestorEmployee?.avatarUrl,
             deptName: apiData.originalShift?.departments?.name || 'General',
-            subGroupName: apiData.originalShift?.sub_departments?.name,
+            subDeptName: apiData.originalShift?.sub_departments?.name,
+            groupId: (apiData.originalShift as any)?.group_id ?? (apiData.originalShift as any)?.shift_subgroup?.group_id ?? null,
+            groupName: (apiData.originalShift as any)?.group_name ?? (apiData.originalShift as any)?.shift_subgroup?.shift_groups?.name ?? null,
+            subGroupName: (apiData.originalShift as any)?.sub_group_name ?? (apiData.originalShift as any)?.shift_subgroup?.name ?? apiData.originalShift?.sub_departments?.name,
             orgName: apiData.originalShift?.organizations?.name || '',
-            groupType: apiData.originalShift?.group_type || '',
+            groupType: (apiData.originalShift as any)?.group_id ?? (apiData.originalShift as any)?.group_name ?? '',
             organizationId: apiData.originalShift?.organizationId,
             subDepartmentId: apiData.originalShift?.subDepartmentId,
             lifecycleStatus: apiData.originalShift?.lifecycleStatus || 'Published',
@@ -1001,14 +1022,7 @@ const ManagerSwapsPage: React.FC = () => {
                                                                     </p>
                                                                 )}
                                                                 <div className="flex gap-1.5 flex-wrap">
-                                                                    {request.tags.map(tag => (
-                                                                        <Badge key={tag} variant="outline" className={cn(
-                                                                            "text-[11px] font-black font-mono px-1.5 py-0 border-border/50 bg-background/50",
-                                                                            getDeptAccent(tag)
-                                                                        )}>
-                                                                            {tag}
-                                                                        </Badge>
-                                                                    ))}
+                                                                    {request.tags.map(tag => <GroupTag key={tag} tag={tag} />)}
                                                                     {request.priority && (() => {
                                                                         const pc = PRIORITY_CONFIG[request.priority];
                                                                         const PIcon = pc.icon;

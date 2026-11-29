@@ -62,11 +62,16 @@ describe('GroupSummaryCell', () => {
     ).toBeInTheDocument();
   });
 
-  it('includes the shift count in a populated summary button name', () => {
+  it('includes the shift count in a populated summary button name and applies any palette token via CSS vars', () => {
     const summary: RosterSummaryCellDTO = {
       shift_date: '2026-07-31',
-      group_type: 'convention',
+      group_id: '11111111-1111-1111-1111-111111111111',
+      group_name: 'Grand Ballroom',
+      group_color: 'rose',
+      group_sort: 1,
+      subgroup_id: '22222222-2222-2222-2222-222222222222',
       sub_group_name: 'General',
+      subgroup_sort: 1,
       total_shifts: 2,
       assigned_shifts: 1,
       open_shifts: 1,
@@ -82,16 +87,17 @@ describe('GroupSummaryCell', () => {
         date={date}
         groupName="General"
         summary={summary}
-        accent="blue"
+        accent="rose"
         onClick={vi.fn()}
       />,
     );
 
-    expect(
-      screen.getByRole('button', {
-        name: 'Open General roster details for 31 July 2026: 2 shifts',
-      }),
-    ).toBeInTheDocument();
+    const btn = screen.getByRole('button', {
+      name: 'Open General roster details for 31 July 2026: 2 shifts',
+    });
+    expect(btn).toBeInTheDocument();
+    // Rose RGB from the 14-token palette (not grey fallback)
+    expect(btn.style.getPropertyValue('--gc')).toBe('244 63 94');
   });
 
   /**
@@ -118,10 +124,17 @@ describe('GroupSummaryCell', () => {
         <GroupSummaryCell
           {...base}
           summary={{
-            shift_date: '2026-07-31', group_type: 'convention', sub_group_name: 'General',
+            shift_date: '2026-07-31',
+            group_id: '11111111-1111-1111-1111-111111111111',
+            group_name: 'Grand Ballroom',
+            group_color: 'blue',
+            group_sort: 1,
+            subgroup_id: '22222222-2222-2222-2222-222222222222',
+            sub_group_name: 'General',
+            subgroup_sort: 1,
             total_shifts: 3, assigned_shifts: 1, open_shifts: 2, published_shifts: 1,
             draft_shifts: 2, cancelled_shifts: 0, total_net_minutes: 1440, unique_employees: 1,
-          } as RosterSummaryCellDTO}
+          }}
         />,
       );
       expect(screen.getByRole('button')).toHaveAccessibleName(/3 shifts/);

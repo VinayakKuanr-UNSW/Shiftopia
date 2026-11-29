@@ -21,7 +21,6 @@ import { AlertTriangle, Layers, X } from 'lucide-react';
 
 import { formatClockTime } from '@/modules/core/lib/date.utils';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
-import { resolveGroupVariant } from '@/modules/rosters/domain/shift-ui';
 import type { Shift } from '@/modules/rosters/domain/shift.entity';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/modules/core/ui/primitives/dialog';
@@ -105,7 +104,7 @@ export const ShiftExpandDialog: React.FC<ShiftExpandDialogProps> = ({ shift, als
                     organization={row.organizations?.name ?? ''}
                     department={row.departments?.name ?? ''}
                     subDepartment={row.sub_departments?.name ?? undefined}
-                    group={row.roster_subgroup?.roster_group?.name ?? undefined}
+                    group={row.group_name ?? row.shift_subgroup?.shift_groups?.name ?? undefined}
                     subGroup={row.sub_group_name ?? undefined}
                     role={row.roles?.name ?? 'Shift'}
                     shiftDate={row.shift_date}
@@ -122,7 +121,7 @@ export const ShiftExpandDialog: React.FC<ShiftExpandDialogProps> = ({ shift, als
                     adjustedEndSource={row.adjusted_end_source ?? null}
                     timesheetStatus={row.timesheet_status ?? undefined}
                     lifecycleStatus={row.lifecycle_status ?? undefined}
-                    groupVariant={resolveGroupVariant(row, row.departments?.name, row.sub_departments?.name)}
+                    groupRef={row}
                     sectionLayout="columns"
                     hideBreadcrumbs
                     hideSegmentedBox

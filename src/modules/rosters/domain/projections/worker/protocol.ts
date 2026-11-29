@@ -24,8 +24,6 @@
  * ──────────────────────────────────────────────────────────────────────────────
  */
 
-import type { TemplateGroupType } from '../../shift.entity';
-
 // ── Projection Modes ──────────────────────────────────────────────────────────
 
 type ProjectionMode = 'group' | 'people' | 'events' | 'roles';
@@ -81,9 +79,17 @@ export interface WorkerShiftDTO {
   levelName: string | null;
   levelNumber: number | null;
 
-  // ── Group / Subgroup ──
-  groupType: TemplateGroupType | null;
+  // ── Group / Subgroup (dynamic shift-groups catalogue) ──
+  groupId: string | null;
+  groupName: string | null;
+  groupColor: string | null;
+  groupSort: number | null;
+  groupSystemKey: 'office' | null;
+  subgroupId: string | null;
   subGroupName: string | null;
+  subgroupSort: number | null;
+  subgroupSystemKey: 'administration' | null;
+  subDepartmentName: string | null;
 
   // ── Employee profile (denormalised from join) ──
   employeeFirstName: string | null;
@@ -91,12 +97,6 @@ export interface WorkerShiftDTO {
 
   // ── Events ──
   eventIds: string[];
-
-  // ── Roster structure ──
-  rosterSubgroupId: string | null;
-  rosterSubgroupName: string | null;
-  rosterGroupName: string | null;
-  rosterGroupExternalId: string | null;
 
   // ── Display ──
   displayOrder: number;
@@ -160,16 +160,24 @@ export interface WorkerEventDTO {
 }
 
 /**
- * Roster structure DTO — minimal group/subgroup skeleton for GroupMode.
+ * Roster structure DTO — live group/subgroup skeleton for GroupMode.
  */
 export interface WorkerRosterStructureDTO {
   groups: {
-    externalId: string;
+    id: string;
     name: string;
+    color: string;
+    sortOrder: number;
+    systemKey: 'office' | null;
+    archived?: boolean;
     subGroups: {
       id: string;
       name: string;
       sortOrder: number;
+      subDepartmentId?: string | null;
+      subDepartmentName?: string | null;
+      systemKey?: 'administration' | null;
+      archived?: boolean;
     }[];
   }[];
 }
@@ -253,9 +261,11 @@ export interface ProjectedShiftResult {
   levelName: string;
   levelNumber: number;
   levelId: string | null;
-  groupType: TemplateGroupType | null;
+  groupId: string | null;
+  subgroupId: string | null;
+  groupName: string | null;
+  groupColor: string | null;
   subGroupName: string | null;
-  groupColorKey: string; // 'convention_centre' | 'exhibition_centre' | 'theatre' | 'unassigned'
   employeeName: string | null;
   employeeId: string | null;
   isLocked: boolean;

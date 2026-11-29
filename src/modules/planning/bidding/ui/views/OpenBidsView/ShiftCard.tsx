@@ -12,7 +12,6 @@ import { cn } from '@/modules/core/lib/utils';
 
 import type { ManagerBidShift, OpenShift, TimeRemaining } from './types';
 import { formatTimeRemaining } from './utils';
-import { groupVariantFor } from '@/modules/rosters/domain/shift-ui';
 
 interface ShiftCardProps {
   /** `group.items` is `ManagerBidShift[]`; this card only reads `group` and
@@ -44,7 +43,6 @@ export const ShiftCard: React.FC<ShiftCardProps> = ({
   if (durationMins < 0) durationMins += 24 * 60;
   const netMins = durationMins - shift.unpaidBreak;
 
-  const groupVariant = groupVariantFor(shift.groupType || shift.group);
 
   const bidsCount = shift.bidCount ?? (shift as any).bidsCount ?? 0;
   const assignedName = shift.assignedEmployeeName || (shift as any).assigned_employee_name || (shift as any).employeeName;
@@ -81,7 +79,7 @@ export const ShiftCard: React.FC<ShiftCardProps> = ({
         hideActualClocking={true}
         hidePayrollSection={true}
         defaultExpandedSections={{ scheduled: true }}
-        groupVariant={groupVariant}
+        groupRef={shift.groupId || shift.groupType || shift.group}
         identityGrid
         organization={shift.organization || shift.location || 'ICC Sydney'}
         department={shift.department}

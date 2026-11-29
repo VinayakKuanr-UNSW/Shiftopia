@@ -50,9 +50,14 @@ import { SingleSelect } from './SingleSelect';
 import { EmployeeSelect } from './EmployeeSelect';
 import { BreaksEditor } from './BreaksEditor';
 import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { isValidUuid } from '@/modules/rosters/domain/shift.entity';
+import { hasFixedSubgroup, OFFICE_SYSTEM_KEY } from '@/modules/rosters/domain/subgroupRules';
+import type { RosterGroupStructure } from '@/modules/rosters/model/roster.types';
+import { useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import type { ShiftFormDrawerContentProps } from '../types';
 import { formatHours } from '../utils';
 import {
+    FULL_TIME_GROUP_TYPE,
     targetEmploymentTypeOptions,
     targetAfterGroupChange,
     TARGET_EMPLOYMENT_TYPES,
@@ -63,14 +68,6 @@ import {
 /* ═══════════════════════════════════════════════════════════════════════
    CONSTANTS & CONFIG
    ═══════════════════════════════════════════════════════════════════════ */
-
-const GROUP_LABEL: Record<string, string> = {
-    convention_centre: 'Convention Centre',
-    exhibition_centre: 'Exhibition Centre',
-    theatre: 'Theatre',
-    the_cutaway: 'The Cutaway',
-    office: 'Office',
-};
 
 const STEP = {
     role: 1,
@@ -157,6 +154,7 @@ export const ShiftFormDrawerContent: React.FC<ShiftFormDrawerContentProps> = ({
     licenses,
     events,
     rosters,
+    availableGroups: availableGroupsProp,
     isLoadingShifts,
     resolvedContext,
     selectedRosterId,
@@ -281,22 +279,75 @@ export const ShiftFormDrawerContent: React.FC<ShiftFormDrawerContentProps> = ({
     }, [watchEmployeeId, isReadOnly, isTemplateMode, isLoadingShifts, panelStatus, isTimingsStepValid]);
 
     /* ── Group & Subgroup Options ── */
-    const availableGroups = useMemo(() => {
+    const shiftGroupIndex = useShiftGroupIndex();
+
+    const availableGroups = useMemo<RosterGroupStructure[]>(() => {
+        if (availableGroupsProp && availableGroupsProp.length > 0) return availableGroupsProp;
         const roster = rosters.find(r => r.id === (selectedRosterId || resolvedContext.rosterId));
-        return roster?.groups || [];
-    }, [rosters, selectedRosterId, resolvedContext.rosterId]);
+        return (roster?.groups ?? []).map((g: any) => ({
+            id: g.id ?? g.external_id ?? g.name.toLowerCase().replace(/\s+/g, '_'),
+            name: g.name,
+            color: g.color ?? 'slate',
+            sortOrder: g.sortOrder ?? 0,
+            systemKey: g.systemKey ?? (g.external_id === OFFICE_SYSTEM_KEY ? OFFICE_SYSTEM_KEY : null),
+            archivedAt: null,
+            subGroups: (g.subGroups ?? []).map((sg: any) => ({
+                id: sg.id ?? sg.name,
+                name: sg.name,
+                groupId: g.id ?? '',
+                subDepartmentId: sg.subDepartmentId ?? '',
+                subDepartmentName: sg.subDepartmentName ?? null,
+                sortOrder: sg.sortOrder ?? 0,
+                systemKey: sg.systemKey ?? null,
+                archivedAt: null,
+            })),
+        }));
+    }, [availableGroupsProp, rosters, selectedRosterId, resolvedContext.rosterId]);
 
     const activeGroup = useMemo(() => {
         if (!watchGroup) return null;
-        return availableGroups.find(g =>
-            g.external_id === watchGroup ||
-            g.name.toLowerCase().replace(/\s+/g, '_') === watchGroup
-        );
+        return availableGroups.find(g => g.id === watchGroup)
+            ?? availableGroups.find(g => g.name.toLowerCase().replace(/\s+/g, '_') === watchGroup)
+            ?? null;
     }, [availableGroups, watchGroup]);
 
     const availableSubGroupsList = useMemo(() => {
         return activeGroup?.subGroups || [];
     }, [activeGroup]);
+
+    const showSubDeptOnSubgroup = useMemo(() => {
+        const subDepts = new Set(availableSubGroupsList.map(sg => sg.subDepartmentId).filter(Boolean));
+        return subDepts.size > 1;
+    }, [availableSubGroupsList]);
+
+    const activeSubGroup = useMemo(() => {
+        if (!watchSubGroupName) return null;
+        return availableSubGroupsList.find(sg => sg.id === watchSubGroupName)
+            ?? availableSubGroupsList.find(sg => sg.name === watchSubGroupName)
+            ?? null;
+    }, [availableSubGroupsList, watchSubGroupName]);
+
+    const isOfficeGroup = useMemo(() => {
+        if (activeGroup) return hasFixedSubgroup(activeGroup);
+        if (watchGroup) {
+            const storeGroup = shiftGroupIndex.byId.get(watchGroup);
+            if (storeGroup) return storeGroup.systemKey === OFFICE_SYSTEM_KEY;
+        }
+        return watchGroup === FULL_TIME_GROUP_TYPE;
+    }, [activeGroup, watchGroup, shiftGroupIndex]);
+
+    const lockedGroupLabel =
+        activeGroup?.name
+        || (watchGroup ? shiftGroupIndex.byId.get(watchGroup)?.name : undefined)
+        || resolvedContext.groupName
+        || (!isValidUuid(watchGroup) ? watchGroup : '')
+        || 'General';
+
+    const lockedSubGroupLabel =
+        activeSubGroup?.name
+        || resolvedContext.subGroupName
+        || (!isValidUuid(watchSubGroupName) ? watchSubGroupName : '')
+        || 'General';
 
     /* ── Date Display ── */
     const dateDisplay = useMemo(() => {
@@ -507,7 +558,7 @@ export const ShiftFormDrawerContent: React.FC<ShiftFormDrawerContentProps> = ({
                                     <div>
                                         <FieldLabel>Group</FieldLabel>
                                         <div className="flex h-11 items-center truncate rounded-xl border border-border/60 bg-muted/30 px-3 text-[13px] font-medium text-muted-foreground">
-                                            {GROUP_LABEL[watchGroup] || watchGroup || resolvedContext.groupName || 'General'}
+                                            {lockedGroupLabel}
                                         </div>
                                     </div>
                                 ) : (
@@ -521,15 +572,22 @@ export const ShiftFormDrawerContent: React.FC<ShiftFormDrawerContentProps> = ({
                                                     label="Group"
                                                     required
                                                     options={availableGroups.map((g) => ({
-                                                        id: g.external_id || g.name.toLowerCase().replace(/\s+/g, '_'),
+                                                        id: g.id,
                                                         name: g.name,
                                                     }))}
                                                     value={field.value || ''}
                                                     onChange={(val) => {
                                                         field.onChange(val);
-                                                        form.setValue('sub_group_name', '', { shouldValidate: false });
+                                                        const nextGroup = availableGroups.find(g => g.id === val) ?? null;
+                                                        const nextSystemKey = nextGroup
+                                                            ? nextGroup.systemKey
+                                                            : (shiftGroupIndex.byId.get(val)?.systemKey ?? val);
+                                                        const autoSubgroup = nextGroup && hasFixedSubgroup(nextGroup) && nextGroup.subGroups.length === 1
+                                                            ? nextGroup.subGroups[0].id
+                                                            : '';
+                                                        form.setValue('sub_group_name', autoSubgroup, { shouldValidate: false });
                                                         form.setValue('target_employment_type', targetAfterGroupChange(
-                                                            form.getValues('target_employment_type'), val,
+                                                            form.getValues('target_employment_type'), nextSystemKey,
                                                         ) as never);
                                                     }}
                                                     placeholder="Select group…"
@@ -546,7 +604,7 @@ export const ShiftFormDrawerContent: React.FC<ShiftFormDrawerContentProps> = ({
                                     <div>
                                         <FieldLabel>Subgroup</FieldLabel>
                                         <div className="flex h-11 items-center truncate rounded-xl border border-border/60 bg-muted/30 px-3 text-[13px] font-medium text-muted-foreground">
-                                            {watchSubGroupName || resolvedContext.subGroupName || 'General'}
+                                            {lockedSubGroupLabel}
                                         </div>
                                     </div>
                                 ) : (
@@ -560,8 +618,10 @@ export const ShiftFormDrawerContent: React.FC<ShiftFormDrawerContentProps> = ({
                                                     label="Subgroup"
                                                     required
                                                     options={availableSubGroupsList.map((sg) => ({
-                                                        id: sg.name,
-                                                        name: sg.name,
+                                                        id: sg.id,
+                                                        name: showSubDeptOnSubgroup && sg.subDepartmentName
+                                                            ? `${sg.name} · ${sg.subDepartmentName}`
+                                                            : sg.name,
                                                     }))}
                                                     value={field.value || ''}
                                                     onChange={(val) => {
@@ -612,7 +672,7 @@ export const ShiftFormDrawerContent: React.FC<ShiftFormDrawerContentProps> = ({
                                                 label="Target Employment Type"
                                                 required
                                                 options={targetEmploymentTypeOptions(field.value, {
-                                                    groupType: watchGroup,
+                                                    isOffice: isOfficeGroup,
                                                 }).map((t) => ({
                                                     id: t,
                                                     name: TARGET_EMPLOYMENT_TYPE_LABELS[t],

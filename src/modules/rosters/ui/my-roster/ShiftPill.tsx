@@ -1,7 +1,8 @@
 import React from 'react';
 import { cn } from '@/modules/core/lib/utils';
 import { Shift } from '@/modules/rosters';
-import { resolveGroupVariant } from '@/modules/rosters/domain/shift-ui';
+import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { findShiftGroup, resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
 interface ShiftPillProps {
   shift: Shift;
@@ -22,62 +23,18 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
   className,
   style,
 }) => {
-  const groupVariant = React.useMemo(() => {
-    return resolveGroupVariant(shift, groupColor || groupName, subGroupName);
-  }, [shift, groupColor, groupName, subGroupName]);
-
-  const theme = React.useMemo(() => {
-    switch (groupVariant) {
-      case 'convention':
-        return {
-          bg: 'bg-blue-500/10 hover:bg-blue-500/20',
-          border: 'border-blue-500/40',
-          accent: 'bg-blue-500',
-          text: 'text-blue-700 dark:text-blue-300',
-          time: 'text-blue-700 dark:text-blue-300'
-        };
-      case 'exhibition':
-        return {
-          bg: 'bg-emerald-500/10 hover:bg-emerald-500/20',
-          border: 'border-emerald-500/40',
-          accent: 'bg-emerald-500',
-          text: 'text-emerald-700 dark:text-emerald-300',
-          time: 'text-emerald-700 dark:text-emerald-300'
-        };
-      case 'theatre':
-        return {
-          bg: 'bg-rose-500/10 hover:bg-rose-500/20',
-          border: 'border-rose-500/40',
-          accent: 'bg-rose-500',
-          text: 'text-rose-700 dark:text-rose-300',
-          time: 'text-rose-700 dark:text-rose-300'
-        };
-      case 'cutaway':
-        return {
-          bg: 'bg-amber-500/10 hover:bg-amber-500/20',
-          border: 'border-amber-500/40',
-          accent: 'bg-amber-500',
-          text: 'text-amber-700 dark:text-amber-300',
-          time: 'text-amber-600/60 dark:text-amber-400/60'
-        };
-      case 'office':
-        return {
-          bg: 'bg-cyan-500/10 hover:bg-cyan-500/20',
-          border: 'border-cyan-500/40',
-          accent: 'bg-cyan-500',
-          text: 'text-cyan-700 dark:text-cyan-300',
-          time: 'text-cyan-700 dark:text-cyan-300'
-        };
-      default:
-        return {
-          bg: 'bg-slate-500/10 hover:bg-slate-500/20',
-          border: 'border-slate-500/40',
-          accent: 'bg-slate-500',
-          text: 'text-slate-700 dark:text-slate-300',
-          time: 'text-slate-700 dark:text-slate-300'
-        };
-    }
-  }, [groupVariant]);
+  const groupIndex = useShiftGroupIndex();
+  // The group decides: the colour the pill carries, else its group, else its group's name. Neutral when none.
+  const toneStyle = groupToneStyle(
+    resolveGroupColor(groupColor, shift, groupIndex) ?? findShiftGroup(groupName, groupIndex)?.color,
+  );
+  const theme = {
+    bg: 'bg-[rgb(var(--gc)/0.10)] hover:bg-[rgb(var(--gc)/0.20)]',
+    border: 'border-[rgb(var(--gc)/0.4)]',
+    accent: GROUP_TONE.dot,
+    text: GROUP_TONE.text,
+    time: GROUP_TONE.text,
+  };
 
   // Optional chaining is defence in depth, not decoration. `start_time` and
   // `end_time` are NOT NULL in the database, so a normal fetch cannot produce a
@@ -99,7 +56,7 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
         e.stopPropagation();
         onClick?.(e);
       }}
-      style={style}
+      style={{ ...toneStyle, ...style }}
       className={cn(
         "group relative w-full flex rounded-md border text-left transition-all duration-300 active:scale-[0.98] overflow-hidden",
         isVertical ? "flex-col p-2.5 h-full" : "items-center gap-2 px-2 h-6 py-0",

@@ -13,28 +13,9 @@
  *    instead.
  */
 
-import type { Shift, TemplateGroupType } from '../shift.entity';
+import type { Shift } from '../shift.entity';
 import type { ShiftStateID } from '../shift-state.utils';
 import type { CoverageHealth } from './utils/coverage';
-
-// ── Styling token set (lives in constants.ts, typed here) ─────────────────────
-
-export interface GroupColorSet {
-  /** Tailwind classes for the shift card background + hover */
-  card:          string;
-  /** Left border colour class for shift cards */
-  cardBorder:    string;
-  /** Badge classes (light bg, coloured text) */
-  badge:         string;
-  /** Plain colour name — used for icon fills and inline style props */
-  accent:        string;
-  /** Ring class shown on valid DnD drop target */
-  dndHighlight:  string;
-  /** Glassmorphism container for the group section */
-  glassContainer: string;
-  /** Glassmorphism header gradient for the group section */
-  glassHeader:    string;
-}
 
 // ── Atomic projected shift ────────────────────────────────────────────────────
 
@@ -60,10 +41,12 @@ interface ProjectedShift {
   levelNumber:     number;
   levelId:         string | null;
 
-  // Grouping context
-  groupType:       TemplateGroupType | null;
+  // Grouping context (dynamic shift-groups catalogue)
+  groupId:         string | null;
+  subgroupId:      string | null;
+  groupName:       string | null;
+  groupColor:      string | null;
   subGroupName:    string | null;
-  groupColors:     GroupColorSet;
 
   // Assignment
   employeeName:    string | null;
@@ -121,21 +104,30 @@ export interface GroupStats extends SubGroupStats {
 }
 
 export interface ProjectedSubGroup {
-  id:           string;
-  name:         string;
+  id:                 string;
+  name:               string;
+  sortOrder?:         number;
+  subDepartmentId?:   string | null;
+  subDepartmentName?: string | null;
+  systemKey?:         'administration' | null;
+  archived?:          boolean;
   /** Keyed by ISO date string YYYY-MM-DD */
-  shiftsByDate: Record<string, ProjectedShift[]>;
-  coverage:     CoverageHealth;
-  stats:        SubGroupStats;
+  shiftsByDate:       Record<string, ProjectedShift[]>;
+  coverage:           CoverageHealth;
+  stats:              SubGroupStats;
 }
 
 export interface ProjectedGroup {
-  id:         string;
-  name:       string;
-  type:       TemplateGroupType | 'unassigned';
-  colors:     GroupColorSet;
-  subGroups:  ProjectedSubGroup[];
-  stats:      GroupStats;
+  id:            string;
+  name:          string;
+  /** Palette token (e.g. 'blue', 'teal', 'rose') or 'slate' for unassigned. */
+  color:         string;
+  sortOrder:     number;
+  systemKey:     'office' | null;
+  archived?:     boolean;
+  isUnassigned?: boolean;
+  subGroups:     ProjectedSubGroup[];
+  stats:         GroupStats;
 }
 
 export interface GroupProjection {

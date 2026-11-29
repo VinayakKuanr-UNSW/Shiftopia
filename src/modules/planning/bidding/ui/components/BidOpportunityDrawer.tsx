@@ -6,7 +6,6 @@ import { Button } from '@/modules/core/ui/primitives/button';
 import { calculateTimeRemaining, formatTimeRemaining } from '../views/OpenBidsView/utils';
 import { SharedShiftCard } from '../../../../planning/ui/components/SharedShiftCard';
 import type { ShiftOpportunity } from '../types';
-import { groupVariantFor } from '@/modules/rosters/domain/shift-ui';
 
 interface Props {
     opp: ShiftOpportunity | null;
@@ -151,7 +150,7 @@ export const BidOpportunityDrawer: React.FC<Props> = ({
                                     isExpired={isTerminal ? false : isExpired}
                                     isPast={isPast}
                                     lifecycleStatus={opp.lifecycleStatus || 'Published'}
-                                    groupVariant={groupVariantFor(opp.groupType)}
+                                    groupRef={opp.groupId || opp.groupType || opp.group}
                                     footerActions={footerActions}
                                     isFlat={false}
                                     className="shadow-2xl border-white/10"

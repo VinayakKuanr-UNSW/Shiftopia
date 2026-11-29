@@ -1,11 +1,11 @@
 /**
  * Group Mode Projector (Worker-Safe)
  *
- * Transforms a flat WorkerShiftDTO[] + optional WorkerRosterStructureDTO[] into a GroupProjection.
- * NO React, NO DOM, NO raw Shift entities. Runs natively inside Web Worker.
+ * Transforms a flat WorkerShiftDTO[] + optional WorkerRosterStructureDTO[]
+ * (from the live `shift_groups` / `shift_subgroups` lists) into a
+ * GroupProjection. NO React, NO DOM, NO raw Shift entities.
  */
 
-import type { TemplateGroupType } from '../../shift.entity';
 import type {
   ProjectedSubGroup,
   ProjectedGroup,
@@ -18,191 +18,222 @@ import type {
   WorkerRosterStructureDTO,
   ProjectedShiftResult,
 } from '../worker/protocol';
-import { GROUP_COLORS, UNASSIGNED_COLORS, GROUP_DISPLAY_NAMES, ALL_GROUP_TYPES } from '../constants';
 import { minutesToHours } from '../utils/duration';
 import { coverageHealth } from '../utils/coverage';
 import { statsFromProjectedShifts } from './stats.util';
 import { toProjectedShift } from './shared';
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-
+const UNASSIGNED_GROUP_ID = 'unassigned';
 
 function subGroupStats(shifts: ProjectedShiftResult[]): SubGroupStats {
-  const assigned  = shifts.filter(s => !!s.employeeId).length;
-  const netMins   = shifts.reduce((acc, s) => acc + s.netMinutes, 0);
+  const assigned = shifts.filter(s => !!s.employeeId).length;
+  const netMins = shifts.reduce((acc, s) => acc + s.netMinutes, 0);
 
   return {
-    totalShifts:    shifts.length,
+    totalShifts: shifts.length,
     assignedShifts: assigned,
-    totalHours:     minutesToHours(netMins),
+    totalHours: minutesToHours(netMins),
   };
 }
 
 function groupStatsFrom(subGroups: ProjectedSubGroup[]): GroupStats {
   const allShifts = subGroups.flatMap(sg =>
-    Object.values(sg.shiftsByDate).flat()
+    Object.values(sg.shiftsByDate).flat(),
   ) as unknown as ProjectedShiftResult[];
-  
-  const assigned  = allShifts.filter(s => !!s.employeeId).length;
-  const netMins   = allShifts.reduce((acc, s) => acc + s.netMinutes, 0);
+
+  const assigned = allShifts.filter(s => !!s.employeeId).length;
+  const netMins = allShifts.reduce((acc, s) => acc + s.netMinutes, 0);
 
   return {
-    totalShifts:    allShifts.length,
+    totalShifts: allShifts.length,
     assignedShifts: assigned,
-    subGroupCount:  subGroups.length,
-    totalHours:     minutesToHours(netMins),
+    subGroupCount: subGroups.length,
+    totalHours: minutesToHours(netMins),
   };
 }
 
-// ── Canonical group key from TemplateGroupType ────────────────────────────────
-
-function toGroupKey(externalId: string | null, name: string): TemplateGroupType | null {
-  if (externalId && ALL_GROUP_TYPES.includes(externalId as TemplateGroupType)) {
-    return externalId as TemplateGroupType;
-  }
-  const normalised = name.trim().toLowerCase().replace(/\s+/g, '_');
-  if (ALL_GROUP_TYPES.includes(normalised as TemplateGroupType)) {
-    return normalised as TemplateGroupType;
-  }
-  return null;
+interface SubGroupSlot {
+  id: string;
+  name: string;
+  sortOrder: number;
+  subDepartmentId: string | null;
+  subDepartmentName: string | null;
+  systemKey: 'administration' | null;
+  archived: boolean;
+  shiftsByDate: Map<string, ProjectedShiftResult[]>;
 }
 
-// ── Main export ───────────────────────────────────────────────────────────────
+interface GroupSlot {
+  id: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+  systemKey: 'office' | null;
+  archived: boolean;
+  isUnassigned: boolean;
+  subGroups: Map<string, SubGroupSlot>;
+}
 
 interface GroupProjectorContext {
   rosterStructures?: WorkerRosterStructureDTO[];
 }
 
 export function projectGroup(
-  shifts:  WorkerShiftDTO[],
-  ctx:     GroupProjectorContext = {},
+  shifts: WorkerShiftDTO[],
+  ctx: GroupProjectorContext = {},
 ): GroupProjection {
+  const groupsById = new Map<string, GroupSlot>();
+  const groupIdBySubgroupId = new Map<string, string>();
+  const hasStructure = (ctx.rosterStructures ?? []).some(r => r.groups.length > 0);
 
-  type SubGroupEntry = { id: string; name: string; sortOrder: number };
-  const skeleton = new Map<TemplateGroupType | 'unassigned', Map<string, SubGroupEntry>>();
+  // 1. Seed skeleton from the organisation's live group & subgroup lists.
+  //    Empty active groups remain visible even with zero subgroups or shifts.
+  for (const structure of ctx.rosterStructures ?? []) {
+    for (const g of structure.groups) {
+      let groupSlot = groupsById.get(g.id);
+      if (!groupSlot) {
+        groupSlot = {
+          id: g.id,
+          name: g.name,
+          color: g.color || 'slate',
+          sortOrder: g.sortOrder,
+          systemKey: g.systemKey ?? null,
+          archived: Boolean(g.archived),
+          isUnassigned: false,
+          subGroups: new Map(),
+        };
+        groupsById.set(g.id, groupSlot);
+      }
 
-  ALL_GROUP_TYPES.forEach(type => skeleton.set(type, new Map()));
-  skeleton.set('unassigned', new Map());
-
-  (ctx.rosterStructures ?? []).forEach(roster => {
-    roster.groups.forEach(group => {
-      const type = toGroupKey(group.externalId, group.name);
-      const key  = type ?? 'unassigned';
-      if (!skeleton.has(key)) skeleton.set(key, new Map());
-      const subMap = skeleton.get(key)!;
-      group.subGroups.forEach(sg => {
-        if (!subMap.has(sg.name)) {
-          subMap.set(sg.name, { id: sg.id, name: sg.name, sortOrder: sg.sortOrder });
+      for (const sg of g.subGroups) {
+        groupIdBySubgroupId.set(sg.id, g.id);
+        if (!groupSlot.subGroups.has(sg.id)) {
+          groupSlot.subGroups.set(sg.id, {
+            id: sg.id,
+            name: sg.name,
+            sortOrder: sg.sortOrder,
+            subDepartmentId: sg.subDepartmentId ?? null,
+            subDepartmentName: sg.subDepartmentName ?? null,
+            systemKey: sg.systemKey ?? null,
+            archived: Boolean(sg.archived),
+            shiftsByDate: new Map(),
+          });
         }
-      });
-    });
-  });
+      }
+    }
+  }
 
-  const projectedByGroupAndSubGroup = new Map<
-    TemplateGroupType | 'unassigned',
-    Map<string, Map<string, ProjectedShiftResult[]>>
-  >();
-
-  skeleton.forEach((_, gk) => projectedByGroupAndSubGroup.set(gk, new Map()));
-
-  // Which groups have a sub-group of each name. A shift belongs to the group it
-  // says it is in; the name is consulted only to place a shift that carries no
-  // group at all, and only when exactly one group has that name. (It used to
-  // map every name to the FIRST group holding it, so Theatre's "AM Base" shifts
-  // rendered under Convention Centre's "AM Base" here, while Bucket View put
-  // them under Theatre.)
-  const groupsBySubGroupName = new Map<string, Set<TemplateGroupType | 'unassigned'>>();
-  skeleton.forEach((subMap, gk) => {
-    subMap.forEach((_, sgName) => {
-      if (!groupsBySubGroupName.has(sgName)) groupsBySubGroupName.set(sgName, new Set());
-      groupsBySubGroupName.get(sgName)!.add(gk);
-    });
-  });
-
-  // Every projected shift (incl. cancelled) for top-level stats aggregation.
+  // 2. Place every shift strictly by groupId / subgroupId (never by name guessing).
   const allProjected: ProjectedShiftResult[] = [];
 
-  shifts.forEach(shift => {
-    const rawGroupKey: TemplateGroupType | 'unassigned' =
-      (shift.groupType && ALL_GROUP_TYPES.includes(shift.groupType as TemplateGroupType))
-        ? shift.groupType as TemplateGroupType
-        : 'unassigned';
+  for (const shift of shifts) {
+    const resolvedGroupId =
+      shift.groupId ??
+      (shift.subgroupId ? groupIdBySubgroupId.get(shift.subgroupId) ?? null : null) ??
+      UNASSIGNED_GROUP_ID;
 
-    const subGroupName = shift.subGroupName?.trim() ?? shift.rosterSubgroupName?.trim() ?? 'General';
+    let groupSlot = groupsById.get(resolvedGroupId);
+    if (!groupSlot) {
+      const isUnassigned = resolvedGroupId === UNASSIGNED_GROUP_ID;
+      groupSlot = {
+        id: resolvedGroupId,
+        name: isUnassigned ? 'Unassigned' : (shift.groupName?.trim() || 'Unknown Group'),
+        color: isUnassigned ? 'slate' : (shift.groupColor || 'slate'),
+        sortOrder: isUnassigned
+          ? Number.MAX_SAFE_INTEGER
+          : (shift.groupSort ?? Number.MAX_SAFE_INTEGER - 1),
+        systemKey: isUnassigned ? null : (shift.groupSystemKey ?? null),
+        // If active structure was provided and didn't include this group, it is archived.
+        archived: !isUnassigned && hasStructure,
+        isUnassigned,
+        subGroups: new Map(),
+      };
+      groupsById.set(resolvedGroupId, groupSlot);
+    }
 
-    const owners = groupsBySubGroupName.get(subGroupName);
-    const groupKey: TemplateGroupType | 'unassigned' =
-      rawGroupKey !== 'unassigned' ? rawGroupKey
-        : owners?.size === 1 ? [...owners][0]
-        : 'unassigned';
+    const subGroupName = shift.subGroupName?.trim() || 'General';
+    const subgroupKey = shift.subgroupId ?? `adhoc-${resolvedGroupId}-${subGroupName}`;
 
-    const date     = shift.shiftDate;
-    const groupMap = projectedByGroupAndSubGroup.get(groupKey)!;
-    if (!groupMap.has(subGroupName)) groupMap.set(subGroupName, new Map());
-    const dateMap  = groupMap.get(subGroupName)!;
-    if (!dateMap.has(date)) dateMap.set(date, []);
+    let subSlot = groupSlot.subGroups.get(subgroupKey);
+    if (!subSlot) {
+      subSlot = {
+        id: subgroupKey,
+        name: subGroupName,
+        sortOrder: shift.subgroupSort ?? Number.MAX_SAFE_INTEGER,
+        subDepartmentId: shift.subDepartmentId ?? null,
+        subDepartmentName: shift.subDepartmentName ?? null,
+        systemKey: shift.subgroupSystemKey ?? null,
+        archived: !groupSlot.isUnassigned && hasStructure && Boolean(shift.subgroupId),
+        shiftsByDate: new Map(),
+      };
+      groupSlot.subGroups.set(subgroupKey, subSlot);
+    }
+
+    const dateList = subSlot.shiftsByDate.get(shift.shiftDate) ?? [];
     const ps = toProjectedShift(shift);
-    dateMap.get(date)!.push(ps);
+    dateList.push(ps);
+    subSlot.shiftsByDate.set(shift.shiftDate, dateList);
     allProjected.push(ps);
+  }
+
+  // 3. Sort groups & subgroups deterministically and emit immutable snapshots.
+  const sortedGroups = Array.from(groupsById.values()).sort((a, b) => {
+    if (a.isUnassigned !== b.isUnassigned) return a.isUnassigned ? 1 : -1;
+    return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
   });
 
-  const groupOrder: (TemplateGroupType | 'unassigned')[] = [
-    ...ALL_GROUP_TYPES,
-    'unassigned',
-  ];
+  const groups: ProjectedGroup[] = [];
 
-  const groups: ProjectedGroup[] = groupOrder.map(groupKey => {
-    const colors  = groupKey === 'unassigned'
-      ? UNASSIGNED_COLORS
-      : GROUP_COLORS[groupKey as TemplateGroupType];
-    const name    = GROUP_DISPLAY_NAMES[groupKey as keyof typeof GROUP_DISPLAY_NAMES];
+  for (const g of sortedGroups) {
+    const sortedSubs = Array.from(g.subGroups.values()).sort(
+      (a, b) =>
+        a.sortOrder - b.sortOrder ||
+        a.name.localeCompare(b.name) ||
+        (a.subDepartmentName ?? '').localeCompare(b.subDepartmentName ?? '') ||
+        a.id.localeCompare(b.id),
+    );
 
-    const skeletonSubGroups = skeleton.get(groupKey) ?? new Map<string, SubGroupEntry>();
-    const shiftSubGroups    = projectedByGroupAndSubGroup.get(groupKey) ?? new Map();
-
-    const allSubGroupNames = new Set([
-      ...Array.from(skeletonSubGroups.values())
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map(sg => sg.name),
-      ...Array.from(shiftSubGroups.keys()),
-    ]);
-
-    const subGroups: ProjectedSubGroup[] = Array.from(allSubGroupNames).map(sgName => {
-      const dateMap  = shiftSubGroups.get(sgName) ?? new Map<string, ProjectedShiftResult[]>();
+    const subGroups: ProjectedSubGroup[] = sortedSubs.map(sg => {
       const shiftsByDate: Record<string, ProjectedShiftResult[]> = {};
-      dateMap.forEach((dayShifts, date) => { shiftsByDate[date] = dayShifts; });
-
-      const allShifts  = Object.values(shiftsByDate).flat();
-      const assigned   = allShifts.filter(s => !!s.employeeId).length;
-      const sgId       = skeletonSubGroups.get(sgName)?.id ?? `adhoc-${groupKey}-${sgName}`;
+      sg.shiftsByDate.forEach((dayShifts, date) => {
+        shiftsByDate[date] = dayShifts;
+      });
+      const allShifts = Object.values(shiftsByDate).flat();
+      const assigned = allShifts.filter(s => !!s.employeeId).length;
 
       return {
-        id:           sgId,
-        name:         sgName,
+        id: sg.id,
+        name: sg.name,
+        sortOrder: sg.sortOrder,
+        subDepartmentId: sg.subDepartmentId,
+        subDepartmentName: sg.subDepartmentName,
+        systemKey: sg.systemKey,
+        archived: sg.archived,
         shiftsByDate: shiftsByDate as any,
-        coverage:     coverageHealth(assigned, allShifts.length),
-        stats:        subGroupStats(allShifts),
+        coverage: coverageHealth(assigned, allShifts.length),
+        stats: subGroupStats(allShifts),
       };
     });
 
-    return {
-      id:        groupKey,
-      name,
-      type:      groupKey,
-      colors,
-      subGroups,
-      stats:     groupStatsFrom(subGroups),
-    };
-  });
+    if (g.isUnassigned && !subGroups.some(sg => Object.keys(sg.shiftsByDate).length > 0)) {
+      continue;
+    }
 
-  const finalGroups = groups.filter(g =>
-    g.type !== 'unassigned' ||
-    g.subGroups.some(sg => Object.keys(sg.shiftsByDate).length > 0)
-  );
+    groups.push({
+      id: g.id,
+      name: g.name,
+      color: g.color,
+      sortOrder: g.sortOrder,
+      systemKey: g.systemKey,
+      archived: g.archived,
+      isUnassigned: g.isUnassigned,
+      subGroups,
+      stats: groupStatsFrom(subGroups),
+    });
+  }
 
   return {
-    groups: finalGroups,
-    stats:  statsFromProjectedShifts(allProjected),
+    groups,
+    stats: statsFromProjectedShifts(allProjected),
   };
 }

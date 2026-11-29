@@ -37,7 +37,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 // Domain
-import { rostersApi } from "../api/rosters.api";
 import { shiftKeys } from "../api/queryKeys";
 import { useShiftsByDate } from "../state/useRosterShifts";
 import type { Shift } from "../domain/shift.entity";
@@ -914,7 +913,6 @@ const LaborDemandForecastingPage: React.FC = () => {
         subDepartmentId: subDepartmentId ?? null,
         roles: rolesInScope,
         existingShifts: shifts,
-        buildingType: "convention_centre",
         // C2: coverage-confidence slider → service-level demand buffer.
         serviceLevel: coverageConfidence / 100,
       }),
@@ -1230,44 +1228,12 @@ const LaborDemandForecastingPage: React.FC = () => {
       options,
     });
 
-    // The synthesizer inserts into `shifts` directly (deliberately — it bypasses
-    // sm_create_shift's field allow-list), so it needs the roster id up front.
-    // Resolve-or-create rather than erroring: a day with no roster yet is a normal
-    // starting point now that activation is implicit. sm_resolve_roster still
-    // enforces roster.edit and refuses past dates.
-    let activeRosterId: string;
-    try {
-      activeRosterId = await rostersApi.resolveRoster({
-        organizationId,
-        departmentId,
-        subDepartmentId: subDepartmentId ?? null,
-        date: selectedDate,
-      });
-    } catch (err) {
-      log.warn("could not resolve a roster for date", {
-        operation: "handleConfirmGeneration",
-        date: selectedDate,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : `Could not open a roster for ${selectedDate}.`,
-      );
-      return;
-    }
-    log.info("roster resolved", {
-      operation: "handleConfirmGeneration",
-      rosterId: activeRosterId,
-      date: selectedDate,
-    });
-
     try {
       const result = await generateMutation.mutateAsync({
         organizationId,
         departmentId,
         subDepartmentId: subDepartmentId ?? null,
-        rosterId: activeRosterId,
+        rosterId: null,
         shiftDate: selectedDate,
         demandTensors: previewResponse?.appliedTensors ?? scopeDemand?.tensors ?? [],
         demandTensorRows: scopeDemand?.demandTensorRows ?? [],
