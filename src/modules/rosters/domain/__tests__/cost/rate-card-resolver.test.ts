@@ -36,7 +36,8 @@ function seededCards(): PublishedCardInput[] {
   const rates = seedRows('eba_rate');
   const allowances = seedRows('eba_allowance');
   const loadings = seedRows('pay_rate_card_loadings');
-  return seedRows('pay_rate_cards').map((c) => ({
+  // getEbaRateSchedule reads published cards only; a draft never prices.
+  return seedRows('pay_rate_cards').filter((c) => c.status === 'published').map((c) => ({
     code: c.code,
     validFrom: c.valid_from,
     validTo: c.valid_to,
