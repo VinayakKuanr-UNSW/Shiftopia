@@ -17,12 +17,6 @@ import { ROSTER_STRUCTURE_KEY } from './useRosterStructure';
 import { shiftKeys, rosterKeys } from '@/modules/rosters/api/queryKeys';
 import { templateKeys } from '@/modules/templates/hooks/queries/useTemplateQueries';
 import {
-  createShiftSubgroup,
-  updateShiftSubgroup,
-  shiftGroupErrorMessage,
-} from '@/modules/shift-groups/api/shiftGroups.api';
-import { SHIFT_SUBGROUPS_KEY } from '@/modules/shift-groups/state/useShiftGroups';
-import {
   validateTemplateApplication,
   describeTemplateApplicationFailures,
   templateShiftFromRow,
@@ -43,8 +37,8 @@ function errorMessage(err: unknown, fallback: string): string {
 
 
 
-// `useAddSubGroupRange` was replaced by `useAddSubGroup` (below), which writes
-// directly to `shift_subgroups` without per-day rosters.
+// Subgroups are the organisation's catalogue, changed only in Settings
+// (useShiftSubgroups); nothing on the roster adds, renames or archives one.
 
 // Legacy per-day roster creation hooks (`useActivateRoster`, `useCreatePlanningPeriod`,
 // `useEnsureRosters`) have been retired: shifts live directly in organisation-scoped
@@ -52,6 +46,10 @@ function errorMessage(err: unknown, fallback: string): string {
 // without per-day `rosters` rows.
 
 // ── useApplyTemplate ──────────────────────────────────────────────────────────
+
+interface SkippedInstance { breach?: string; group?: string; sub_group?: string }
+
+const SUBGROUP_SKIP_BREACHES = new Set(['SUBGROUP_NOT_IN_SUB_DEPARTMENT', 'SUBGROUP_ARCHIVED']);
 
 interface ApplyTemplateVariables {
   templateId:             string;
@@ -209,15 +207,32 @@ export function useApplyTemplate() {
       // manager to do the wrong thing half the time.
       const shiftsUnlawful = (data?.shifts_skipped_unlawful as number | undefined) ?? 0;
       const warnings       = (data?.__shapeWarnings as string[] | undefined) ?? [];
+      // The RPC also holds back shifts whose subgroup the target sub-department
+      // does not have (or has archived). Those are fixed in Settings, not by
+      // lengthening a shift, so they get their own message.
+      const instances = (data?.unlawful_instances as SkippedInstance[] | undefined) ?? [];
+      const offList = instances.filter((i) => SUBGROUP_SKIP_BREACHES.has(i.breach ?? ''));
+      const shiftsBreaching = shiftsUnlawful - offList.length;
 
-      if (shiftsUnlawful > 0) {
+      if (offList.length > 0) {
+        const names = [...new Set(offList.map((i) => `${i.group ?? ''} › ${i.sub_group ?? ''}`))];
+        toast({
+          title: `${offList.length} shift${offList.length !== 1 ? 's were' : ' was'} not created`,
+          description:
+            `This sub-department's subgroup list has no active ${names.length !== 1 ? 'subgroups' : 'subgroup'} ` +
+            `${names.join(', ')}. An Administrator adds or restores subgroups in Settings.`,
+          variant: 'destructive',
+        });
+      }
+
+      if (shiftsBreaching > 0) {
         // Its own toast, not a clause appended to the success line. These
         // instances are the manager's to fix in the template, and the fix is
         // invisible from the roster they are looking at.
         const shown = warnings.slice(0, 4);
         const rest  = Math.max(0, warnings.length - shown.length);
         toast({
-          title: `${shiftsUnlawful} shift${shiftsUnlawful !== 1 ? 's were' : ' was'} not created`,
+          title: `${shiftsBreaching} shift${shiftsBreaching !== 1 ? 's were' : ' was'} not created`,
           description:
             `They would breach the agreement on a public holiday or Sunday, so they were left out ` +
             `and the rest of the range was applied.` +
@@ -267,101 +282,3 @@ export function useApplyTemplate() {
 // ── useClearTemplate ──────────────────────────────────────────────────────────
 
 
-// ── Sub-group changes: add / rename / archive on `shift_subgroups` ────────────
-
-/** Everything a sub-group change can make stale, including the Bucket View summary. */
-function invalidateRosterContent(queryClient: ReturnType<typeof useQueryClient>) {
-  queryClient.invalidateQueries({ queryKey: [ROSTER_STRUCTURE_KEY] });
-  queryClient.invalidateQueries({ queryKey: [SHIFT_SUBGROUPS_KEY] });
-  queryClient.invalidateQueries({ queryKey: shiftKeys.lists });
-  queryClient.invalidateQueries({ queryKey: shiftKeys.summaries });
-  queryClient.invalidateQueries({ queryKey: shiftKeys.lookups._root });
-}
-
-export interface AddSubGroupVariables {
-  organizationId: string;
-  subDepartmentId: string;
-  groupId: string;
-  name: string;
-  sortOrder: number;
-}
-
-export function useAddSubGroup() {
-  const queryClient = useQueryClient();
-  const { toast }   = useToast();
-
-  return useMutation({
-    mutationFn: (vars: AddSubGroupVariables) => createShiftSubgroup(vars),
-
-    onSuccess: (_, vars) => {
-      invalidateRosterContent(queryClient);
-      toast({
-        title: 'Subgroup added',
-        description: `Added “${vars.name}”.`,
-      });
-    },
-
-    onError: (err) => {
-      console.error('[useAddSubGroup]', err);
-      toast({
-        title: 'Could not add subgroup',
-        description: shiftGroupErrorMessage(err, 'subgroup'),
-        variant: 'destructive',
-      });
-    },
-  });
-}
-
-export function useArchiveSubGroup() {
-  const queryClient = useQueryClient();
-  const { toast }   = useToast();
-
-  return useMutation({
-    mutationFn: ({ id }: { id: string; name: string }) =>
-      updateShiftSubgroup(id, { archivedAt: new Date().toISOString() }),
-
-    onSuccess: (_, { name }) => {
-      invalidateRosterContent(queryClient);
-      toast({
-        title: `“${name}” archived`,
-        description: 'Hidden from pickers while past shifts stay intact.',
-      });
-    },
-
-    onError: (err) => {
-      console.error('[useArchiveSubGroup]', err);
-      toast({
-        title: 'Could not archive the subgroup',
-        description: shiftGroupErrorMessage(err, 'subgroup'),
-        variant: 'destructive',
-      });
-    },
-  });
-}
-
-export function useRenameSubGroup() {
-  const queryClient = useQueryClient();
-  const { toast }   = useToast();
-
-  return useMutation({
-    mutationFn: ({ id, newName }: { id: string; newName: string }) =>
-      updateShiftSubgroup(id, { name: newName }),
-
-    onSuccess: (_, { newName }) => {
-      invalidateRosterContent(queryClient);
-      toast({
-        title: 'Subgroup renamed',
-        description: `Renamed to “${newName}” everywhere on the calendar.`,
-      });
-    },
-
-    onError: (err) => {
-      console.error('[useRenameSubGroup]', err);
-      toast({
-        title: 'Could not rename the subgroup',
-        description: shiftGroupErrorMessage(err, 'subgroup'),
-        variant: 'destructive',
-      });
-    },
-  });
-}

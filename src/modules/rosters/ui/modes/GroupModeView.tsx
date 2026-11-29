@@ -4,9 +4,6 @@ import { isPastInTimezone, hasStartedInTimezone, parseZonedDateTime } from '@/mo
 import { shiftZone } from '@/modules/core/lib/venue';
 import {
   Loader2,
-  MoreHorizontal,
-  Edit2,
-  Archive,
   Ban,
   ChevronDown,
   ChevronRight,
@@ -16,15 +13,7 @@ import {
 } from 'lucide-react';
 import { getPublicHolidayName } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
-import { Button } from '@/modules/core/ui/primitives/button';
 import { ScrollArea } from '@/modules/core/ui/primitives/scroll-area';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/modules/core/ui/primitives/dropdown-menu';
 import { Badge } from '@/modules/core/ui/primitives/badge';
 import { cn } from '@/modules/core/lib/utils';
 import { format, addDays, isToday, isBefore, startOfDay, parse } from 'date-fns';
@@ -36,14 +25,8 @@ import {
 import { useShiftFormNav } from '@/modules/rosters/hooks/useShiftFormNav';
 import { useAllTemplates } from '@/modules/templates/hooks/queries/useTemplateQueries';
 
-import {
-  RenameSubGroupDialog,
-  ArchiveSubGroupDialog,
-} from '@/modules/rosters/ui/dialogs/SubGroupActionsDialogs';
-import { hasFixedSubgroup, isLockedSubgroup } from '@/modules/rosters/domain/subgroupRules';
 import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
-import { soleId } from '@/platform/auth/scope-narrowing';
 import { SmartShiftCard, type ComplianceInfo } from '@/modules/rosters/ui/components/SmartShiftCard';
 import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCardOverflowMenu';
 // Named import, not `import * as`: react-refresh cannot reliably re-bind a
@@ -66,10 +49,6 @@ import {
   rollbackLists,
   patchLists,
 } from '@/modules/rosters/state/useRosterShifts';
-import {
-  useArchiveSubGroup,
-  useRenameSubGroup,
-} from '@/modules/rosters/state/useRosterMutations';
 import { computeShiftUrgency, isOnBidding } from '../../domain/bidding-urgency';
 import { useRosterStore } from '@/modules/rosters/state/useRosterStore';
 import { startOfMonth, endOfMonth } from 'date-fns';
@@ -604,12 +583,7 @@ interface GroupSectionProps {
   handleAddShift: (group: VisualGroup, subGroup: VisualSubGroup, date: Date) => void;
   handleShiftDrop: (item: DragItem, target: ShiftDropTarget) => void;
   handleEmployeeDrop: (shiftId: string, dragItem: EmployeeDragItem) => void;
-  setActiveSubGroup: (subGroup: { id: string; name: string; groupName: string } | null) => void;
-  setIsRenameOpen: (open: boolean) => void;
-  setIsArchiveOpen: (open: boolean) => void;
   getSubGroupTemplateLabel: (subGroup: VisualSubGroup) => string | null;
-  /** Why Rename / Archive are unavailable right now, or null when they are. */
-  subGroupActionsBlockedReason: string | null;
   /** True when >1 sub-department (or all) is in scope, so colliding subgroup names show their sub-department. */
   isMultiSubDepartmentView: boolean;
 
@@ -634,11 +608,7 @@ const GroupSection: React.FC<GroupSectionProps> = ({
   handleAddShift,
   handleShiftDrop,
   handleEmployeeDrop,
-  setActiveSubGroup,
-  setIsRenameOpen,
-  setIsArchiveOpen,
   getSubGroupTemplateLabel,
-  subGroupActionsBlockedReason,
   isMultiSubDepartmentView,
   isInitiallyCollapsed,
   onToggleCollapse,
@@ -885,13 +855,6 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                   subGroup.subDepartmentName &&
                   (isMultiSubDepartmentView || duplicateSubGroupNames.has(subGroup.name.trim().toLowerCase())),
                 );
-                const canMutateSubGroup =
-                  !hasFixedSubgroup(group) &&
-                  !isLockedSubgroup(subGroup) &&
-                  !group.isUnassigned &&
-                  !group.archived &&
-                  !subGroup.archived &&
-                  isValidUuid(subGroup.id);
                 return (
                   <>
                     <div role="cell" className="sticky left-0 z-20 border-r border-slate-300 dark:border-border px-4 py-3 sticky-subgroup-cell shadow-[2px_0_6px_-2px_rgba(0,0,0,0.15)] transition-colors group">
@@ -917,57 +880,6 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                             </span>
                           )}
                         </div>
-                        {/* Office's locked Administration subgroup (system_key) cannot be renamed or archived. */}
-                        {canMutateSubGroup && (
-                        <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Actions for subgroup ${subGroup.name}`}
-                            className="h-9 w-9 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start" className="w-56 bg-gray-900 border-gray-800">
-                          {subGroupActionsBlockedReason && (
-                            <p className="px-2 py-1.5 text-[11px] text-gray-400 leading-snug">{subGroupActionsBlockedReason}</p>
-                          )}
-                          <DropdownMenuItem
-                            className="gap-2 focus:bg-white/5 cursor-pointer"
-                            disabled={!!subGroupActionsBlockedReason}
-                            onClick={() => {
-                              setActiveSubGroup({
-                                id: subGroup.id,
-                                name: subGroup.name,
-                                groupName: group.name,
-                              });
-                              setIsRenameOpen(true);
-                            }}
-                          >
-                            <Edit2 className="h-3.5 w-3.5" />
-                            Rename
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator className="bg-white/10" />
-                          <DropdownMenuItem
-                            className="gap-2 text-amber-400 focus:text-amber-300 focus:bg-amber-500/10 cursor-pointer"
-                            disabled={!!subGroupActionsBlockedReason}
-                            onClick={() => {
-                              setActiveSubGroup({
-                                id: subGroup.id,
-                                name: subGroup.name,
-                                groupName: group.name,
-                              });
-                              setIsArchiveOpen(true);
-                            }}
-                          >
-                            <Archive className="h-3.5 w-3.5" />
-                            Archive
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                        )}
                     </div>
                   </div>
 
@@ -1483,13 +1395,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   const [isEmergencyAlertOpen, setIsEmergencyAlertOpen] = useState(false);
   const [emergencyAlertMessage] = useState('');
 
-  // ==================== SUB-GROUP ACTIONS STATE ====================
-  const [activeSubGroup, setActiveSubGroup] = useState<{ id: string; name: string; groupName: string } | null>(null);
-  const [isRenameOpen, setIsRenameOpen] = useState(false);
-  const [isArchiveOpen, setIsArchiveOpen] = useState(false);
-
-  const archiveSubGroupMutation = useArchiveSubGroup();
-  const renameSubGroupMutation = useRenameSubGroup();
 
 
 
@@ -1569,19 +1474,7 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
     }
   );
 
-  // Sub-group Rename / Archive act on ONE sub-department's list. Require exactly
-  // one sub-department in scope so we never silently target one team out of many.
-  const singleSubDepartmentId = soleId(selectedSubDepartmentIds);
   const isMultiSubDepartmentView = selectedSubDepartmentIds.length !== 1;
-  const subGroupActionsBlockedReason = useMemo((): string | null => {
-    if (!organizationId) {
-      return 'Choose an organisation to change its sub-groups.';
-    }
-    if (!singleSubDepartmentId) {
-      return 'Choose one sub-department in the scope filter to change its sub-groups.';
-    }
-    return null;
-  }, [organizationId, singleSubDepartmentId]);
 
   // Surface only roster fetch errors to the console. Earlier diagnostic logs
   // here mapped over the entire roster structures array on every effect run,
@@ -2180,11 +2073,7 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
                   handleAddShift={handleAddShift}
                   handleShiftDrop={handleShiftDrop}
                   handleEmployeeDrop={handleEmployeeDrop}
-                  setActiveSubGroup={setActiveSubGroup}
-                  setIsRenameOpen={setIsRenameOpen}
-                  setIsArchiveOpen={setIsArchiveOpen}
                   getSubGroupTemplateLabel={getSubGroupTemplateLabel}
-                  subGroupActionsBlockedReason={subGroupActionsBlockedReason}
                   isMultiSubDepartmentView={isMultiSubDepartmentView}
                   isInitiallyCollapsed={effectiveCollapsed.has(group.id)}
                   onToggleCollapse={handleToggleGroupCollapse}
@@ -2325,29 +2214,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
 
 
 
-      {/* SubGroup Actions Dialogs — write straight to `shift_subgroups` */}
-      {activeSubGroup && (
-        <>
-          <RenameSubGroupDialog
-            currentName={activeSubGroup.name}
-            groupName={activeSubGroup.groupName}
-            isOpen={isRenameOpen}
-            onOpenChange={setIsRenameOpen}
-            onRename={async (newName) => {
-              await renameSubGroupMutation.mutateAsync({ id: activeSubGroup.id, newName });
-            }}
-          />
-          <ArchiveSubGroupDialog
-            subGroupName={activeSubGroup.name}
-            groupName={activeSubGroup.groupName}
-            isOpen={isArchiveOpen}
-            onOpenChange={setIsArchiveOpen}
-            onConfirm={async () => {
-              await archiveSubGroupMutation.mutateAsync({ id: activeSubGroup.id, name: activeSubGroup.name });
-            }}
-          />
-        </>
-      )}
 
       {/* DnD Assign Compliance Modal — only rendered when NOT using centralized parent handler */}
       {!onAssignShift && pendingDndAssign && (

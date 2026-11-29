@@ -45,8 +45,12 @@ export const SubgroupsSettings: React.FC<Props> = ({ groups }) => {
             <div>
                 <h3 className="text-[14px] font-semibold text-foreground">Subgroups</h3>
                 <p className="text-[13px] text-muted-foreground mt-1">
-                    Each sub-department keeps its own subgroups under the groups above.
+                    Each sub-department keeps its own subgroups under the groups above. Every template
+                    and roster in that sub-department shows exactly these.
                 </p>
+                {!canManage && (
+                    <p className="text-[11px] text-muted-foreground mt-2">Only your organisation's Administrator can change subgroups.</p>
+                )}
             </div>
 
             <div className="space-y-4">

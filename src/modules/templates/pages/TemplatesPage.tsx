@@ -48,14 +48,9 @@ const TemplatesPage: React.FC = () => {
     createTemplate,
     saveTemplate,
     deleteTemplate,
-    duplicateTemplate,
     updateTemplateStatus,
     renameTemplate,
     setCurrentTemplate,
-    addLocalSubgroup,
-    updateLocalSubgroup,
-    deleteLocalSubgroup,
-    cloneLocalSubgroup,
     addLocalShift,
     updateLocalShift,
     deleteLocalShift,
@@ -337,10 +332,6 @@ const TemplatesPage: React.FC = () => {
                 isSaving={isSaving}
                 hasUnsavedChanges={hasUnsavedChanges}
                 onBack={handleBack}
-                onAddSubgroup={addLocalSubgroup}
-                onUpdateSubgroup={updateLocalSubgroup}
-                onDeleteSubgroup={deleteLocalSubgroup}
-                onCloneSubgroup={cloneLocalSubgroup}
                 onAddShift={addLocalShift}
                 onUpdateShift={updateLocalShift}
                 onDeleteShift={deleteLocalShift}
@@ -357,7 +348,6 @@ const TemplatesPage: React.FC = () => {
                 onSelectTemplate={handleSelectTemplate}
                 onOpenTemplate={handleOpenTemplate}
                 onCreateTemplate={() => setCreateDialogOpen(true)}
-                onDuplicateTemplate={canEdit ? duplicateTemplate : undefined}
                 onDeleteTemplate={deleteTemplate}
                 onRenameTemplate={canEdit ? renameTemplate : undefined}
                 onArchiveTemplate={handleArchiveTemplate}

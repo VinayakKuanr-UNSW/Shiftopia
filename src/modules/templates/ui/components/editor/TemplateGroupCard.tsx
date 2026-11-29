@@ -2,9 +2,8 @@
 // A card component representing a single template group (e.g., Convention Centre)
 
 import React from 'react';
-import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/modules/core/lib/utils';
-import { Button } from '@/modules/core/ui/primitives/button';
 import {
     Collapsible,
     CollapsibleContent,
@@ -19,10 +18,9 @@ interface TemplateGroupCardProps {
     group: Group;
     isExpanded?: boolean;
     onToggleExpand?: () => void;
-    onAddSubgroup?: () => void;
     renderSubgroups?: (group: Group) => React.ReactNode;
     className?: string;
-    /** Shown under the subgroup count, e.g. why Office offers no "Add subgroup". */
+    /** Shown under the subgroup count, e.g. that Office holds one fixed subgroup. */
     note?: string;
 }
 
@@ -30,7 +28,6 @@ export function TemplateGroupCard({
     group,
     isExpanded = true,
     onToggleExpand,
-    onAddSubgroup,
     renderSubgroups,
     className,
     note,
@@ -40,7 +37,6 @@ export function TemplateGroupCard({
     const config = {
         gradient: 'from-[rgb(var(--gc)/0.3)] via-[rgb(var(--gc)/0.1)] to-transparent dark:from-[rgb(var(--gc)/0.2)] dark:via-[rgb(var(--gc)/0.1)]',
         border: GROUP_TONE.border,
-        badge: `bg-[rgb(var(--gc)/0.2)] ${GROUP_TONE.text} border-[rgb(var(--gc)/0.3)]`,
         icon: React.createElement(group.systemKey === 'office' ? Briefcase : Layers, { className: 'h-5 w-5' }),
     };
 
@@ -60,13 +56,7 @@ export function TemplateGroupCard({
                     className
                 )}
             >
-                {/* Header.
-                    The trigger used to be a `div role="button"` wrapping the whole
-                    row — which meant (a) Space never toggled it, because a div
-                    fires no synthetic click, and (b) the Add Subgroup button was
-                    nested INSIDE a control, invalid HTML held together by
-                    stopPropagation. Trigger and action are now siblings, and the
-                    trigger is a real <button>. */}
+                {/* Header: a real <button> trigger, so Space toggles it. */}
                 <div className="flex items-center gap-2 p-2 pl-3 sm:p-3 sm:pl-4">
                     <CollapsibleTrigger asChild>
                         <button
@@ -93,18 +83,6 @@ export function TemplateGroupCard({
                             </div>
                         </button>
                     </CollapsibleTrigger>
-
-                    {onAddSubgroup && (
-                        <Button
-                            variant="ghost"
-                            onClick={onAddSubgroup}
-                            aria-label={`Add subgroup to ${group.name}`}
-                            className={cn('shrink-0 hover:bg-muted font-semibold h-11 min-h-[44px] px-3', config.badge)}
-                        >
-                            <Plus className="h-4 w-4 sm:mr-1" aria-hidden="true" />
-                            <span className="hidden sm:inline">Subgroup</span>
-                        </Button>
-                    )}
                 </div>
 
                 {/* Content */}
@@ -113,17 +91,7 @@ export function TemplateGroupCard({
                         {group.subGroups.length === 0 ? (
                             <div className="text-center py-8 text-slate-600 dark:text-slate-300">
                                 <p className="text-[13px] font-medium">No subgroups yet</p>
-                                {onAddSubgroup && (
-                                    <Button
-                                        variant="outline"
-                                        onClick={onAddSubgroup}
-                                        aria-label={`Add first subgroup to ${group.name}`}
-                                        className="mt-3 font-semibold h-11 min-h-[44px] px-4 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200"
-                                    >
-                                        <Plus className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                                        Add first subgroup
-                                    </Button>
-                                )}
+                                <p className="mt-1 text-[11px]">An Administrator adds them in Settings.</p>
                             </div>
                         ) : (
                             renderSubgroups?.(group)

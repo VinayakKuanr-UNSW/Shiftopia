@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { SubGroup, Template, TemplateShift } from '../templates.types';
-import { deepClone, generateTempId } from '../templates.types';
+import type { TemplateShift } from '../templates.types';
+import { generateTempId } from '../templates.types';
 
-describe('template cloning property fidelity', () => {
+describe('template shift cloning property fidelity', () => {
   const sampleShift: TemplateShift = {
     id: 'orig-shift-1',
     name: 'AM Specialist',
@@ -27,42 +27,6 @@ describe('template cloning property fidelity', () => {
     targetRequiresFlexible: true,
     breakStart: '12:00',
     breakEnd: '12:30',
-  };
-
-  const sampleSubGroup: SubGroup = {
-    id: 'orig-sg-1',
-    name: 'AM Base',
-    description: 'Morning core setup crew',
-    sortOrder: 0,
-    shifts: [sampleShift],
-  };
-
-  const sampleTemplate: Template = {
-    id: 'tmpl-100',
-    name: 'Weekly Operations Base',
-    description: 'Standard operational template',
-    status: 'published',
-    organizationId: 'org-1',
-    departmentId: 'dept-1',
-    subDepartmentId: 'subdept-1',
-    publishedMonth: '2026-10',
-    startDate: '2026-10-01',
-    endDate: '2026-10-31',
-    isBaseTemplate: true,
-    isActive: true,
-    version: 3,
-    appliedCount: 5,
-    createdAt: '2026-09-01T00:00:00Z',
-    updatedAt: '2026-09-15T00:00:00Z',
-    groups: [
-      {
-        id: 'g-1',
-        name: 'Convention',
-        color: 'blue',
-        sortOrder: 0,
-        subGroups: [sampleSubGroup],
-      },
-    ],
   };
 
   describe('single shift cloning', () => {
@@ -195,105 +159,6 @@ describe('template cloning property fidelity', () => {
               : null;
 
       expect(resolvedDayOfWeek2).toBe(0);
-    });
-  });
-
-  describe('subgroup cloning', () => {
-    it('clones subgroup and all child shifts with all properties intact', () => {
-      const clonedSubGroup: SubGroup = {
-        ...deepClone(sampleSubGroup),
-        id: generateTempId('subgroup'),
-        name: `${sampleSubGroup.name} (Copy)`,
-        description: sampleSubGroup.description,
-        sortOrder: 1,
-        shifts: sampleSubGroup.shifts.map((s, idx) => ({
-          ...s,
-          id: generateTempId('shift'),
-          sortOrder: idx,
-          skills: [...(s.skills || [])],
-          licenses: [...(s.licenses || [])],
-          siteTags: [...(s.siteTags || [])],
-          eventTags: [...(s.eventTags || [])],
-          dayOfWeek: s.dayOfWeek !== undefined ? s.dayOfWeek : null,
-          targetEmploymentType: s.targetEmploymentType ?? null,
-          targetRequiresFlexible: s.targetRequiresFlexible ?? false,
-        })),
-      };
-
-      expect(clonedSubGroup.id).not.toBe(sampleSubGroup.id);
-      expect(clonedSubGroup.name).toBe('AM Base (Copy)');
-      expect(clonedSubGroup.description).toBe(sampleSubGroup.description);
-      expect(clonedSubGroup.shifts).toHaveLength(1);
-
-      const clonedChildShift = clonedSubGroup.shifts[0];
-      expect(clonedChildShift.id).not.toBe(sampleShift.id);
-      expect(clonedChildShift.roleId).toBe('role-123');
-      expect(clonedChildShift.dayOfWeek).toBe(3);
-      expect(clonedChildShift.targetEmploymentType).toBe('PT');
-      expect(clonedChildShift.targetRequiresFlexible).toBe(true);
-      expect(clonedChildShift.skills).toEqual(sampleShift.skills);
-      expect(clonedChildShift.breakStart).toBe('12:00');
-      expect(clonedChildShift.breakEnd).toBe('12:30');
-      expect(clonedChildShift.skills).not.toBe(sampleShift.skills);
-    });
-  });
-
-  describe('template duplication', () => {
-    it('preserves repeat date range, active state, and target_requires_flexible without fallbacks', () => {
-      // Test the duplication mapping
-      const duplicatedTemplateRow = {
-        name: `${sampleTemplate.name} (Copy)`,
-        description: sampleTemplate.description,
-        organization_id: sampleTemplate.organizationId,
-        department_id: sampleTemplate.departmentId,
-        sub_department_id: sampleTemplate.subDepartmentId,
-        published_month: sampleTemplate.publishedMonth || null,
-        start_date: sampleTemplate.startDate || null,
-        end_date: sampleTemplate.endDate || null,
-        published_at: null,
-        published_by: null,
-        is_base_template: sampleTemplate.isBaseTemplate ?? false,
-        is_active: sampleTemplate.isActive ?? true,
-        status: 'draft',
-        version: 1,
-      };
-
-      // Repeat over a range MUST be copied
-      expect(duplicatedTemplateRow.published_month).toBe('2026-10');
-      expect(duplicatedTemplateRow.start_date).toBe('2026-10-01');
-      expect(duplicatedTemplateRow.end_date).toBe('2026-10-31');
-      expect(duplicatedTemplateRow.status).toBe('draft');
-      expect(duplicatedTemplateRow.is_base_template).toBe(true);
-      expect(duplicatedTemplateRow.is_active).toBe(true);
-
-      // Child shift mapping inside duplicateTemplate
-      const shiftToInsert = {
-        subgroup_id: 'new-subgroup-id',
-        name: sampleShift.name || null,
-        role_id: sampleShift.roleId || null,
-        role_name: sampleShift.roleName || null,
-        remuneration_level: sampleShift.remunerationLevel ?? null,
-        remuneration_level_name: sampleShift.remunerationLevelName || null,
-        start_time: sampleShift.startTime,
-        end_time: sampleShift.endTime,
-        paid_break_minutes: sampleShift.paidBreakDuration ?? 0,
-        unpaid_break_minutes: sampleShift.unpaidBreakDuration ?? 0,
-        required_skills: [...(sampleShift.skills || [])],
-        required_licenses: [...(sampleShift.licenses || [])],
-        site_tags: [...(sampleShift.siteTags || [])],
-        event_tags: [...(sampleShift.eventTags || [])],
-        notes: sampleShift.notes || null,
-        sort_order: 0,
-        day_of_week: sampleShift.dayOfWeek !== undefined ? sampleShift.dayOfWeek : null,
-        target_employment_type: sampleShift.targetEmploymentType,
-        target_requires_flexible: sampleShift.targetRequiresFlexible ?? false,
-      };
-
-      expect(shiftToInsert.target_employment_type).toBe('PT');
-      expect(shiftToInsert.target_requires_flexible).toBe(true);
-      expect(shiftToInsert.day_of_week).toBe(3);
-      expect(shiftToInsert.site_tags).toEqual(['Loading Dock', 'Hall 1']);
-      expect(shiftToInsert.event_tags).toEqual(['Major Event', 'Bump-in']);
     });
   });
 });

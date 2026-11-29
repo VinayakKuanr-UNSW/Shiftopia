@@ -10,7 +10,6 @@ import {
   Briefcase,
   Wand2,
   Hand,
-  FolderPlus,
   Filter,
 } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, addMonths } from 'date-fns';
@@ -36,11 +35,6 @@ import {
 const RosterTemplatesDialog = lazy(() =>
   import('@/modules/rosters/ui/dialogs/RosterTemplatesDialog').then((m) => ({
     default: m.RosterTemplatesDialog,
-  })),
-);
-const CentralAddSubGroupDialog = lazy(() =>
-  import('@/modules/rosters/ui/dialogs/CentralAddSubGroupDialog').then((m) => ({
-    default: m.CentralAddSubGroupDialog,
   })),
 );
 import { useRosterStructure } from '../../state/useRosterStructure';
@@ -70,7 +64,7 @@ interface RosterFunctionBarProps {
 
   /**
    * The department / sub-department, ONLY when the scope names exactly one
-   * (soleId). Templates and Add Subgroup act on one roster, so with several in
+   * (soleId). Templates act on one roster, so with several in
    * scope they must not pick the first one silently.
    */
   selectedDepartmentId?: string | null;
@@ -154,9 +148,8 @@ export const RosterFunctionBar: React.FC<RosterFunctionBarProps> = ({
   );
 
   const [isTemplatesDialogOpen, setIsTemplatesDialogOpen] = useState(false);
-  const [isAddSubGroupOpen, setIsAddSubGroupOpen] = useState(false);
   // Auto-Schedule works over the whole scope (queryFilters), so any department
-  // will do; Templates / Add Subgroup need exactly one (selectedDepartmentId).
+  // will do; Templates need exactly one (selectedDepartmentId).
   const hasDepartmentInScope = selectedDepartmentIds.length > 0;
 
   // Templates applied to the selected day's roster — the blue badge. Only
@@ -251,17 +244,6 @@ export const RosterFunctionBar: React.FC<RosterFunctionBarProps> = ({
             />
 
             {/* ── Planning group ─────────────────────────────────────── */}
-            {activeMode === 'group' && (
-              <ToolbarIconButton
-                icon={<FolderPlus className="h-5 w-5" />}
-                tooltip={!canEdit
-                  ? VIEW_ONLY_TIP
-                  : selectedSubDepartmentId ? "Add Subgroup" : "Add Subgroup — select one sub-department first"}
-                onClick={() => setIsAddSubGroupOpen(true)}
-                variant="emerald"
-                disabled={!selectedSubDepartmentId || !canEdit}
-              />
-            )}
             <ToolbarIconButton
               icon={<Wand2 className="h-5 w-5" />}
               tooltip={!canEdit
@@ -366,20 +348,6 @@ export const RosterFunctionBar: React.FC<RosterFunctionBarProps> = ({
             organizationId={selectedOrganizationId ?? null}
             departmentId={selectedDepartmentId ?? null}
             subDepartmentId={selectedSubDepartmentId ?? null}
-            selectedDate={selectedDate}
-          />
-        </Suspense>
-      )}
-
-      {/* Centralized Add Subgroup Dialog */}
-      {isAddSubGroupOpen && selectedOrganizationId && selectedDepartmentId && (
-        <Suspense fallback={null}>
-          <CentralAddSubGroupDialog
-            open={isAddSubGroupOpen}
-            onOpenChange={setIsAddSubGroupOpen}
-            organizationId={selectedOrganizationId}
-            departmentId={selectedDepartmentId}
-            subDepartmentId={selectedSubDepartmentId || null}
             selectedDate={selectedDate}
           />
         </Suspense>

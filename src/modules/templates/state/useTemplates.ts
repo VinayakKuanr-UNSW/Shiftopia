@@ -9,14 +9,12 @@ import { formatInTimezone } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
 import {
   Template,
-  SubGroup,
   TemplateShift,
   CreateTemplateInput,
   SaveTemplateResult,
   VersionCheckResult,
   dbTemplateToFrontend,
   frontendToDbGroups,
-  normalizeRemunerationLevel,
   validateTemplateName,
   validateShift,
   sanitizeString,
@@ -107,25 +105,10 @@ interface UseTemplatesReturn {
   saveTemplate: () => Promise<boolean>;
   renameTemplate: (id: string, newName: string) => Promise<boolean>;
   deleteTemplate: (id: string) => Promise<boolean>;
-  duplicateTemplate: (id: string) => Promise<Template | null>;
   updateTemplateStatus: (id: string, status: string) => Promise<boolean>;
 
   // Local editing
   setCurrentTemplate: (template: Template | null) => void;
-  addLocalSubgroup: (groupId: string | number, name: string) => void;
-  updateLocalSubgroup: (
-    groupId: string | number,
-    subgroupId: string | number,
-    updates: Partial<SubGroup>
-  ) => void;
-  deleteLocalSubgroup: (
-    groupId: string | number,
-    subgroupId: string | number
-  ) => void;
-  cloneLocalSubgroup: (
-    groupId: string | number,
-    subgroupId: string | number
-  ) => void;
   addLocalShift: (
     groupId: string | number,
     subgroupId: string | number,
@@ -449,150 +432,6 @@ export function useTemplates(): UseTemplatesReturn {
      LOCAL EDITING
      ============================================================ */
 
-
-  const addLocalSubgroup = useCallback(
-    (groupId: string | number, name: string) => {
-      const sanitizedName = sanitizeString(name);
-      if (!sanitizedName) {
-        toast({
-          title: 'Invalid name',
-          description: 'Subgroup name cannot be empty',
-          variant: 'destructive',
-        });
-        return;
-      }
-
-      setLocalTemplate((prev) => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          groups: prev.groups.map((g) => {
-            if (g.id !== groupId) return g;
-
-            if (
-              g.subGroups.some(
-                (sg) => sg.name.toLowerCase() === sanitizedName.toLowerCase()
-              )
-            ) {
-              toast({
-                title: 'Duplicate name',
-                description: `A subgroup named "${sanitizedName}" already exists`,
-                variant: 'destructive',
-              });
-              return g;
-            }
-
-            return {
-              ...g,
-              subGroups: [
-                ...g.subGroups,
-                {
-                  id: generateTempId('subgroup'),
-                  name: sanitizedName,
-                  shifts: [],
-                  sortOrder: g.subGroups.length,
-                },
-              ],
-            };
-          }),
-        };
-      });
-      setHasUnsavedChanges(true);
-    },
-    [toast]
-  );
-
-  const updateLocalSubgroup = useCallback(
-    (
-      groupId: string | number,
-      subgroupId: string | number,
-      updates: Partial<SubGroup>
-    ) => {
-      if (updates.name) updates.name = sanitizeString(updates.name);
-
-      setLocalTemplate((prev) => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          groups: prev.groups.map((g) => {
-            if (g.id !== groupId) return g;
-            return {
-              ...g,
-              subGroups: g.subGroups.map((sg) =>
-                sg.id === subgroupId ? { ...sg, ...updates } : sg
-              ),
-            };
-          }),
-        };
-      });
-      setHasUnsavedChanges(true);
-    },
-    []
-  );
-
-  const deleteLocalSubgroup = useCallback(
-    (groupId: string | number, subgroupId: string | number) => {
-      setLocalTemplate((prev) => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          groups: prev.groups.map((g) => {
-            if (g.id !== groupId) return g;
-            return {
-              ...g,
-              subGroups: g.subGroups.filter((sg) => sg.id !== subgroupId),
-            };
-          }),
-        };
-      });
-      setHasUnsavedChanges(true);
-    },
-    []
-  );
-
-  const cloneLocalSubgroup = useCallback(
-    (groupId: string | number, subgroupId: string | number) => {
-      setLocalTemplate((prev) => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          groups: prev.groups.map((g) => {
-            if (g.id !== groupId) return g;
-
-            const original = g.subGroups.find((sg) => sg.id === subgroupId);
-            if (!original) return g;
-
-            const cloned: SubGroup = {
-              ...deepClone(original),
-              id: generateTempId('subgroup'),
-              name: `${original.name} (Copy)`,
-              description: original.description,
-              sortOrder: g.subGroups.length,
-              shifts: original.shifts.map((s, idx) => ({
-                ...s,
-                id: generateTempId('shift'),
-                sortOrder: idx,
-                skills: [...(s.skills || [])],
-                licenses: [...(s.licenses || [])],
-                siteTags: [...(s.siteTags || [])],
-                eventTags: [...(s.eventTags || [])],
-                dayOfWeek: s.dayOfWeek !== undefined ? s.dayOfWeek : null,
-                targetEmploymentType: s.targetEmploymentType ?? null,
-                targetRequiresFlexible: s.targetRequiresFlexible ?? false,
-              })),
-            };
-
-            return {
-              ...g,
-              subGroups: [...g.subGroups, cloned],
-            };
-          }),
-        };
-      });
-      setHasUnsavedChanges(true);
-    },
-    []
-  );
 
   const addLocalShift = useCallback(
     (
@@ -972,166 +811,6 @@ export function useTemplates(): UseTemplatesReturn {
   );
 
   /* ============================================================
-     DUPLICATE TEMPLATE
-     ============================================================ */
-
-  const duplicateTemplate = useCallback(
-    async (id: string): Promise<Template | null> => {
-      log('network', `📤 Duplicating template ${id}...`);
-      safeSetState(setIsLoading, true);
-
-      try {
-        const user = await getAuthenticatedUser();
-
-        // Fetch original
-        const original = await fetchTemplate(id);
-        if (!original) {
-          throw new Error('Template not found');
-        }
-
-        // Generate unique name
-        const baseName = original.name.replace(/\s\((Copy|v)\s?\d*\)$/i, '');
-        let newName = `${baseName} (Copy)`;
-        let counter = 1;
-
-        while (templates.some((t) => t.name.toLowerCase() === newName.toLowerCase())) {
-          counter++;
-          newName = `${baseName} (Copy ${counter})`;
-        }
-
-        // Create template
-        const { data: newTemplate, error: templateErr } = await supabase
-          .from('roster_templates')
-          .insert({
-            name: newName,
-            description: original.description,
-            organization_id: original.organizationId,
-            department_id: original.departmentId,
-            sub_department_id: original.subDepartmentId,
-            published_month: original.publishedMonth || null,
-            start_date: original.startDate || null,
-            end_date: original.endDate || null,
-            published_at: null,    // Clear pub info
-            published_by: null,    // Clear pub info
-            is_base_template: original.isBaseTemplate ?? false,
-            is_active: original.isActive ?? true,
-            status: 'draft',
-            created_by: user.id,
-            last_edited_by: user.id,
-            version: 1,
-          })
-          .select()
-          .single();
-
-        if (templateErr) throw templateErr;
-
-        // The insert trigger seeds the organisation's groups (and Office ›
-        // Administration). The copy takes the original's own instead; keeping
-        // both would break the one-row-per-group key.
-        const { error: seedErr } = await supabase
-          .from('template_groups')
-          .delete()
-          .eq('template_id', newTemplate.id);
-        if (seedErr) throw seedErr;
-
-        // Clone groups
-        for (const group of original.groups) {
-          if (!group.groupId) throw new Error(`The group "${group.name}" is not on the organisation's list.`);
-          const { data: newGroup, error: groupErr } = await supabase
-            .from('template_groups')
-            .insert({
-              template_id: newTemplate.id,
-              group_id: group.groupId,
-              name: group.name,
-              description: group.description,
-              color: group.color,
-              icon: group.icon,
-              sort_order: group.sortOrder,
-            })
-            .select()
-            .single();
-
-          if (groupErr) throw groupErr;
-
-          // Clone subgroups
-          for (const subgroup of group.subGroups) {
-            if (!subgroup.subgroupId) throw new Error(`The subgroup "${subgroup.name}" is not on the sub-department's list.`);
-            const { data: newSubgroup, error: sgErr } = await supabase
-              .from('template_subgroups')
-              .insert({
-                group_id: newGroup.id,
-                subgroup_id: subgroup.subgroupId,
-                name: subgroup.name,
-                description: subgroup.description,
-                sort_order: subgroup.sortOrder,
-              })
-              .select()
-              .single();
-
-            if (sgErr) throw sgErr;
-
-            // Clone shifts
-            if (subgroup.shifts.length > 0) {
-              const shiftsToInsert = subgroup.shifts.map((s, idx) => ({
-                subgroup_id: newSubgroup.id,
-                name: s.name || null,
-                role_id: s.roleId || (s as any).role_id || null,
-                role_name: s.roleName || (s as any).role_name || null,
-                remuneration_level: normalizeRemunerationLevel(s.remunerationLevel ?? (s as any).remuneration_level),
-                remuneration_level_name: s.remunerationLevelName || (s as any).remuneration_level_name || null,
-                start_time: s.startTime || (s as any).start_time,
-                end_time: s.endTime || (s as any).end_time,
-                paid_break_minutes: s.paidBreakDuration ?? (s as any).paid_break_minutes ?? 0,
-                unpaid_break_minutes: s.unpaidBreakDuration ?? (s as any).unpaid_break_minutes ?? 0,
-                break_start: s.breakStart ?? (s as any).break_start ?? null,
-                break_end: s.breakEnd ?? (s as any).break_end ?? null,
-                unpaid_breaks: s.unpaidBreaks ?? (s as any).unpaid_breaks ?? [],
-                required_skills: [...(s.skills || (s as any).required_skills || [])],
-                required_licenses: [...(s.licenses || (s as any).required_licenses || [])],
-                site_tags: [...(s.siteTags || (s as any).site_tags || [])],
-                event_tags: [...(s.eventTags || (s as any).event_tags || [])],
-                notes: s.notes || (s as any).notes || null,
-                sort_order: idx,
-                day_of_week: s.dayOfWeek !== undefined ? s.dayOfWeek : ((s as any).day_of_week !== undefined ? (s as any).day_of_week : null),
-                target_employment_type: (s.targetEmploymentType || (s as any).target_employment_type)!,
-                target_requires_flexible: s.targetRequiresFlexible ?? (s as any).target_requires_flexible ?? false,
-              }));
-
-              await supabase.from('template_shifts').insert(shiftsToInsert);
-            }
-          }
-        }
-
-        // Fetch complete duplicate
-        const duplicated = await fetchTemplate(newTemplate.id);
-
-        if (duplicated) {
-          safeSetState(setTemplates, (prev) => [duplicated, ...prev]);
-        }
-
-        toast({
-          title: 'Template duplicated',
-          description: `Created "${newName}"`,
-        });
-
-        log('success', '✅ Duplicate complete');
-        return duplicated;
-      } catch (err: any) {
-        log('error', `Duplicate failed: ${err.message}`);
-        toast({
-          title: 'Failed to duplicate',
-          description: err.message,
-          variant: 'destructive',
-        });
-        return null;
-      } finally {
-        safeSetState(setIsLoading, false);
-      }
-    },
-    [templates, getAuthenticatedUser, fetchTemplate, safeSetState, toast]
-  );
-
-  /* ============================================================
      VALIDATION HELPERS
      ============================================================ */
 
@@ -1274,16 +953,11 @@ export function useTemplates(): UseTemplatesReturn {
     createTemplate,
     saveTemplate,
     deleteTemplate,
-    duplicateTemplate,
     updateTemplateStatus,
     renameTemplate,
 
     // Local editing
     setCurrentTemplate,
-    addLocalSubgroup,
-    updateLocalSubgroup,
-    deleteLocalSubgroup,
-    cloneLocalSubgroup,
     addLocalShift,
     updateLocalShift,
     deleteLocalShift,
