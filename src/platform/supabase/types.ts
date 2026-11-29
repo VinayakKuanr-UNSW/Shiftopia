@@ -1254,51 +1254,6 @@ export type Database = {
           },
         ]
       }
-      casual_fairness_ledger: {
-        Row: {
-          actual_hours: number
-          computed_at: string
-          confidence: number
-          debt_hours: number
-          employee_id: string
-          expected_hours: number
-          metric: string
-          opportunity_count: number
-          organization_id: string
-          run_id: string
-          window_end: string
-          window_start: string
-        }
-        Insert: {
-          actual_hours: number
-          computed_at?: string
-          confidence: number
-          debt_hours: number
-          employee_id: string
-          expected_hours: number
-          metric: string
-          opportunity_count: number
-          organization_id: string
-          run_id: string
-          window_end: string
-          window_start: string
-        }
-        Update: {
-          actual_hours?: number
-          computed_at?: string
-          confidence?: number
-          debt_hours?: number
-          employee_id?: string
-          expected_hours?: number
-          metric?: string
-          opportunity_count?: number
-          organization_id?: string
-          run_id?: string
-          window_end?: string
-          window_start?: string
-        }
-        Relationships: []
-      }
       cancellation_history: {
         Row: {
           cancelled_at: string | null
@@ -1369,6 +1324,66 @@ export type Database = {
           sort_order?: number
         }
         Relationships: []
+      }
+      casual_fairness_ledger: {
+        Row: {
+          actual_hours: number
+          computed_at: string
+          confidence: number
+          debt_hours: number
+          employee_id: string
+          expected_hours: number
+          metric: string
+          opportunity_count: number
+          organization_id: string
+          run_id: string
+          window_end: string
+          window_start: string
+        }
+        Insert: {
+          actual_hours: number
+          computed_at?: string
+          confidence: number
+          debt_hours: number
+          employee_id: string
+          expected_hours: number
+          metric: string
+          opportunity_count: number
+          organization_id: string
+          run_id: string
+          window_end: string
+          window_start: string
+        }
+        Update: {
+          actual_hours?: number
+          computed_at?: string
+          confidence?: number
+          debt_hours?: number
+          employee_id?: string
+          expected_hours?: number
+          metric?: string
+          opportunity_count?: number
+          organization_id?: string
+          run_id?: string
+          window_end?: string
+          window_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "casual_fairness_ledger_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "casual_fairness_ledger_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       certifications: {
         Row: {
@@ -1875,8 +1890,9 @@ export type Database = {
           amount: number
           code: string
           created_at: string
-          effective_from: string
           id: string
+          notes: string | null
+          rate_card_id: string
           source: string | null
           unit: string
         }
@@ -1884,8 +1900,9 @@ export type Database = {
           amount: number
           code: string
           created_at?: string
-          effective_from: string
           id?: string
+          notes?: string | null
+          rate_card_id: string
           source?: string | null
           unit: string
         }
@@ -1893,69 +1910,100 @@ export type Database = {
           amount?: number
           code?: string
           created_at?: string
-          effective_from?: string
           id?: string
+          notes?: string | null
+          rate_card_id?: string
           source?: string | null
           unit?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "eba_allowance_rate_card_id_fkey"
+            columns: ["rate_card_id"]
+            isOneToOne: false
+            referencedRelation: "pay_rate_cards"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       eba_rate: {
         Row: {
           classification: string
           created_at: string
-          effective_from: string
           employment_basis: string
           id: string
+          is_manual_override: boolean
+          notes: string | null
           ordinary_hourly_rate: number
           paid_hourly_rate: number
+          rate_card_id: string
           source: string | null
         }
         Insert: {
           classification: string
           created_at?: string
-          effective_from: string
           employment_basis: string
           id?: string
+          is_manual_override?: boolean
+          notes?: string | null
           ordinary_hourly_rate: number
           paid_hourly_rate: number
+          rate_card_id: string
           source?: string | null
         }
         Update: {
           classification?: string
           created_at?: string
-          effective_from?: string
           employment_basis?: string
           id?: string
+          is_manual_override?: boolean
+          notes?: string | null
           ordinary_hourly_rate?: number
           paid_hourly_rate?: number
+          rate_card_id?: string
           source?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "eba_rate_rate_card_id_fkey"
+            columns: ["rate_card_id"]
+            isOneToOne: false
+            referencedRelation: "pay_rate_cards"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       eba_trainee_schedule: {
         Row: {
           created_at: string
-          effective_from: string
           label: string | null
           matrix: Json
+          rate_card_id: string
           source: string | null
         }
         Insert: {
           created_at?: string
-          effective_from: string
           label?: string | null
           matrix: Json
+          rate_card_id: string
           source?: string | null
         }
         Update: {
           created_at?: string
-          effective_from?: string
           label?: string | null
           matrix?: Json
+          rate_card_id?: string
           source?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "eba_trainee_schedule_rate_card_id_fkey"
+            columns: ["rate_card_id"]
+            isOneToOne: true
+            referencedRelation: "pay_rate_cards"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       employee_licenses: {
         Row: {
@@ -2416,6 +2464,58 @@ export type Database = {
         }
         Relationships: []
       }
+      fairness_opportunities: {
+        Row: {
+          captured_at: string
+          employee_id: string
+          extension_minutes: number
+          is_available: boolean
+          organization_id: string
+          shift_date: string
+          shift_id: string
+        }
+        Insert: {
+          captured_at?: string
+          employee_id: string
+          extension_minutes?: number
+          is_available: boolean
+          organization_id: string
+          shift_date: string
+          shift_id: string
+        }
+        Update: {
+          captured_at?: string
+          employee_id?: string
+          extension_minutes?: number
+          is_available?: boolean
+          organization_id?: string
+          shift_date?: string
+          shift_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fairness_opportunities_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fairness_opportunities_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fairness_opportunities_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       first_aid_appointments: {
         Row: {
           appointed_by: string | null
@@ -2549,6 +2649,35 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_broadcast_groups_with_stats"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      jurisdictions: {
+        Row: {
+          code: string
+          created_at: string
+          name: string
+          parent_code: string | null
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          name: string
+          parent_code?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          name?: string
+          parent_code?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jurisdictions_parent_code_fkey"
+            columns: ["parent_code"]
+            isOneToOne: false
+            referencedRelation: "jurisdictions"
+            referencedColumns: ["code"]
           },
         ]
       }
@@ -2882,15 +3011,16 @@ export type Database = {
           address: string | null
           branding: Json | null
           code: string | null
-          created_at: string | null
+          created_at: string
           email: string | null
           id: string
-          is_active: boolean | null
+          is_active: boolean
           jurisdiction: string
           logo_url: string | null
           name: string
           phone: string | null
-          updated_at: string | null
+          timezone: string
+          updated_at: string
           venue_lat: number | null
           venue_lon: number | null
           website: string | null
@@ -2899,15 +3029,16 @@ export type Database = {
           address?: string | null
           branding?: Json | null
           code?: string | null
-          created_at?: string | null
+          created_at?: string
           email?: string | null
           id?: string
-          is_active?: boolean | null
+          is_active?: boolean
           jurisdiction?: string
           logo_url?: string | null
           name: string
           phone?: string | null
-          updated_at?: string | null
+          timezone: string
+          updated_at?: string
           venue_lat?: number | null
           venue_lon?: number | null
           website?: string | null
@@ -2916,20 +3047,29 @@ export type Database = {
           address?: string | null
           branding?: Json | null
           code?: string | null
-          created_at?: string | null
+          created_at?: string
           email?: string | null
           id?: string
-          is_active?: boolean | null
+          is_active?: boolean
           jurisdiction?: string
           logo_url?: string | null
           name?: string
           phone?: string | null
-          updated_at?: string | null
+          timezone?: string
+          updated_at?: string
           venue_lat?: number | null
           venue_lon?: number | null
           website?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "organizations_jurisdiction_fkey"
+            columns: ["jurisdiction"]
+            isOneToOne: false
+            referencedRelation: "jurisdictions"
+            referencedColumns: ["code"]
+          },
+        ]
       }
       pay_periods: {
         Row: {
@@ -2964,79 +3104,156 @@ export type Database = {
         }
         Relationships: []
       }
-      planning_periods: {
+      pay_rate_card_loadings: {
         Row: {
+          annual_leave_loading: number
+          casual_loading: number
           created_at: string
-          created_by: string | null
-          department_id: string
-          end_date: string
-          id: string
-          organization_id: string
-          published_at: string | null
-          seeded_at: string | null
-          start_date: string
-          status: string
-          sub_department_ids: string[]
-          template_id: string | null
+          higher_duties_min_hours: number
+          meal_allowance_trigger_hours: number
+          min_engagement_minutes: number
+          min_engagement_public_holiday_minutes: number
+          min_engagement_sunday_minutes: number
+          min_engagement_training_minutes: number
+          night_loading_fri: number
+          night_loading_mon_thu: number
+          night_loading_sat_sun: number
+          ordinary_daily_cap_hours: number
+          overtime_after_multiplier: number
+          overtime_first_hours: number
+          overtime_first_multiplier: number
+          overtime_public_holiday_multiplier: number
+          public_holiday_loading: number
+          rate_card_id: string
+          saturday_loading: number
+          security_ordinary_cap_hours: number
+          sunday_loading: number
+          sws_min_weekly: number
           updated_at: string
         }
         Insert: {
+          annual_leave_loading: number
+          casual_loading: number
           created_at?: string
-          created_by?: string | null
-          department_id: string
-          end_date: string
-          id?: string
-          organization_id: string
-          published_at?: string | null
-          seeded_at?: string | null
-          start_date: string
-          status?: string
-          sub_department_ids?: string[]
-          template_id?: string | null
+          higher_duties_min_hours: number
+          meal_allowance_trigger_hours: number
+          min_engagement_minutes: number
+          min_engagement_public_holiday_minutes: number
+          min_engagement_sunday_minutes: number
+          min_engagement_training_minutes: number
+          night_loading_fri: number
+          night_loading_mon_thu: number
+          night_loading_sat_sun: number
+          ordinary_daily_cap_hours: number
+          overtime_after_multiplier: number
+          overtime_first_hours: number
+          overtime_first_multiplier: number
+          overtime_public_holiday_multiplier: number
+          public_holiday_loading: number
+          rate_card_id: string
+          saturday_loading: number
+          security_ordinary_cap_hours: number
+          sunday_loading: number
+          sws_min_weekly?: number
           updated_at?: string
         }
         Update: {
+          annual_leave_loading?: number
+          casual_loading?: number
           created_at?: string
-          created_by?: string | null
-          department_id?: string
-          end_date?: string
-          id?: string
-          organization_id?: string
-          published_at?: string | null
-          seeded_at?: string | null
-          start_date?: string
-          status?: string
-          sub_department_ids?: string[]
-          template_id?: string | null
+          higher_duties_min_hours?: number
+          meal_allowance_trigger_hours?: number
+          min_engagement_minutes?: number
+          min_engagement_public_holiday_minutes?: number
+          min_engagement_sunday_minutes?: number
+          min_engagement_training_minutes?: number
+          night_loading_fri?: number
+          night_loading_mon_thu?: number
+          night_loading_sat_sun?: number
+          ordinary_daily_cap_hours?: number
+          overtime_after_multiplier?: number
+          overtime_first_hours?: number
+          overtime_first_multiplier?: number
+          overtime_public_holiday_multiplier?: number
+          public_holiday_loading?: number
+          rate_card_id?: string
+          saturday_loading?: number
+          security_ordinary_cap_hours?: number
+          sunday_loading?: number
+          sws_min_weekly?: number
           updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "planning_periods_department_id_fkey"
-            columns: ["department_id"]
-            isOneToOne: false
-            referencedRelation: "departments"
+            foreignKeyName: "pay_rate_card_loadings_rate_card_id_fkey"
+            columns: ["rate_card_id"]
+            isOneToOne: true
+            referencedRelation: "pay_rate_cards"
             referencedColumns: ["id"]
           },
+        ]
+      }
+      pay_rate_cards: {
+        Row: {
+          award_floor_checked_at: string | null
+          code: string
+          created_at: string
+          currency: string
+          derivation: string | null
+          id: string
+          name: string
+          notes: string | null
+          organization_id: string
+          published_at: string | null
+          published_by: string | null
+          rule_set: string
+          status: string
+          updated_at: string
+          valid_from: string
+          valid_to: string | null
+        }
+        Insert: {
+          award_floor_checked_at?: string | null
+          code: string
+          created_at?: string
+          currency?: string
+          derivation?: string | null
+          id?: string
+          name: string
+          notes?: string | null
+          organization_id: string
+          published_at?: string | null
+          published_by?: string | null
+          rule_set: string
+          status?: string
+          updated_at?: string
+          valid_from: string
+          valid_to?: string | null
+        }
+        Update: {
+          award_floor_checked_at?: string | null
+          code?: string
+          created_at?: string
+          currency?: string
+          derivation?: string | null
+          id?: string
+          name?: string
+          notes?: string | null
+          organization_id?: string
+          published_at?: string | null
+          published_by?: string | null
+          rule_set?: string
+          status?: string
+          updated_at?: string
+          valid_from?: string
+          valid_to?: string | null
+        }
+        Relationships: [
           {
-            foreignKeyName: "planning_periods_organization_id_fkey"
+            foreignKeyName: "pay_rate_cards_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "planning_periods_template_id_fkey"
-            columns: ["template_id"]
-            isOneToOne: false
-            referencedRelation: "roster_templates"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "planning_periods_template_id_fkey"
-            columns: ["template_id"]
-            isOneToOne: false
-            referencedRelation: "v_template_full"
             referencedColumns: ["id"]
           },
         ]
@@ -3185,29 +3402,134 @@ export type Database = {
         }
         Relationships: []
       }
+      public_holiday_checks: {
+        Row: {
+          checked_at: string
+          created_at: string
+          jurisdiction: string
+          matched: number
+          name_differs: number
+          official_count: number
+          official_only: number
+          source_url: string
+          table_only: number
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          checked_at?: string
+          created_at?: string
+          jurisdiction: string
+          matched: number
+          name_differs: number
+          official_count: number
+          official_only: number
+          source_url: string
+          table_only: number
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          checked_at?: string
+          created_at?: string
+          jurisdiction?: string
+          matched?: number
+          name_differs?: number
+          official_count?: number
+          official_only?: number
+          source_url?: string
+          table_only?: number
+          updated_at?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "public_holiday_checks_jurisdiction_fkey"
+            columns: ["jurisdiction"]
+            isOneToOne: false
+            referencedRelation: "jurisdictions"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      public_holiday_discrepancies: {
+        Row: {
+          first_seen_at: string
+          holiday_date: string
+          jurisdiction: string
+          kind: string
+          last_seen_at: string
+          official_name: string | null
+          table_name: string | null
+        }
+        Insert: {
+          first_seen_at?: string
+          holiday_date: string
+          jurisdiction: string
+          kind: string
+          last_seen_at?: string
+          official_name?: string | null
+          table_name?: string | null
+        }
+        Update: {
+          first_seen_at?: string
+          holiday_date?: string
+          jurisdiction?: string
+          kind?: string
+          last_seen_at?: string
+          official_name?: string | null
+          table_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "public_holiday_discrepancies_jurisdiction_fkey"
+            columns: ["jurisdiction"]
+            isOneToOne: false
+            referencedRelation: "jurisdictions"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
       public_holidays: {
         Row: {
-          created_at: string | null
+          created_at: string
+          gazetted_at: string | null
           holiday_date: string
           id: string
           jurisdiction: string
           name: string
+          source: string
+          updated_at: string
         }
         Insert: {
-          created_at?: string | null
+          created_at?: string
+          gazetted_at?: string | null
           holiday_date: string
           id?: string
-          jurisdiction?: string
+          jurisdiction: string
           name: string
+          source?: string
+          updated_at?: string
         }
         Update: {
-          created_at?: string | null
+          created_at?: string
+          gazetted_at?: string | null
           holiday_date?: string
           id?: string
           jurisdiction?: string
           name?: string
+          source?: string
+          updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "public_holidays_jurisdiction_fkey"
+            columns: ["jurisdiction"]
+            isOneToOne: false
+            referencedRelation: "jurisdictions"
+            referencedColumns: ["code"]
+          },
+        ]
       }
       rbac_actions: {
         Row: {
@@ -3281,141 +3603,6 @@ export type Database = {
             columns: ["role_id"]
             isOneToOne: true
             referencedRelation: "roles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      roster_groups: {
-        Row: {
-          created_at: string | null
-          external_id: string | null
-          id: string
-          name: string
-          roster_id: string
-          sort_order: number | null
-          updated_at: string | null
-        }
-        Insert: {
-          created_at?: string | null
-          external_id?: string | null
-          id?: string
-          name: string
-          roster_id: string
-          sort_order?: number | null
-          updated_at?: string | null
-        }
-        Update: {
-          created_at?: string | null
-          external_id?: string | null
-          id?: string
-          name?: string
-          roster_id?: string
-          sort_order?: number | null
-          updated_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "roster_groups_roster_id_fkey"
-            columns: ["roster_id"]
-            isOneToOne: false
-            referencedRelation: "rosters"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      roster_subgroups: {
-        Row: {
-          created_at: string | null
-          id: string
-          min_headcount: number
-          name: string
-          required_headcount: number
-          roster_group_id: string
-          sort_order: number | null
-          subgroup_id: string
-          updated_at: string | null
-        }
-        Insert: {
-          created_at?: string | null
-          id?: string
-          min_headcount?: number
-          name: string
-          required_headcount?: number
-          roster_group_id: string
-          sort_order?: number | null
-          subgroup_id?: string
-          updated_at?: string | null
-        }
-        Update: {
-          created_at?: string | null
-          id?: string
-          min_headcount?: number
-          name?: string
-          required_headcount?: number
-          roster_group_id?: string
-          sort_order?: number | null
-          subgroup_id?: string
-          updated_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "roster_subgroups_subgroup_id_fkey"
-            columns: ["subgroup_id"]
-            isOneToOne: false
-            referencedRelation: "shift_subgroups"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "roster_subgroups_roster_group_id_fkey"
-            columns: ["roster_group_id"]
-            isOneToOne: false
-            referencedRelation: "roster_groups"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      roster_template_applications: {
-        Row: {
-          applied_at: string | null
-          applied_by: string | null
-          id: string
-          roster_id: string
-          template_id: string
-        }
-        Insert: {
-          applied_at?: string | null
-          applied_by?: string | null
-          id?: string
-          roster_id: string
-          template_id: string
-        }
-        Update: {
-          applied_at?: string | null
-          applied_by?: string | null
-          id?: string
-          roster_id?: string
-          template_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "roster_template_applications_roster_id_fkey"
-            columns: ["roster_id"]
-            isOneToOne: false
-            referencedRelation: "rosters"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "roster_template_applications_template_id_fkey"
-            columns: ["template_id"]
-            isOneToOne: false
-            referencedRelation: "roster_templates"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "roster_template_applications_template_id_fkey"
-            columns: ["template_id"]
-            isOneToOne: false
-            referencedRelation: "v_template_full"
             referencedColumns: ["id"]
           },
         ]
@@ -3585,99 +3772,6 @@ export type Database = {
             columns: ["sub_department_id"]
             isOneToOne: false
             referencedRelation: "sub_departments"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      rosters: {
-        Row: {
-          created_at: string | null
-          created_by: string | null
-          department_id: string | null
-          description: string | null
-          end_date: string
-          id: string
-          is_locked: boolean
-          organization_id: string
-          planning_period_id: string | null
-          published_at: string | null
-          published_by: string | null
-          start_date: string
-          status: Database["public"]["Enums"]["roster_status"] | null
-          sub_department_id: string | null
-          template_id: string | null
-          updated_at: string | null
-        }
-        Insert: {
-          created_at?: string | null
-          created_by?: string | null
-          department_id?: string | null
-          description?: string | null
-          end_date: string
-          id?: string
-          is_locked?: boolean
-          organization_id: string
-          planning_period_id?: string | null
-          published_at?: string | null
-          published_by?: string | null
-          start_date: string
-          status?: Database["public"]["Enums"]["roster_status"] | null
-          sub_department_id?: string | null
-          template_id?: string | null
-          updated_at?: string | null
-        }
-        Update: {
-          created_at?: string | null
-          created_by?: string | null
-          department_id?: string | null
-          description?: string | null
-          end_date?: string
-          id?: string
-          is_locked?: boolean
-          organization_id?: string
-          planning_period_id?: string | null
-          published_at?: string | null
-          published_by?: string | null
-          start_date?: string
-          status?: Database["public"]["Enums"]["roster_status"] | null
-          sub_department_id?: string | null
-          template_id?: string | null
-          updated_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "rosters_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "rosters_department_id_fkey"
-            columns: ["department_id"]
-            isOneToOne: false
-            referencedRelation: "departments"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "rosters_organization_id_fkey"
-            columns: ["organization_id"]
-            isOneToOne: false
-            referencedRelation: "organizations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "rosters_planning_period_id_fkey"
-            columns: ["planning_period_id"]
-            isOneToOne: false
-            referencedRelation: "planning_periods"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "rosters_published_by_fkey"
-            columns: ["published_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -4327,11 +4421,8 @@ export type Database = {
           required_licenses: Json | null
           required_skills: Json | null
           role_id: string | null
-          roster_id: string | null
-          roster_subgroup_id: string | null
           scheduled_length_minutes: number | null
           shift_date: string
-          shift_group_id: string | null
           start_at: string | null
           start_time: string
           sub_department_id: string
@@ -4391,15 +4482,12 @@ export type Database = {
           required_licenses?: Json | null
           required_skills?: Json | null
           role_id?: string | null
-          roster_id?: string | null
-          roster_subgroup_id?: string | null
           scheduled_length_minutes?: number | null
           shift_date: string
-          shift_group_id?: string | null
           start_at?: string | null
           start_time: string
           sub_department_id: string
-          subgroup_id?: string
+          subgroup_id: string
           synthesis_run_id?: string | null
           tags?: Json | null
           target_employment_type: string
@@ -4455,11 +4543,8 @@ export type Database = {
           required_licenses?: Json | null
           required_skills?: Json | null
           role_id?: string | null
-          roster_id?: string | null
-          roster_subgroup_id?: string | null
           scheduled_length_minutes?: number | null
           shift_date?: string
-          shift_group_id?: string | null
           start_at?: string | null
           start_time?: string
           sub_department_id?: string
@@ -4481,13 +4566,6 @@ export type Database = {
           version?: number
         }
         Relationships: [
-          {
-            foreignKeyName: "shifts_subgroup_scope_fkey"
-            columns: ["subgroup_id", "organization_id", "sub_department_id"]
-            isOneToOne: false
-            referencedRelation: "shift_subgroups"
-            referencedColumns: ["id", "organization_id", "sub_department_id"]
-          },
           {
             foreignKeyName: "fk_shifts_assigned_profile"
             columns: ["assigned_employee_id"]
@@ -4531,25 +4609,18 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "shifts_roster_id_fkey"
-            columns: ["roster_id"]
-            isOneToOne: false
-            referencedRelation: "rosters"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shifts_roster_subgroup_id_fkey"
-            columns: ["roster_subgroup_id"]
-            isOneToOne: false
-            referencedRelation: "roster_subgroups"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "shifts_sub_department_id_fkey"
             columns: ["sub_department_id"]
             isOneToOne: false
             referencedRelation: "sub_departments"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shifts_subgroup_scope_fkey"
+            columns: ["subgroup_id", "organization_id", "sub_department_id"]
+            isOneToOne: false
+            referencedRelation: "shift_subgroups"
+            referencedColumns: ["id", "organization_id", "sub_department_id"]
           },
           {
             foreignKeyName: "shifts_synthesis_run_id_fkey"
@@ -4736,7 +4807,7 @@ export type Database = {
           compliance_snapshot: Json | null
           created_at: string | null
           id: string
-          offered_shift_id: string | null
+          offered_shift_id: string
           offerer_id: string
           status: Database["public"]["Enums"]["swap_offer_status"]
           swap_request_id: string
@@ -4746,7 +4817,7 @@ export type Database = {
           compliance_snapshot?: Json | null
           created_at?: string | null
           id?: string
-          offered_shift_id?: string | null
+          offered_shift_id: string
           offerer_id: string
           status?: Database["public"]["Enums"]["swap_offer_status"]
           swap_request_id: string
@@ -4756,7 +4827,7 @@ export type Database = {
           compliance_snapshot?: Json | null
           created_at?: string | null
           id?: string
-          offered_shift_id?: string | null
+          offered_shift_id?: string
           offerer_id?: string
           status?: Database["public"]["Enums"]["swap_offer_status"]
           swap_request_id?: string
@@ -4976,7 +5047,7 @@ export type Database = {
           color?: string | null
           created_at?: string | null
           description?: string | null
-          group_id?: string
+          group_id: string
           icon?: string | null
           id?: string
           name: string
@@ -5147,7 +5218,7 @@ export type Database = {
           id?: string
           name: string
           sort_order?: number | null
-          subgroup_id?: string
+          subgroup_id: string
           updated_at?: string | null
         }
         Update: {
@@ -5162,17 +5233,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "template_subgroups_subgroup_id_fkey"
-            columns: ["subgroup_id"]
-            isOneToOne: false
-            referencedRelation: "shift_subgroups"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "template_subgroups_group_id_fkey"
             columns: ["group_id"]
             isOneToOne: false
             referencedRelation: "template_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "template_subgroups_subgroup_id_fkey"
+            columns: ["subgroup_id"]
+            isOneToOne: false
+            referencedRelation: "shift_subgroups"
             referencedColumns: ["id"]
           },
         ]
@@ -6046,7 +6117,22 @@ export type Database = {
           typically_salaried?: boolean | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "roles_remuneration_level_fkey"
+            columns: ["remuneration_level"]
+            isOneToOne: false
+            referencedRelation: "remuneration_levels"
+            referencedColumns: ["level_number"]
+          },
+          {
+            foreignKeyName: "roles_subdepartment_id_fkey"
+            columns: ["subdepartment_id"]
+            isOneToOne: false
+            referencedRelation: "sub_departments"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_contracts: {
         Row: {
@@ -6199,7 +6285,50 @@ export type Database = {
           updated_at?: string | null
           user_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "hr_user_contracts_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hr_user_contracts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hr_user_contracts_remuneration_level_fkey"
+            columns: ["remuneration_level"]
+            isOneToOne: false
+            referencedRelation: "remuneration_levels"
+            referencedColumns: ["level_number"]
+          },
+          {
+            foreignKeyName: "hr_user_contracts_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "roles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hr_user_contracts_sub_department_id_fkey"
+            columns: ["sub_department_id"]
+            isOneToOne: false
+            referencedRelation: "sub_departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hr_user_contracts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       v_broadcast_groups_with_stats: {
         Row: {
@@ -6503,39 +6632,6 @@ export type Database = {
         Returns: string
       }
       accrue_leave_balances: { Args: never; Returns: undefined }
-      activate_roster_for_range: {
-        Args: {
-          p_dept_id: string
-          p_end_date: string
-          p_org_id: string
-          p_start_date: string
-          p_sub_dept_id: string
-        }
-        Returns: Json
-      }
-      add_roster_subgroup_range:
-        | {
-            Args: {
-              p_dept_id: string
-              p_end_date: string
-              p_group_external_id: string
-              p_name: string
-              p_org_id: string
-              p_start_date: string
-              p_sub_dept_id: string
-            }
-            Returns: undefined
-          }
-        | {
-            Args: {
-              p_end_date: string
-              p_group_external_id: string
-              p_name: string
-              p_org_id: string
-              p_start_date: string
-            }
-            Returns: undefined
-          }
       apply_template_to_date_range_v2: {
         Args: {
           p_end_date: string
@@ -6557,6 +6653,14 @@ export type Database = {
         Returns: boolean
       }
       auth_can_manage_templates: { Args: never; Returns: boolean }
+      bulk_adjust_rate_card_rates: {
+        Args: {
+          p_card_id: string
+          p_classifications: string[]
+          p_multiplier: number
+        }
+        Returns: number
+      }
       can_act_in_dept: {
         Args: { p_action: string; p_department_id: string }
         Returns: boolean
@@ -6581,19 +6685,6 @@ export type Database = {
         Args: { p_action: string; p_employee_id: string; p_shift_id: string }
         Returns: boolean
       }
-      can_change_certificate: {
-        Args: {
-          p_level: Database["public"]["Enums"]["access_level"]
-          p_org_id: string
-          p_user_id: string
-        }
-        Returns: boolean
-      }
-      can_edit_roster: { Args: { p_roster_id: string }; Returns: boolean }
-      can_edit_roster_group: {
-        Args: { p_roster_group_id: string }
-        Returns: boolean
-      }
       can_edit_template: { Args: { p_template_id: string }; Returns: boolean }
       can_edit_template_group: {
         Args: { p_group_id: string }
@@ -6601,14 +6692,6 @@ export type Database = {
       }
       can_edit_template_subgroup: {
         Args: { p_subgroup_id: string }
-        Returns: boolean
-      }
-      can_grant_certificate: {
-        Args: {
-          p_level: Database["public"]["Enums"]["access_level"]
-          p_org_id: string
-          p_user_id: string
-        }
         Returns: boolean
       }
       can_manage_contract: {
@@ -6633,6 +6716,7 @@ export type Database = {
         Returns: boolean
       }
       can_read_certificates_in: { Args: { p_org_id: string }; Returns: boolean }
+      can_read_rate_card: { Args: { p_card_id: string }; Returns: boolean }
       can_view_contract: { Args: { p_contract_id: string }; Returns: boolean }
       can_view_employee_schedule: {
         Args: { p_employee_id: string }
@@ -6644,6 +6728,15 @@ export type Database = {
           p_org_id: string
           p_user_id: string
         }
+        Returns: boolean
+      }
+      capture_fairness_opportunities: {
+        Args: { p_from: string; p_org_id: string; p_to: string }
+        Returns: number
+      }
+      casual_fairness_cutover: { Args: never; Returns: string }
+      casual_fairness_visible: {
+        Args: { p_employee_id: string; p_org_id: string }
         Returns: boolean
       }
       check_in_shift: {
@@ -6659,20 +6752,48 @@ export type Database = {
           version_match: boolean
         }[]
       }
-      delete_roster_subgroup_v2: {
+      copy_rate_card: {
         Args: {
-          p_dept_id: string
-          p_dry_run?: boolean
-          p_end_date: string
-          p_group_external_id: string
+          p_code: string
           p_name: string
-          p_org_id: string
-          p_start_date: string
-          p_sub_dept_id: string
+          p_options?: Json
+          p_source_card_id: string
+          p_target_org_id: string
+          p_valid_from: string
         }
-        Returns: Json
+        Returns: string
+      }
+      copy_rate_card_items: {
+        Args: {
+          p_allowance_codes?: string[]
+          p_classifications: string[]
+          p_source_card_id: string
+          p_target_card_id: string
+        }
+        Returns: number
+      }
+      create_rate_card: {
+        Args: {
+          p_code: string
+          p_currency?: string
+          p_name: string
+          p_notes?: string
+          p_org_id: string
+          p_rule_set?: string
+          p_valid_from: string
+        }
+        Returns: string
+      }
+      delete_rate_card_items: {
+        Args: {
+          p_allowance_codes?: string[]
+          p_card_id: string
+          p_rates?: Json
+        }
+        Returns: number
       }
       delete_user_entirely: { Args: { user_uuid: string }; Returns: undefined }
+      discard_rate_card: { Args: { p_card_id: string }; Returns: undefined }
       eba_check_assignment: {
         Args: {
           p_employee_id: string
@@ -6701,6 +6822,27 @@ export type Database = {
         Args: { p_lat?: number; p_lon?: number; p_shift_id: string }
         Returns: Json
       }
+      end_trades_for_shift: { Args: { p_shift_id: string }; Returns: undefined }
+      fairness_category_minutes: {
+        Args: {
+          p_end: string
+          p_jurisdiction: string
+          p_net_minutes: number
+          p_shift_date: string
+          p_start: string
+        }
+        Returns: {
+          night: number
+          public_holiday: number
+          saturday: number
+          sunday: number
+          total: number
+        }[]
+      }
+      fn_calculate_offer_deadline: {
+        Args: { p_base_time?: string; p_shift_start: string }
+        Returns: string
+      }
       fn_canonicalize_unpaid_breaks: { Args: { p_breaks: Json }; Returns: Json }
       fn_eba_estimate_shift_cost: {
         Args: {
@@ -6710,7 +6852,9 @@ export type Database = {
           p_first_aid?: boolean
           p_higher_duties?: boolean
           p_is_training?: boolean
+          p_jurisdiction?: string
           p_net_minutes: number
+          p_rate_card_id?: string
           p_requires_flexible?: boolean
           p_scheduled_minutes: number
           p_shift_date: string
@@ -6721,6 +6865,7 @@ export type Database = {
       }
       fn_eba_min_engagement_minutes: {
         Args: {
+          l: Database["public"]["Tables"]["pay_rate_card_loadings"]["Row"]
           p_employment_type: string
           p_is_public_holiday: boolean
           p_is_sunday: boolean
@@ -6734,17 +6879,24 @@ export type Database = {
         Returns: number
       }
       fn_eba_night_multiplier: {
-        Args: { p_conclusion_dow: number; p_is_casual: boolean }
+        Args: {
+          l: Database["public"]["Tables"]["pay_rate_card_loadings"]["Row"]
+          p_conclusion_dow: number
+        }
         Returns: number
       }
       fn_eba_penalty_loading: {
-        Args: { p_dow: number; p_is_holiday: boolean }
+        Args: {
+          l: Database["public"]["Tables"]["pay_rate_card_loadings"]["Row"]
+          p_dow: number
+          p_is_holiday: boolean
+        }
         Returns: number
       }
       fn_eba_resolve_shift_rate: {
         Args: {
+          p_rate_card_id: string
           p_remuneration_level: number
-          p_shift_date: string
           p_target_employment_type: string
         }
         Returns: number
@@ -7285,15 +7437,13 @@ export type Database = {
         Returns: boolean
       }
       is_org_admin: { Args: { p_org_id: string }; Returns: boolean }
+      is_org_member: { Args: { p_org_id: string }; Returns: boolean }
       is_shift_timesheet_reviewable: {
         Args: { p_shift_id: string }
         Returns: boolean
       }
       is_zeta: { Args: never; Returns: boolean }
-      jurisdiction_is_known: {
-        Args: { p_jurisdiction: string }
-        Returns: boolean
-      }
+      jurisdiction_lineage: { Args: { p_code: string }; Returns: string[] }
       leave_accrual_days: {
         Args: { p_employee: string; p_from: string }
         Returns: number
@@ -7325,6 +7475,22 @@ export type Database = {
             Returns: undefined
           }
         | { Args: { args?: string[] }; Returns: undefined }
+      organization_jurisdiction: {
+        Args: { p_organization_id: string }
+        Returns: string
+      }
+      organization_rate_card: {
+        Args: { p_on: string; p_organization_id: string }
+        Returns: string
+      }
+      organization_timezone: {
+        Args: { p_organization_id: string }
+        Returns: string
+      }
+      organization_today: {
+        Args: { p_organization_id: string }
+        Returns: string
+      }
       preview_template_application: {
         Args: {
           p_end_date: string
@@ -7343,32 +7509,41 @@ export type Database = {
         }[]
       }
       public_holiday_calendar_horizon: {
-        Args: { p_jurisdiction?: string }
+        Args: { p_jurisdiction: string }
         Returns: string
       }
+      publish_rate_card: { Args: { p_card_id: string }; Returns: undefined }
       quarter_date_range: {
         Args: { p_quarter: number; p_year: number }
         Returns: Record<string, unknown>
       }
+      recompute_casual_fairness: {
+        Args: {
+          p_as_of?: string
+          p_confidence_shifts?: number
+          p_org_id: string
+          p_window_days?: number
+        }
+        Returns: number
+      }
+      reconcile_public_holidays: { Args: { p_payload: Json }; Returns: Json }
       register_push_token: {
         Args: { p_platform?: string; p_token: string }
         Returns: undefined
       }
-      rename_roster_subgroup_v2: {
-        Args: {
-          p_dept_id: string
-          p_dry_run?: boolean
-          p_end_date: string
-          p_group_external_id: string
-          p_new_name: string
-          p_old_name: string
-          p_org_id: string
-          p_start_date: string
-          p_sub_dept_id: string
-        }
-        Returns: Json
-      }
       resolve_user_permissions: { Args: never; Returns: Json }
+      role_name_is_security: { Args: { p_name: string }; Returns: boolean }
+      roll_rate_card_forward: {
+        Args: {
+          p_code: string
+          p_multiplier: number
+          p_name: string
+          p_source_card_id: string
+          p_valid_from: string
+        }
+        Returns: string
+      }
+      run_casual_fairness_nightly: { Args: never; Returns: number }
       save_template_full: {
         Args: {
           p_description: string
@@ -7420,7 +7595,7 @@ export type Database = {
         Args: {
           p_end_time: string
           p_is_training: boolean
-          p_jurisdiction?: string
+          p_jurisdiction: string
           p_role_id: string
           p_shift_date: string
           p_start_time: string
@@ -7430,6 +7605,7 @@ export type Database = {
         }
         Returns: string
       }
+      shift_is_held: { Args: { p_shift_id: string }; Returns: boolean }
       shift_is_security_role: { Args: { p_role_id: string }; Returns: boolean }
       shift_minutes_after_start: {
         Args: { p_start: string; p_t: string }
@@ -7473,6 +7649,10 @@ export type Database = {
           p_payload?: Json
           p_shift_id: string
         }
+        Returns: Json
+      }
+      sm_approve_leave: {
+        Args: { p_approver_id?: string; p_request_id: string }
         Returns: Json
       }
       sm_approve_peer_swap: {
@@ -7550,6 +7730,7 @@ export type Database = {
         }
         Returns: Json
       }
+      sm_decline_swap_offer: { Args: { p_offer_id: string }; Returns: Json }
       sm_delete_shift: {
         Args: {
           p_expected_version?: number
@@ -7611,6 +7792,10 @@ export type Database = {
         }
         Returns: Json
       }
+      sm_place_bid: {
+        Args: { p_notes?: string; p_shift_id: string }
+        Returns: Json
+      }
       sm_refresh_shift_snapshots: {
         Args: { p_shift_id: string }
         Returns: undefined
@@ -7661,6 +7846,10 @@ export type Database = {
         Args: { p_shift_id: string; p_user_id?: string; p_winner_id: string }
         Returns: Json
       }
+      sm_submit_swap_offer: {
+        Args: { p_offered_shift_id: string; p_swap_id: string }
+        Returns: Json
+      }
       sm_unassign_shift: {
         Args: { p_shift_id: string; p_user_id?: string }
         Returns: Json
@@ -7669,6 +7858,7 @@ export type Database = {
         Args: { p_reason?: string; p_shift_id: string; p_user_id?: string }
         Returns: Json
       }
+      sm_withdraw_swap_offer: { Args: { p_offer_id: string }; Returns: Json }
       start_break_shift: {
         Args: { p_lat?: number; p_lon?: number; p_shift_id: string }
         Returns: Json
@@ -7685,6 +7875,31 @@ export type Database = {
       undo_template_batch: {
         Args: { p_batch_id: string; p_dry_run?: boolean; p_user_id?: string }
         Returns: Json
+      }
+      update_rate_card_loadings: {
+        Args: { p_card_id: string; p_loadings: Json }
+        Returns: undefined
+      }
+      update_rate_card_meta: {
+        Args: { p_card_id: string; p_patch: Json }
+        Returns: undefined
+      }
+      update_rate_card_trainee_schedule: {
+        Args: {
+          p_card_id: string
+          p_label?: string
+          p_matrix: Json
+          p_source?: string
+        }
+        Returns: undefined
+      }
+      upsert_rate_card_allowances: {
+        Args: { p_card_id: string; p_items: Json }
+        Returns: number
+      }
+      upsert_rate_card_rates: {
+        Args: { p_card_id: string; p_items: Json }
+        Returns: number
       }
       user_has_access_to_swap: {
         Args: { _requester_shift_id: string; _user_id: string }
@@ -7791,9 +8006,9 @@ export type Database = {
         | "leave_approved"
         | "leave_rejected"
         | "timesheet_adjusted"
+        | "shift_dropped"
       rbac_scope: "SELF" | "SUB_DEPT" | "DEPT" | "ORG" | "CONTRACTED"
       roster_day_status: "draft" | "published" | "locked"
-      roster_status: "draft" | "published" | "archived"
       shift_assignment_outcome:
         | "pending"
         | "offered"
@@ -7855,6 +8070,8 @@ export type Database = {
         | "REJECTED"
         | "WITHDRAWN"
         | "EXPIRED"
+        | "ACCEPTED"
+        | "CANCELLED"
       swap_request_status:
         | "OPEN"
         | "OFFER_SELECTED"
@@ -7873,12 +8090,6 @@ export type Database = {
         | "pending_manager"
       synthesis_run_status: "draft" | "generated" | "reviewed" | "locked"
       system_role: "admin" | "manager" | "team_lead" | "team_member"
-      template_group_type:
-        | "convention_centre"
-        | "exhibition_centre"
-        | "theatre"
-        | "the_cutaway"
-        | "office"
       template_status: "draft" | "published" | "archived"
       timesheet_status:
         | "draft"
@@ -7914,12 +8125,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -7943,11 +8154,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -7968,11 +8179,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -7993,11 +8204,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -8010,11 +8221,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never) = never,
+    : never = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -8099,10 +8310,10 @@ export const Constants = {
         "leave_approved",
         "leave_rejected",
         "timesheet_adjusted",
+        "shift_dropped",
       ],
       rbac_scope: ["SELF", "SUB_DEPT", "DEPT", "ORG", "CONTRACTED"],
       roster_day_status: ["draft", "published", "locked"],
-      roster_status: ["draft", "published", "archived"],
       shift_assignment_outcome: [
         "pending",
         "offered",
@@ -8165,6 +8376,8 @@ export const Constants = {
         "REJECTED",
         "WITHDRAWN",
         "EXPIRED",
+        "ACCEPTED",
+        "CANCELLED",
       ],
       swap_request_status: [
         "OPEN",
@@ -8186,13 +8399,6 @@ export const Constants = {
       ],
       synthesis_run_status: ["draft", "generated", "reviewed", "locked"],
       system_role: ["admin", "manager", "team_lead", "team_member"],
-      template_group_type: [
-        "convention_centre",
-        "exhibition_centre",
-        "theatre",
-        "the_cutaway",
-        "office",
-      ],
       template_status: ["draft", "published", "archived"],
       timesheet_status: [
         "draft",
@@ -8204,3 +8410,4 @@ export const Constants = {
     },
   },
 } as const
+
