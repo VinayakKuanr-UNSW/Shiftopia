@@ -16,18 +16,17 @@
 -- A shift on that day's roster for the chosen team (first non-Office subgroup).
 CREATE FUNCTION pg_temp.b1_shift(t record, d date, st time, en time, emp uuid) RETURNS uuid
 LANGUAGE plpgsql AS $f$
-DECLARE v_roster uuid; v_sub uuid; v_id uuid;
+DECLARE v_sub uuid; v_id uuid;
 BEGIN
-  SELECT r.id INTO v_roster FROM public.rosters r
-   WHERE r.department_id = t.department_id AND r.sub_department_id = t.sub_department_id
-     AND d BETWEEN r.start_date AND r.end_date LIMIT 1;
-  SELECT rs.id INTO v_sub FROM public.roster_subgroups rs JOIN public.roster_groups rg ON rg.id = rs.roster_group_id
-   WHERE rg.roster_id = v_roster AND rg.external_id NOT ILIKE '%office%' ORDER BY rs.id LIMIT 1;
-  INSERT INTO public.shifts (roster_id, roster_subgroup_id, organization_id, department_id, sub_department_id, role_id,
-         target_employment_type, shift_date, start_time, end_time, lifecycle_status, assignment_status,
+  -- The team's first active subgroup on the sub-department's list.
+  SELECT x.id INTO v_sub FROM public.shift_subgroups x JOIN public.shift_groups g ON g.id = x.group_id
+   WHERE x.sub_department_id = t.sub_department_id AND g.system_key IS NULL
+     AND x.archived_at IS NULL AND g.archived_at IS NULL ORDER BY x.id LIMIT 1;
+  INSERT INTO public.shifts (subgroup_id, organization_id, department_id, sub_department_id, role_id,
+         target_employment_type, shift_date, start_time, end_time, paid_break_minutes, lifecycle_status, assignment_status,
          assigned_employee_id, bidding_status, fulfillment_status, is_cancelled)
-  VALUES (v_roster, v_sub, t.organization_id, t.department_id, t.sub_department_id, t.role_id, t.target,
-          d, st, en,
+  VALUES (v_sub, t.organization_id, t.department_id, t.sub_department_id, t.role_id, t.target,
+          d, st, en, 15,  -- the paid rest pause a 4-hour shift needs
           CASE WHEN emp IS NULL THEN 'Published' ELSE 'Draft' END::public.shift_lifecycle,
           CASE WHEN emp IS NULL THEN 'unassigned' ELSE 'assigned' END::public.shift_assignment_status,
           emp,
@@ -49,7 +48,7 @@ DECLARE
   r jsonb;
   res text := '';
 BEGIN
-  -- a non-FT team (sub-dept, role, employment type) with rosters on every fixture date
+  -- a non-FT team (sub-dept, role, employment type) with a non-Office subgroup
   -- and >= 4 contract holders who have no shifts near now or near d1
   SELECT uc.organization_id, uc.department_id, uc.sub_department_id, uc.role_id,
          public.fn_normalize_employment_type(uc.employment_status::text) AS target,
@@ -62,21 +61,21 @@ BEGIN
      AND NOT EXISTS (SELECT 1 FROM public.shifts o WHERE o.assigned_employee_id = uc.user_id
                       AND (o.shift_date BETWEEN soon::date - 2 AND soon::date + 2
                            OR o.shift_date BETWEEN d1 - 2 AND d1 + 2))
-     AND (SELECT count(*) FROM public.rosters r
-           WHERE r.department_id = uc.department_id AND r.sub_department_id = uc.sub_department_id
-             AND (soon::date BETWEEN r.start_date AND r.end_date OR d1 BETWEEN r.start_date AND r.end_date
-                  OR d1 + 1 BETWEEN r.start_date AND r.end_date)) >= 3
+     AND EXISTS (SELECT 1 FROM public.shift_subgroups x JOIN public.shift_groups g ON g.id = x.group_id
+                   WHERE x.sub_department_id = uc.sub_department_id AND g.system_key IS NULL
+                     AND x.archived_at IS NULL AND g.archived_at IS NULL)
    GROUP BY 1, 2, 3, 4, 5
   HAVING count(DISTINCT uc.user_id) >= 4
    LIMIT 1;
   IF t IS NULL THEN RAISE EXCEPTION 'SKIPPED: no rostered team with four free contract holders'; END IF;
   e := t.emps;
 
-  f1 := pg_temp.b1_shift(t, d1, '09:00', '12:00', NULL);
-  f2 := pg_temp.b1_shift(t, soon::date, soon::time, (soon + interval '3 hours')::time, NULL);
-  f3 := pg_temp.b1_shift(t, d1 + 1, '09:00', '12:00', NULL);
-  -- e[4] already works d1 09:30-12:30 (a draft), so a bid on f1 overlaps
-  PERFORM pg_temp.b1_shift(t, d1, '09:30', '12:30', e[4]);
+  f1 := pg_temp.b1_shift(t, d1, '09:00', '13:00', NULL);
+  f2 := pg_temp.b1_shift(t, soon::date, soon::time, (soon + interval '4 hours')::time, NULL);
+  f3 := pg_temp.b1_shift(t, d1 + 1, '09:00', '13:00', NULL);
+  -- e[4] already works d1 09:30-13:30 (a draft), so a bid on f1 overlaps.
+  -- 4-hour shifts: the Sunday / public-holiday minimum engagement (fixture dates move with today).
+  PERFORM pg_temp.b1_shift(t, d1, '09:30', '13:30', e[4]);
   -- e[3] dropped f1 earlier
   SET LOCAL session_replication_role = replica;
   UPDATE public.shifts SET last_dropped_by = e[3] WHERE id = f1;

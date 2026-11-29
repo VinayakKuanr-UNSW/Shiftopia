@@ -17,7 +17,6 @@ DECLARE
   reason_d text;
   reason_e text;
   fail_res jsonb;
-  v_roster uuid;
   v_sub uuid;
   -- a Monday ~35 days out, so d1..d1+2 are weekdays (weekend shifts have longer minimums)
   d1 date := (now() AT TIME ZONE 'Australia/Sydney')::date + 35
@@ -34,9 +33,9 @@ BEGIN
          IS DISTINCT FROM public.fn_normalize_employment_type('Full Time')
      AND NOT EXISTS (SELECT 1 FROM public.shifts o WHERE o.assigned_employee_id = uc.user_id
                       AND o.shift_date BETWEEN d1 - 2 AND d1 + 2)
-     AND (SELECT count(*) FROM public.rosters r
-           WHERE r.department_id = uc.department_id AND r.sub_department_id = uc.sub_department_id
-             AND d1 BETWEEN r.start_date AND r.end_date) >= 1
+     AND EXISTS (SELECT 1 FROM public.shift_subgroups x JOIN public.shift_groups g ON g.id = x.group_id
+                   WHERE x.sub_department_id = uc.sub_department_id AND g.system_key IS NULL
+                     AND x.archived_at IS NULL AND g.archived_at IS NULL)
    GROUP BY 1, 2, 3, 4, 5
   HAVING count(DISTINCT uc.user_id) >= 2
    LIMIT 1;
@@ -44,33 +43,32 @@ BEGIN
   IF t IS NULL THEN RAISE EXCEPTION 'SKIPPED: no test team found'; END IF;
   e := t.emps;
 
-  SELECT r.id INTO v_roster FROM public.rosters r
-   WHERE r.department_id = t.department_id AND r.sub_department_id = t.sub_department_id
-     AND d1 BETWEEN r.start_date AND r.end_date LIMIT 1;
-  SELECT rs.id INTO v_sub FROM public.roster_subgroups rs JOIN public.roster_groups rg ON rg.id = rs.roster_group_id
-   WHERE rg.roster_id = v_roster AND rg.external_id NOT ILIKE '%office%' ORDER BY rs.id LIMIT 1;
+  -- The team's first active subgroup on the sub-department's list.
+  SELECT x.id INTO v_sub FROM public.shift_subgroups x JOIN public.shift_groups g ON g.id = x.group_id
+   WHERE x.sub_department_id = t.sub_department_id AND g.system_key IS NULL
+     AND x.archived_at IS NULL AND g.archived_at IS NULL ORDER BY x.id LIMIT 1;
 
   -- 1. Create Draft Unassigned (for Code C)
-  INSERT INTO public.shifts (roster_id, roster_subgroup_id, organization_id, department_id, sub_department_id, role_id,
+  INSERT INTO public.shifts (subgroup_id, organization_id, department_id, sub_department_id, role_id,
          target_employment_type, shift_date, start_time, end_time, lifecycle_status, assignment_status,
          assigned_employee_id, bidding_status, fulfillment_status, is_cancelled)
-  VALUES (v_roster, v_sub, t.organization_id, t.department_id, t.sub_department_id, t.role_id, t.target,
+  VALUES (v_sub, t.organization_id, t.department_id, t.sub_department_id, t.role_id, t.target,
           d1, '09:00', '12:00', 'Draft', 'unassigned', NULL, 'not_on_bidding', 'none', false)
   RETURNING id INTO s_draft_c;
 
   -- 2. Create Draft Assigned (for Code D)
-  INSERT INTO public.shifts (roster_id, roster_subgroup_id, organization_id, department_id, sub_department_id, role_id,
+  INSERT INTO public.shifts (subgroup_id, organization_id, department_id, sub_department_id, role_id,
          target_employment_type, shift_date, start_time, end_time, lifecycle_status, assignment_status,
          assigned_employee_id, bidding_status, fulfillment_status, is_cancelled)
-  VALUES (v_roster, v_sub, t.organization_id, t.department_id, t.sub_department_id, t.role_id, t.target,
+  VALUES (v_sub, t.organization_id, t.department_id, t.sub_department_id, t.role_id, t.target,
           d1, '13:00', '16:00', 'Draft', 'assigned', e[1], 'not_on_bidding', 'none', false)
   RETURNING id INTO s_draft_d;
 
   -- 3. Create Published Confirmed (for Code E)
-  INSERT INTO public.shifts (roster_id, roster_subgroup_id, organization_id, department_id, sub_department_id, role_id,
+  INSERT INTO public.shifts (subgroup_id, organization_id, department_id, sub_department_id, role_id,
          target_employment_type, shift_date, start_time, end_time, lifecycle_status, assignment_status,
          assignment_outcome, assigned_employee_id, bidding_status, fulfillment_status, is_cancelled)
-  VALUES (v_roster, v_sub, t.organization_id, t.department_id, t.sub_department_id, t.role_id, t.target,
+  VALUES (v_sub, t.organization_id, t.department_id, t.sub_department_id, t.role_id, t.target,
           d1, '17:00', '20:00', 'Published', 'assigned', 'confirmed', e[2], 'not_on_bidding', 'none', false)
   RETURNING id INTO s_pub_e;
 
