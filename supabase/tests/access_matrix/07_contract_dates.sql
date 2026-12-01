@@ -113,7 +113,7 @@ BEGIN
     RAISE NOTICE 'old status Inactive: %', res;
 
     -- 9. any contract with no shift rostered under it can be deleted, whatever its status
-    --    (as zeta, through RLS); one with a shift can't (shift 1: X, S1, 2026-12-01)
+    --    (as zeta, through RLS); one with a shift can't (shift 1: X, S1, on the fixture day)
     SET LOCAL session_replication_role = replica;
     UPDATE public.shifts SET user_contract_id = k_x WHERE id = 'b1000000-0000-4000-8000-000000000001';
     SET LOCAL session_replication_role = origin;
@@ -136,7 +136,7 @@ BEGIN
 
     -- 10. assigned shifts stay inside the contract's dates (shift 1, linked above)
     BEGIN
-        UPDATE hr.user_contracts SET end_date = '2026-11-30' WHERE id = k_x;
+        UPDATE hr.user_contracts SET end_date = public._t_anchor() - 1 WHERE id = k_x;
         res := 'allowed';
         RAISE EXCEPTION USING ERRCODE = 'P0099';
     EXCEPTION WHEN SQLSTATE 'P0099' THEN NULL;
@@ -144,7 +144,7 @@ BEGIN
     END;
     RAISE NOTICE 'last day before an assigned shift: %', res;
     BEGIN
-        UPDATE hr.user_contracts SET start_date = '2026-12-02' WHERE id = k_x;
+        UPDATE hr.user_contracts SET start_date = public._t_anchor() + 1 WHERE id = k_x;
         res := 'allowed';
         RAISE EXCEPTION USING ERRCODE = 'P0099';
     EXCEPTION WHEN SQLSTATE 'P0099' THEN NULL;
