@@ -3,7 +3,7 @@
 **Status:** decided by the product owner 2026-11-04 (all recommendations in the bidding review accepted). Phases B1–B5 in §8.
 **Numbering:** the gapless S1–S10 model (`20261104061628_fsm_ids_s1_s10`). Trading is specified in `01-trading-fsm.md`.
 
-Bidding fills an **S5** shift: a published shift with nobody on it. Employees bid; a manager picks a winner (standard lane), or the first compliant bidder wins (urgent lane, TTS ≤ 24h). A shift reaches S5 when a manager publishes an unassigned draft, an employee rejects an offer, an offer is ignored for 48h, or an employee drops a confirmed shift.
+Bidding fills an **S5** shift: a published shift with nobody on it. Employees bid; a manager picks a winner, by hand or with Auto-Assign (first come, first served). A shift reaches S5 when a manager publishes an unassigned draft, an employee rejects an offer, an offer is ignored for 48h, or an employee drops a confirmed shift.
 
 ## 1. Decisions
 
@@ -11,7 +11,7 @@ Bidding fills an **S5** shift: a published shift with nobody on it. Employees bi
 |---|---|
 | B-D1 | Bidding is open only while the shift is S5 and TTS > 0. |
 | B-D2 | A manager may pick a winner any time while TTS > 0. There is no 4h lock (the emergent lane is gone). |
-| B-D3 | **Urgent lane** (0 < TTS ≤ 24h): a compliant bid placed inside the window wins at once (S5 → S4). When a shift crosses into the window, the earliest compliant pending bid wins (FIFO). A manager may still pick by hand until someone wins. No per-org toggle. |
+| B-D3 | **No urgency tier** (decided 2026-12-02; replaces the urgent lane, which was never built). Nothing changes at TTS 24h and nothing is labelled urgent. Only a manager chooses a winner: by hand, or with **Auto-Assign**, which gives each shift to the earliest compliant pending bid (first come, first served; a re-bid rejoins the back). Fairness does not reorder bidders. |
 | B-D4 | A bid is refused only for hard impossibilities: approved leave on the day, an overlapping shift, missing/expired qualifications, or no contract matching the shift's employment target in its sub-department. Every other rule is checked when the winner is chosen. |
 | B-D5 | Whoever dropped the shift, or rejected its offer, may not bid on it. A withdrawn bid may be placed again (it rejoins the back of the queue). |
 | B-D6 | Approved leave cancels the employee's pending bids on shifts dated inside the leave. |
@@ -60,8 +60,9 @@ Bidding fills an **S5** shift: a published shift with nobody on it. Employees bi
 | Op | Actor | Legal when | Effect |
 |---|---|---|---|
 | `sm_place_bid(shift, notes)` | employee (self) | S5, TTS > 0, not excluded (B-D5), no hard impossibility (B-D4), no pending bid already | inserts, or reopens a closed row as `pending` with a fresh `created_at` |
-| `withdraw_bid_rpc(bid, employee)` | bidder or manager | bid `pending`, TTS > 0 | `withdrawn` |
+| `withdraw_bid_rpc(bid, employee)` | bidder or manager | bid `pending`, TTS > 0 | `withdrawn`; a manager's withdraw notifies the bidder |
 | `sm_select_bid_winner(shift, winner)` | manager | S5, TTS > 0, winner's bid `pending`, blocking compliance passes | S5 → S4 via the gateway |
+| `sm_auto_assign_shift(shift)` | manager (Auto-Assign) | as `sm_select_bid_winner` | tries pending bids oldest first; the first that passes compliance wins (S5 → S4); none → shift stays S5 |
 | leave approved | system | — | pending bids on leave dates → `cancelled` |
 
 ## 6. Closing bids (single owner)
@@ -81,7 +82,6 @@ A deleted shift takes its bids with it (FK cascade). Each bidder is notified by 
 | When | Shift | Result |
 |---|---|---|
 | offer deadline passed, TTS > 0 | S3 | → S5 (B-D9, Tiered Formula B) |
-| TTS ≤ 24h, compliant pending bid | S5 | → S4, earliest bid wins (B-D3) |
 | TTS = 0 | S3 | → S10, reason A |
 | TTS = 0 | S5 | → S10, reason B |
 | TTS = 0 | S1 / S2 | → S10, reason C / D |
@@ -92,8 +92,8 @@ A deleted shift takes its bids with it (FK cascade). Each bidder is notified by 
 |---|---|---|
 | **B1** | `sm_place_bid`; bid statuses `expired`/`cancelled`; `trg_shift_close_bids`; leave cancels bids; 4h lock removed; app places bids through the RPC | built (#56) |
 | **B2** | Revoke client writes on `shift_bids`; `shifts.kickoff_cancel_code`; offer expiry → S5 / code A; S5 → S10 code B; drafts → S10 codes C/D | built |
-| **B3** | Urgent lane in the database (on bid and at the 24h crossover) | deferred |
+| **B3** | Urgent lane in the database (on bid and at the 24h crossover) | dropped 2026-12-02 (B-D3) |
 | **B4** | App: kickoff codes on the roster card's state badge (tooltip + screen-reader label) | built |
-| **B4b** | Client auto-assign loop removed (with B3) | deferred |
+| **B4b** | Auto-Assign moved to the database (`sm_auto_assign_shift`, one call per shift), first come first served | 2026-12-02 |
 | **P4** | Delete drafts only; `sm_cancel_shift` + Cancel Shift dialog (required note) in the Group/Roles/drill-down menus; bulk delete skips published; gateway publish parity; manager cancellations never count against the employee | built |
 | **B5** | Scenario matrix + hardening | — |

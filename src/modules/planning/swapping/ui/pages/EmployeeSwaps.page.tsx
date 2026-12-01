@@ -19,8 +19,6 @@ import {
     CheckCircle2,
     XCircle,
     AlertTriangle,
-    Zap,
-    Signal,
     UserCheck as LucideUserCheck,
     Ban,
     ThumbsUp,
@@ -49,7 +47,6 @@ import { toolbar } from '@/modules/core/ui/components/Toolbar';
 import { useScopeFilter } from '@/platform/auth/useScopeFilter';
 import { soleOrgId, deptIds, subDeptIds } from '@/platform/auth/scope-narrowing';
 import { useMinuteTick } from '@/modules/core/hooks/useMinuteTick';
-import { computeShiftUrgency, ShiftUrgency } from '@/modules/rosters/domain/bidding-urgency';
 import { SharedShiftCard } from '../../../../planning/ui/components/SharedShiftCard';
 import { calculateTimeRemaining, formatTimeRemaining } from '../../../../planning/bidding/ui/views/OpenBidsView/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -70,11 +67,6 @@ type TabType = 'available-swaps' | 'my-offers' | 'my-swaps';
 
 
 // Status configuration with icons, colors, and labels
-
-// =============================================================================
-// SWAP PRIORITY — unified TTS derivation via shared bidding-urgency utility
-// Rules: TTS > 24h = normal | 4–24h = urgent | <4h = locked
-// =============================================================================
 
 // Status configuration for table badges and consistency
 const STATUS_CONFIG: Record<string, { label: string; icon: any; badgeCls: string }> = {
@@ -107,46 +99,6 @@ const STATUS_CONFIG: Record<string, { label: string; icon: any; badgeCls: string
         label: 'Expired',
         icon: AlertTriangle,
         badgeCls: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
-    },
-};
-
-/** Re-export so ManagerSwaps can import from one place */
-export type SwapPriority = ShiftUrgency;
-
-/**
- * Compute swap/offer priority — delegates to the shared TTS utility.
- * Accepts either (shiftDate, startTime) or an ISO startAt datetime.
- */
-const getSwapPriority = (
-    _now: Date,
-    shiftDate?: string,
-    startTime?: string,
-    startAt?: string,
-    _tzIdentifier?: string,
-): SwapPriority => {
-    return computeShiftUrgency(shiftDate ?? '', startTime ?? '', startAt);
-};
-
-export const PRIORITY_CONFIG: Record<SwapPriority, {
-    label: string;
-    badgeCls: string;
-    icon: React.ElementType;
-    chipActiveCls: string;
-    color: string;
-}> = {
-    urgent: {
-        label: 'Urgent',
-        badgeCls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-        icon: Zap,
-        chipActiveCls: 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400',
-        color: 'text-amber-500',
-    },
-    normal: {
-        label: 'Normal',
-        badgeCls: 'bg-slate-500/10 text-muted-foreground border-slate-500/20',
-        icon: Signal,
-        chipActiveCls: 'bg-muted/40 border-border text-foreground',
-        color: 'text-slate-400',
     },
 };
 
@@ -271,7 +223,6 @@ const EmployeeSwapsPage: React.FC = () => {
 
     // State
     const [activeTab, setActiveTab] = useState<TabType>('available-swaps');
-    const [priorityFilter] = useState<ShiftUrgency | 'all'>('all');
     // Default to the current week (Mon–Sun) preset on every load.
     const [startDate, setStartDate] = useState<Date>(() => startOfWeekAU(new Date()));
     const [endDate, setEndDate]     = useState<Date>(() => endOfWeekAU(new Date()));
@@ -339,15 +290,9 @@ const EmployeeSwapsPage: React.FC = () => {
             const shiftDateStr = getShiftDateKey(shift);
             if (shiftDateStr && (shiftDateStr < startStr || shiftDateStr > endStr)) return false;
 
-            // Priority filter
-            if (priorityFilter !== 'all') {
-                const p = getSwapPriority(now, shift?.shift_date, shift?.start_time, shift?.start_at, shift?.tz_identifier);
-                if (p !== priorityFilter) return false;
-            }
-
             return true;
         });
-    }, [mySwapsSort.sortedData, userId, priorityFilter, now, startDate, endDate]);
+    }, [mySwapsSort.sortedData, userId, startDate, endDate]);
 
     // 3. Filter available swaps — NO DUPLICATES with My Swap Offers
     const filteredAvailableSwaps = React.useMemo(() => {
@@ -367,15 +312,9 @@ const EmployeeSwapsPage: React.FC = () => {
             const shiftDateStr = getShiftDateKey(shift);
             if (shiftDateStr && (shiftDateStr < startStr || shiftDateStr > endStr)) return false;
 
-            // Priority filter
-            if (priorityFilter !== 'all') {
-                const p = getSwapPriority(now, shift?.shift_date, shift?.start_time, shift?.start_at, shift?.tz_identifier);
-                if (p !== priorityFilter) return false;
-            }
-
             return true;
         });
-    }, [availableSort.sortedData, userId, myActiveOfferSwapIds, priorityFilter, now, startDate, endDate]);
+    }, [availableSort.sortedData, userId, myActiveOfferSwapIds, startDate, endDate]);
 
     // 4. My Swap Offers — swaps where I offered (requester_id !== userId)
     const filteredMyOffers = React.useMemo(() => {
@@ -924,7 +863,7 @@ const EmployeeSwapsPage: React.FC = () => {
                     )}>
                         <AnimatePresence mode="wait">
                             <motion.div
-                                key={`available-card-${priorityFilter}`}
+                                key="available-card"
                                 className={cn(
                                     "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4",
                                     filteredAvailableSwaps.length === 0 && "w-full flex items-center justify-center"
@@ -936,7 +875,7 @@ const EmployeeSwapsPage: React.FC = () => {
                             >
                                 {filteredAvailableSwaps.length === 0 ? (
                                     <motion.div variants={itemVariants} className="col-span-full w-full flex items-center justify-center">
-                                        <PageState state="empty" icon={ArrowLeftRight} title="No available swaps" description={priorityFilter !== 'all' ? 'Try clearing the priority filter.' : 'Check back later for opportunities.'} />
+                                        <PageState state="empty" icon={ArrowLeftRight} title="No available swaps" description="Check back later for opportunities." />
                                     </motion.div>
                                 ) : (
                                     filteredAvailableSwaps.map(renderAvailableSwapCard)
@@ -953,7 +892,7 @@ const EmployeeSwapsPage: React.FC = () => {
                         <div className={cn("md:hidden w-full", filteredAvailableSwaps.length === 0 && "h-full")}>
                             <AnimatePresence mode="wait">
                                 <motion.div
-                                    key={`available-list-${priorityFilter}`}
+                                    key="available-list"
                                     className={cn(
                                         "md:hidden border border-border/40 rounded-xl overflow-hidden bg-background/40",
                                         filteredAvailableSwaps.length === 0 && "h-full flex flex-col items-center justify-center w-full"
@@ -964,7 +903,7 @@ const EmployeeSwapsPage: React.FC = () => {
                                     exit={{ opacity: 0, transition: { duration: 0.12 } }}
                                 >
                                     {filteredAvailableSwaps.length === 0 ? (
-                                        <PageState state="empty" icon={ArrowLeftRight} title="No available swaps" description={priorityFilter !== 'all' ? 'Try clearing the priority filter.' : 'Check back later for opportunities.'} />
+                                        <PageState state="empty" icon={ArrowLeftRight} title="No available swaps" description="Check back later for opportunities." />
                                     ) : (
                                         filteredAvailableSwaps.map(swap => renderSwapListItem(swap, 'available-swaps'))
                                     )}
@@ -1096,7 +1035,7 @@ const EmployeeSwapsPage: React.FC = () => {
                     )}>
                         <AnimatePresence mode="wait">
                             <motion.div
-                                key={`my-offers-card-${priorityFilter}`}
+                                key="my-offers-card"
                                 className={cn(
                                     "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4",
                                     filteredMyOffers.length === 0 && "w-full flex items-center justify-center"
@@ -1125,7 +1064,7 @@ const EmployeeSwapsPage: React.FC = () => {
                         <div className={cn("md:hidden w-full", filteredMyOffers.length === 0 && "h-full")}>
                             <AnimatePresence mode="wait">
                                 <motion.div
-                                    key={`my-offers-list-${priorityFilter}`}
+                                    key="my-offers-list"
                                     className={cn(
                                         "md:hidden border border-border/40 rounded-xl overflow-hidden bg-background/40",
                                         filteredMyOffers.length === 0 && "h-full flex flex-col items-center justify-center w-full"
@@ -1284,7 +1223,7 @@ const EmployeeSwapsPage: React.FC = () => {
                     )}>
                         <AnimatePresence mode="wait">
                             <motion.div
-                                key={`my-swaps-card-${priorityFilter}`}
+                                key="my-swaps-card"
                                 className={cn(
                                     "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4",
                                     filteredMySwaps.length === 0 && "w-full flex items-center justify-center"
@@ -1296,7 +1235,7 @@ const EmployeeSwapsPage: React.FC = () => {
                             >
                                 {filteredMySwaps.length === 0 ? (
                                     <motion.div variants={itemVariants} className="col-span-full w-full flex items-center justify-center">
-                                        <PageState state="empty" icon={ArrowLeftRight} title="No swap requests" description={priorityFilter !== 'all' ? 'Try clearing the priority filter.' : 'Create a swap request from your roster to get started.'} />
+                                        <PageState state="empty" icon={ArrowLeftRight} title="No swap requests" description="Create a swap request from your roster to get started." />
                                     </motion.div>
                                 ) : (
                                     filteredMySwaps.map(renderMySwapCard)
@@ -1313,7 +1252,7 @@ const EmployeeSwapsPage: React.FC = () => {
                         <div className={cn("md:hidden w-full", filteredMySwaps.length === 0 && "h-full")}>
                             <AnimatePresence mode="wait">
                                 <motion.div
-                                    key={`my-swaps-list-${priorityFilter}`}
+                                    key="my-swaps-list"
                                     className={cn(
                                         "md:hidden border border-border/40 rounded-xl overflow-hidden bg-background/40",
                                         filteredMySwaps.length === 0 && "h-full flex flex-col items-center justify-center w-full"
@@ -1324,7 +1263,7 @@ const EmployeeSwapsPage: React.FC = () => {
                                     exit={{ opacity: 0, transition: { duration: 0.12 } }}
                                 >
                                     {filteredMySwaps.length === 0 ? (
-                                        <PageState state="empty" icon={ArrowLeftRight} title="No swap requests" description={priorityFilter !== 'all' ? 'Try clearing the priority filter.' : 'Create a swap request from your roster to get started.'} />
+                                        <PageState state="empty" icon={ArrowLeftRight} title="No swap requests" description="Create a swap request from your roster to get started." />
                                     ) : (
                                         filteredMySwaps.map(swap => renderSwapListItem(swap, 'my-swaps'))
                                     )}

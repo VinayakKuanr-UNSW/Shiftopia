@@ -49,7 +49,7 @@ import {
   rollbackLists,
   patchLists,
 } from '@/modules/rosters/state/useRosterShifts';
-import { computeShiftUrgency, isOnBidding } from '../../domain/bidding-urgency';
+import { isOnBidding } from '../../domain/bidding-urgency';
 import { useRosterStore } from '@/modules/rosters/state/useRosterStore';
 import { startOfMonth, endOfMonth } from 'date-fns';
 import {
@@ -437,7 +437,6 @@ interface ShiftDisplay {
   subGroup?: string; // Added for card display
   assignedEmployeeId?: string | null;
   rawShift: Shift;
-  isUrgent: boolean;
   isLocked?: boolean;
   assignmentOutcome?: string;
 }
@@ -1305,7 +1304,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
       isCancelled: false,
       groupColor: '',
       rawShift: matchedShift,
-      isUrgent: false,
     };
     setPendingDndAssign({
       shiftId,
@@ -1634,7 +1632,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
         isPublished,
         isDraft: isPublished ? false : isDraft,
         isOnBidding: isOnBidding(shift.bidding_status),
-        isUrgent: isOnBidding(shift.bidding_status) && computeShiftUrgency(shift.shift_date, shift.start_time) === 'urgent',
         isTrading: !!shift.trade_requested_at,
         isCancelled: shift.is_cancelled,
         groupColor: vg.color,
@@ -1702,7 +1699,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
                 subGroup: ps.subGroupName ?? undefined,
                 assignedEmployeeId: ps.employeeId,
                 rawShift: ps.raw,
-                isUrgent: ps.isUrgent,
                 isLocked: ps.isLocked,
               })),
             ])

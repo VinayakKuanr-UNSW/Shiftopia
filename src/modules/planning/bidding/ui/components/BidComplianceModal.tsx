@@ -54,10 +54,8 @@ interface ShiftData {
     isEligible: boolean;
     ineligibilityReason?: string;
     groupType?: string | null;
-    priority?: string | null;
     biddingWindowOpens?: string | null;
     biddingWindowCloses?: string | null;
-    isUrgent?: boolean;
     stateId?: string;
     subGroupColor?: string;
     last_dropped_by?: string | null;

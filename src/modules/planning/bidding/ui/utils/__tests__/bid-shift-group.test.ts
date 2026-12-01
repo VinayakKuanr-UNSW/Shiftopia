@@ -76,8 +76,7 @@ describe('bidding dynamic shift groups', () => {
             bidCount: 2,
             biddingDeadline: '2026-12-01T08:00:00Z',
             stateId: 'S5',
-            toggle: 'standard',
-            isUrgent: false,
+            toggle: 'open',
             groupId: GRP_CUSTOM,
             group: 'Grand Ballroom',
         } as ManagerBidShift;

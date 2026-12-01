@@ -31,10 +31,8 @@ export interface ShiftData {
     ineligibilityReason?: string;
     groupId?: string | null;
     groupType?: string | null;
-    priority?: string | null;
     biddingWindowOpens?: string | null;
     biddingWindowCloses?: string | null;
-    isUrgent?: boolean;
     stateId?: string;
     lifecycleStatus?: string;
     subGroupColor?: string;

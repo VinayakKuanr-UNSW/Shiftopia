@@ -6,7 +6,6 @@ import {
   Zap,
   RefreshCw,
   Check,
-  Flame,
   Clock,
   CheckCircle,
   CircleSlash,
@@ -46,11 +45,10 @@ import type { BidToggle, ToggleCounts } from '../views/OpenBidsView/types';
 const OPEN_BIDS_STATUS_TABS: {
   id: BidToggle;
   label: string;
-  icon: typeof Flame;
+  icon: typeof Clock;
   accent: string;
 }[] = [
-  { id: 'standard', label: 'Standard', icon: Clock, accent: 'amber' },
-  { id: 'urgent', label: 'Urgent', icon: Flame, accent: 'rose' },
+  { id: 'open', label: 'Open', icon: Clock, accent: 'amber' },
   { id: 'resolved', label: 'Resolved', icon: CheckCircle, accent: 'emerald' },
   { id: 'expired', label: 'Expired', icon: CircleSlash, accent: 'slate' },
 ];
@@ -83,7 +81,7 @@ const OpenBidsFilterPopover: React.FC<OpenBidsFilterPopoverProps> = ({
           // A popup trigger reports aria-expanded; a pressed state would be a second, wrong one.
           aria-pressed={undefined}
           variant="rose"
-          isActive={open || activeToggle !== 'standard'}
+          isActive={open || activeToggle !== 'open'}
           badge={count}
           badgeClassName="bg-rose-500 text-white"
           className={className}

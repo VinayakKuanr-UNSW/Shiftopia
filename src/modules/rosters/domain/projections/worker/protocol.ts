@@ -269,7 +269,6 @@ export interface ProjectedShiftResult {
   employeeName: string | null;
   employeeId: string | null;
   isLocked: boolean;
-  isUrgent: boolean;
   isOnBidding: boolean;
   isTrading: boolean;
   isCancelled: boolean;
