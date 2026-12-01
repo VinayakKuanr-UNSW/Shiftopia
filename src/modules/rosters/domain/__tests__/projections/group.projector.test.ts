@@ -225,7 +225,7 @@ describe('projectGroup — stats & projected shift fields', () => {
           group_color: 'teal',
           subgroup_id: SUB_AM_BALLROOM,
           sub_group_name: 'AM Base',
-          bidding_status: 'on_bidding_urgent',
+          bidding_status: 'on_bidding',
         }),
       ];
       const result = projectGroup(shifts, { rosterStructures: orgStructure });

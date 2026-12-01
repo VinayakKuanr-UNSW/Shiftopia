@@ -8010,8 +8010,6 @@ export type Database = {
       shift_assignment_status: "assigned" | "unassigned"
       shift_bidding_status:
         | "not_on_bidding"
-        | "on_bidding_normal"
-        | "on_bidding_urgent"
         | "bidding_closed_no_winner"
         | "on_bidding"
       shift_event_type:
@@ -8316,8 +8314,6 @@ export const Constants = {
       shift_assignment_status: ["assigned", "unassigned"],
       shift_bidding_status: [
         "not_on_bidding",
-        "on_bidding_normal",
-        "on_bidding_urgent",
         "bidding_closed_no_winner",
         "on_bidding",
       ],

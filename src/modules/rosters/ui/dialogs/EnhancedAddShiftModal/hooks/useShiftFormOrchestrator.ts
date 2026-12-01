@@ -390,8 +390,8 @@ export function useShiftFormOrchestrator({
         if (outcome === 'emergency_assigned') return false;
         // S3: Offered — allowed
         if (outcome === 'offered') return true;
-        // S5/S6: OnBidding — allowed
-        if (bidding === 'on_bidding_normal' || bidding === 'on_bidding_urgent' || bidding === 'on_bidding') return true;
+        // S5: OnBidding — allowed
+        if (bidding === 'on_bidding') return true;
         return false;
     }, [editMode, existingShift, isTemplateMode, isPast, isStarted]);
 

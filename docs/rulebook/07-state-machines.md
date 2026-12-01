@@ -27,7 +27,7 @@ Derived at read time by `get_shift_fsm_state()` from six columns (`lifecycle_sta
 | S3 | Published, offered — awaiting employee accept/decline | Yes |
 | S4 | Published, confirmed | Yes |
 | S5 | Published, open for bidding (normal) | Yes |
-| S6 | Published, open for bidding (urgent) | **Dead** — nothing sets `on_bidding_urgent` any more; urgency is computed at read time from time-to-start instead |
+| S6 | Published, open for bidding (urgent) | **Removed** — the `on_bidding_normal`/`on_bidding_urgent` values were dropped from `shift_bidding_status` (2026-12-02); there is no urgency tier |
 | S7 | Published, emergency-assigned | **Dead** — the emergency-assign path was deliberately redesigned to land on S4 (with `emergency_assigned_at`/`_by` as a side-channel audit marker) instead of a distinct state |
 | S8 | Published, bidding closed with no winner | **Dead** — the timeout sweep was collapsed to jump straight S5/S6→S1; nothing writes this value any more (see §1.6 anomaly 2) |
 | S9 | Published, trade requested (awaiting peer) | Yes |

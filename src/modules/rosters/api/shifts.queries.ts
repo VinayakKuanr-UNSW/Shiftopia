@@ -1296,9 +1296,8 @@ export const shiftsQueries = {
 
     /**
      * Get shifts for manager bid management:
-     * - Open: bidding active (on_bidding / on_bidding_normal / on_bidding_urgent)
+     * - Open: bidding active (on_bidding)
      * - Resolved: assigned_employee_id IS NOT NULL (winner assigned)
-     * Active bidding values: 'on_bidding', 'on_bidding_normal', 'on_bidding_urgent'
      */
     async getManagerBidShifts(filters: {
         organizationId: string;
@@ -1315,8 +1314,8 @@ export const shiftsQueries = {
                 return [];
             }
 
-            // Fetch all Published shifts that are active-bidding (on_bidding / on_bidding_normal /
-            // on_bidding_urgent) OR have an assigned winner.
+            // Fetch all Published shifts that are active-bidding (on_bidding) OR have an
+            // assigned winner.
             let query = supabase
                 .from('shifts')
                 .select(`

@@ -69,14 +69,6 @@ describe('computeTTS', () => {
 // ── isOnBidding ───────────────────────────────────────────────────────────────
 
 describe('isOnBidding', () => {
-  it('returns true for on_bidding_normal', () => {
-    expect(isOnBidding('on_bidding_normal')).toBe(true);
-  });
-
-  it('returns true for on_bidding_urgent', () => {
-    expect(isOnBidding('on_bidding_urgent')).toBe(true);
-  });
-
   it('returns true for on_bidding (unified)', () => {
     expect(isOnBidding('on_bidding')).toBe(true);
   });
