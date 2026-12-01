@@ -93,6 +93,11 @@ $$;
 REVOKE ALL ON FUNCTION public._t_anchor() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public._t_anchor() TO authenticated;
 
+-- Replica mode skips ON DELETE CASCADE, so a shift's events would outlive it
+-- and the re-inserted shift would inherit them. The gateway answers a repeated
+-- idempotency key (shift, version, winner) from those events as a replay and
+-- writes nothing, so clear them first.
+DELETE FROM public.shift_events WHERE shift_id::text LIKE 'b1000000-%';
 DELETE FROM public.shifts WHERE id::text LIKE 'b1000000-%';
 INSERT INTO public.shifts (id, subgroup_id, organization_id, department_id, sub_department_id, shift_date, start_time, end_time, target_employment_type, assigned_employee_id, assignment_status, version) VALUES
  ('b1000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000001','54c4c466-8d56-41c1-bf36-98ee4d7364f3','707b57f8-77f5-4751-8bfd-5f652ef84fcd',public._t_anchor(),'09:00','12:00','Casual','a0000000-0000-4000-8000-000000000006','assigned',1),
