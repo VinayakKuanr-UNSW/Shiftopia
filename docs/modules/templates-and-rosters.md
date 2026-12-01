@@ -55,7 +55,7 @@ Re-applying the **same** template skips instances already on that `(sub_departme
 | View | Rows come from | Notes |
 |---|---|---|
 | Group → Bucket View (default) | Live `shift_groups` + `shift_subgroups` + `get_roster_summary` keyed by `(group_id, subgroup_id)` | Empty active groups/subgroups render; colours come from `groupToneStyle` |
-| Group → DnD | Live `shift_groups` + `shift_subgroups` + shifts (hydrated via `get-roster-view` / `shiftsQueries`) | Moving a card updates `subgroup_id` via `sm_move_shift` / `sm_apply_shift_op` |
+| Group → DnD | Live `shift_groups` + `shift_subgroups` + shifts (hydrated via `shiftsQueries`) | Moving a card updates `subgroup_id` via `sm_move_shift` / `sm_apply_shift_op` |
 | Roles | Shifts, by role | Each shift carries its live `subgroup_id` and `shift_subgroup.shift_groups` |
 | People / Day | Timeline by employee / hour | Colours resolved solely via `shiftGroupStore` (`findShiftGroup`) — never by department or role name |
 
@@ -77,6 +77,5 @@ The demand synthesiser places shifts only into existing subgroups; a sub-departm
 - Template preview/undo API: `src/modules/rosters/api/rosterSubgroups.api.ts`
 - Confirmation copy: `src/modules/rosters/ui/dialogs/rosterChangeCopy.ts`; dialog: `ImpactConfirmDialog.tsx`
 - Shared rules (Office `systemKey`, name comparison): `src/modules/rosters/domain/subgroupRules.ts`
-- Edge function BFF: `supabase/functions/get-roster-view/index.ts`
 - SQL tests: `supabase/tests/shift_group_catalogue.sql`, `shift_group_writers.sql`, `template_group_catalogue.sql`, `retire_legacy_roster_groups.sql`, `admin_only_group_catalogue.sql`
 - HTTP integration tests: `tests/integration/flows/template-roster-subgroups.int.test.ts`, `tests/integration/flows/roster-toolbar-db.int.test.ts`

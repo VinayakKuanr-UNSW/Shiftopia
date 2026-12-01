@@ -325,15 +325,9 @@ export async function executeAssignShift(
         // Build the update payload for metadata changes (times only — see below)
         const metadataPayload: any = {};
 
-        // A date change is NOT a plain column write. `rosters` is a per-day
-        // container and `roster_groups`/`roster_subgroups` hang off it, so moving a
-        // shift to another day has to re-point roster_id and re-resolve the
-        // group/subgroup on the destination day. The database does that for every
-        // writer (`trg_shift_placement`, 20261004190000): sm_move_shift changes the
-        // date, and the trigger moves the shift into that day's roster under the
-        // same group and sub-group (creating the sub-group if the day lacks it). A
-        // day with no roster is refused, not invented. Before that trigger this call
-        // nulled the NOT NULL sub-group and failed outright.
+        // A date change goes through sm_move_shift, the audited move. The shift
+        // keeps its subgroup: subgroups belong to the organisation's group list,
+        // not to a day, so nothing on the destination day has to be resolved.
         const isDateMove = !!targetDate && targetDate !== (shift as any).shift_date;
         if (isDateMove) {
             const { data: moveResult, error: moveError } = await (supabase as any)

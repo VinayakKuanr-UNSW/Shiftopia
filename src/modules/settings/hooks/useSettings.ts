@@ -10,6 +10,23 @@ export const SUPPORTED_LOCALES = [
 ] as const;
 
 
+/** One definition, so ThemeProvider and useSettings share one cached fetch. */
+export const organizationBrandingQuery = (organizationId?: string | null) => ({
+    queryKey: ['organization-branding', organizationId] as const,
+    queryFn: async () => {
+        if (!organizationId) return null;
+        const { data, error } = await supabase
+            .from('organizations')
+            .select('branding')
+            .eq('id', organizationId)
+            .single();
+        if (error) throw error;
+        return data.branding;
+    },
+    enabled: !!organizationId,
+    staleTime: 1000 * 60 * 5, // 5 minutes
+});
+
 interface UseSettingsProps {
     onSuccess?: () => void;
 }
@@ -22,21 +39,7 @@ export const useSettings = (props?: UseSettingsProps) => {
     const organizationId = accessScope?.organizationId || permissionObject?.allowed_scope_tree?.organizations?.[0]?.id;
 
     // Fetch organization branding
-    const { data: orgBranding, isLoading: isOrgLoading } = useQuery({
-        queryKey: ['organization-branding', organizationId],
-        queryFn: async () => {
-            if (!organizationId) return null;
-            const { data, error } = await supabase
-                .from('organizations')
-                .select('branding')
-                .eq('id', organizationId)
-                .single();
-            if (error) throw error;
-            return data.branding;
-        },
-        enabled: !!organizationId,
-        staleTime: 1000 * 60 * 5, // 5 minutes
-    });
+    const { data: orgBranding, isLoading: isOrgLoading } = useQuery(organizationBrandingQuery(organizationId));
 
     // Own phone. Contact columns are not selectable on profiles, so they come
     // through a definer RPC that only ever returns the caller's row.

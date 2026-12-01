@@ -7777,12 +7777,8 @@ export type Database = {
       }
       sm_move_shift: {
         Args: {
-          p_group_type?: string
-          p_roster_subgroup_id?: string
           p_shift_date?: string
-          p_shift_group_id?: string
           p_shift_id: string
-          p_sub_group_name?: string
           p_subgroup_id?: string
           p_user_id?: string
         }

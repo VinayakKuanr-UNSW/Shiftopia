@@ -119,11 +119,6 @@ export const shiftsCommands = {
     async moveShift(shiftId: string, params: {
         subgroupId?: string | null;
         shiftDate?: string | null;
-        /** @deprecated Legacy roster move fields — omitted when `subgroupId` is supplied. */
-        groupType?: string | null;
-        subGroupName?: string | null;
-        shiftGroupId?: string | null;
-        rosterSubgroupId?: string | null;
     }): Promise<{ success: boolean; error?: string }> {
         const user = await requireUser();
 
@@ -135,14 +130,9 @@ export const shiftsCommands = {
             );
         }
 
-        const safeSubgroup = safeUuid(params.subgroupId);
         const { data, error } = await supabase.rpc('sm_move_shift', {
             p_shift_id: shiftId,
-            p_subgroup_id: safeSubgroup ?? undefined,
-            p_group_type: safeSubgroup ? undefined : (params.groupType ?? undefined),
-            p_sub_group_name: safeSubgroup ? undefined : (params.subGroupName ?? undefined),
-            p_shift_group_id: safeSubgroup ? undefined : (safeUuid(params.shiftGroupId) ?? undefined),
-            p_roster_subgroup_id: safeSubgroup ? undefined : (safeUuid(params.rosterSubgroupId) ?? undefined),
+            p_subgroup_id: safeUuid(params.subgroupId) ?? undefined,
             p_shift_date: params.shiftDate ?? undefined,
             p_user_id: user.id,
         });
@@ -218,24 +208,18 @@ export const shiftsCommands = {
             }
         }
 
-        const safeSubgroupId = safeUuid(shiftData.subgroup_id);
+        // The subgroup places the shift (group, sub-department). sm_create_shift
+        // refuses a shift without one; the group and level come from it and the role.
         const payload = {
-            roster_id: safeSubgroupId ? null : (shiftData.roster_id ?? null),
             department_id: safeUuid(shiftData.department_id)!,
             shift_date: shiftData.shift_date,
             start_time: shiftData.start_time,
             end_time: shiftData.end_time,
             organization_id: safeUuid(shiftData.organization_id),
             sub_department_id: safeUuid(shiftData.sub_department_id),
-            subgroup_id: safeSubgroupId,
-            group_type: safeSubgroupId ? null : (shiftData.group_type || null),
-            sub_group_name: safeSubgroupId ? null : (shiftData.sub_group_name || null),
+            subgroup_id: safeUuid(shiftData.subgroup_id),
             display_order: shiftData.display_order || 0,
-            shift_group_id: safeSubgroupId ? null : safeUuid(shiftData.shift_group_id),
-            shift_subgroup_id: safeSubgroupId ? null : safeUuid(shiftData.shift_subgroup_id),
-            roster_subgroup_id: safeSubgroupId ? null : safeUuid(shiftData.shift_subgroup_id),
             role_id: safeUuid(shiftData.role_id),
-            remuneration_level: shiftData.remuneration_level !== undefined && shiftData.remuneration_level !== null ? Number(shiftData.remuneration_level) : null,
             paid_break_minutes: shiftData.paid_break_minutes || 0,
             unpaid_break_minutes: shiftData.unpaid_break_minutes || 0,
             break_start: shiftData.break_start || null,
@@ -372,13 +356,12 @@ export const shiftsCommands = {
         //      eligibility arrays, cancellation reason). These keep their existing
         //      direct-update behaviour so nothing regresses.
         //
-        // Gateway 'edit' whitelist (payload keys, per 20260630001100):
+        // Gateway 'edit' whitelist (payload keys, per 20261129080000):
         //   start_time, end_time, shift_date, paid_break_minutes,
-        //   unpaid_break_minutes, break_start, break_end (20261025102855),
-        //   notes, role_id, sub_department_id,
-        //   remuneration_level_id, group_type, sub_group_name, display_order,
-        //   shift_group_id, shift_subgroup_id, timezone, is_training,
-        //   assigned_employee_id
+        //   unpaid_break_minutes, break_start, break_end, unpaid_breaks,
+        //   notes, role_id, sub_department_id, display_order, subgroup_id,
+        //   timezone, is_training, assigned_employee_id, required_skills,
+        //   required_licenses, event_ids
         const editPayload: Record<string, unknown> = {};
 
         if (updates.start_time !== undefined) editPayload.start_time = updates.start_time;
@@ -399,28 +382,14 @@ export const shiftsCommands = {
             editPayload.role_id = safeUuid(updates.role_id);
         if (updates.sub_department_id !== undefined)
             editPayload.sub_department_id = safeUuid(updates.sub_department_id);
-        if (updates.remuneration_level !== undefined)
-            editPayload.remuneration_level = updates.remuneration_level !== null ? Number(updates.remuneration_level) : null;
         if (updates.subgroup_id !== undefined) {
             const safeSubgroup = safeUuid(updates.subgroup_id);
             if (safeSubgroup) {
                 editPayload.subgroup_id = safeSubgroup;
             }
         }
-        if (updates.group_type !== undefined) editPayload.group_type = updates.group_type;
-        // sub_group_name: pass through even when null so it can be explicitly cleared.
-        if (updates.sub_group_name !== undefined)
-            editPayload.sub_group_name = updates.sub_group_name;
         if (updates.display_order !== undefined)
             editPayload.display_order = updates.display_order;
-        if (updates.shift_group_id !== undefined && !editPayload.subgroup_id)
-            editPayload.shift_group_id = safeUuid(updates.shift_group_id);
-        if (updates.shift_subgroup_id !== undefined && !editPayload.subgroup_id) {
-            const safeSubgroupId = safeUuid(updates.shift_subgroup_id);
-            if (safeSubgroupId) {
-                editPayload.shift_subgroup_id = safeSubgroupId;
-            }
-        }
         if (updates.timezone !== undefined) editPayload.timezone = updates.timezone;
         if (updates.is_training !== undefined) editPayload.is_training = updates.is_training;
 
@@ -438,14 +407,12 @@ export const shiftsCommands = {
         }
 
         // ── Non-whitelist fields: preserve the existing direct-update path ─────
-        // These are NOT silently dropped. roster_id/department_id/organization_id
+        // These are NOT silently dropped. department_id/organization_id
         // are structural moves; start_at/end_at are canonical timestamps; the jsonb
         // arrays are owned by other pipelines. (Assignment
         // now flows through the audited `edit` op above, not here.)
         const excludedPayload: Record<string, unknown> = {};
 
-        if (updates.roster_id !== undefined)
-            excludedPayload.roster_id = safeUuid(updates.roster_id);
         if (updates.department_id !== undefined)
             excludedPayload.department_id = safeUuid(updates.department_id);
         if (updates.organization_id !== undefined)

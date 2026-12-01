@@ -45,7 +45,7 @@ describe('canonical public org tree (Wave 2 unification)', () => {
         expect(offenders).toEqual([]);
     });
 
-    it('useReferenceData, shifts.queries, and get-roster-view query canonical public.departments and public.sub_departments', () => {
+    it('useReferenceData and shifts.queries query canonical public.departments and public.sub_departments', () => {
         const refData = stripComments(readFileSync(join(REPO_ROOT, 'src/modules/users/ui/hooks/useReferenceData.ts'), 'utf8'));
         expect(refData).toMatch(/supabase\.from\(\s*['"]departments['"]\s*\)/);
         expect(refData).toMatch(/supabase\.from\(\s*['"]sub_departments['"]\s*\)/);
@@ -53,9 +53,5 @@ describe('canonical public org tree (Wave 2 unification)', () => {
         const shiftsQueries = stripComments(readFileSync(join(REPO_ROOT, 'src/modules/rosters/api/shifts.queries.ts'), 'utf8'));
         expect(shiftsQueries).toMatch(/supabase\.from\(\s*['"]departments['"]\s*\)\.select\(\s*['"]id['"]\s*\)\.eq\(\s*['"]organization_id['"]/);
         expect(shiftsQueries).toMatch(/supabase\.from\(\s*['"]sub_departments['"]\s*\)\.select\(\s*['"]id['"]\s*\)\.eq\(\s*['"]department_id['"]/);
-
-        const rosterView = stripComments(readFileSync(join(REPO_ROOT, 'supabase/functions/get-roster-view/index.ts'), 'utf8'));
-        expect(rosterView).toMatch(/supabase\.from\(\s*['"]departments['"]\s*\)\.select\(\s*['"]id['"]\s*\)\.eq\(\s*['"]organization_id['"]/);
-        expect(rosterView).toMatch(/supabase\.from\(\s*['"]sub_departments['"]\s*\)\.select\(\s*['"]id['"]\s*\)\.eq\(\s*['"]department_id['"]/);
     });
 });

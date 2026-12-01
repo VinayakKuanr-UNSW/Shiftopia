@@ -49,7 +49,6 @@ export const EnhancedAddShiftModal: React.FC<EnhancedAddShiftModalProps> = (prop
         skills,
         licenses,
         events,
-        rosters,
         availableGroups,
         rosterStructure,
         activeSubGroups,
@@ -79,10 +78,6 @@ export const EnhancedAddShiftModal: React.FC<EnhancedAddShiftModalProps> = (prop
         isStarted,
         isPublished,
         isReadOnly,
-
-        // Roster
-        selectedRosterId,
-        setSelectedRosterId,
 
         // Validation
         canSave,
@@ -149,12 +144,10 @@ export const EnhancedAddShiftModal: React.FC<EnhancedAddShiftModalProps> = (prop
                     skills={skills}
                     licenses={licenses}
                     events={events}
-                    rosters={rosters}
                     availableGroups={availableGroups}
                     isLoadingData={isLoadingData}
                     isLoadingShifts={isLoadingShifts}
                     resolvedContext={resolvedContext}
-                    selectedRosterId={selectedRosterId}
                     shiftLength={shiftLength}
                     netLength={netLength}
                     hardValidation={hardValidation}
@@ -237,15 +230,12 @@ export const EnhancedAddShiftModal: React.FC<EnhancedAddShiftModalProps> = (prop
                                 skills={skills}
                                 licenses={licenses}
                                 events={events}
-                                rosters={rosters}
                                 availableGroups={availableGroups}
                                 rosterStructure={rosterStructure}
                                 activeSubGroups={Object.values(activeSubGroups).flat()}
                                 isLoadingData={isLoadingData}
                                 isLoadingShifts={isLoadingShifts}
                                 resolvedContext={resolvedContext}
-                                selectedRosterId={selectedRosterId}
-                                setSelectedRosterId={setSelectedRosterId}
                                 shiftLength={shiftLength}
                                 netLength={netLength}
                                 hardValidation={hardValidation}

@@ -264,6 +264,10 @@ export function useRoles(organizationId?: string, departmentId?: string, subDepa
   return useQuery({
     queryKey: shiftKeys.lookups.roles(organizationId, departmentId, subDepartmentId),
     queryFn: () => shiftsQueries.getRoles(organizationId, departmentId, subDepartmentId),
+    // No org = not ready (scope still loading, or a closed modal passing
+    // undefined). Fetching then reads every visible row, unfiltered — the same
+    // holds for useEmployees and useEvents below.
+    enabled: !!organizationId,
     staleTime: 5 * 60_000,
   });
 }
@@ -300,6 +304,7 @@ export function useEmployees(
         skills,
         licenses,
       ),
+    enabled: !!organizationId,
     staleTime: 2 * 60_000,
   });
 }
@@ -356,6 +361,7 @@ export function useEvents(organizationId?: string) {
   return useQuery({
     queryKey: shiftKeys.lookups.events(organizationId),
     queryFn: () => shiftsQueries.getEvents(organizationId),
+    enabled: !!organizationId,
     staleTime: 2 * 60_000,
   });
 }
@@ -384,7 +390,6 @@ function buildOptimisticShift(
 
   return {
     id: tempId,
-    roster_id: data.roster_id ?? null,
     organization_id: data.organization_id ?? null,
     department_id: data.department_id,
     sub_department_id: data.sub_department_id ?? null,
@@ -404,8 +409,6 @@ function buildOptimisticShift(
     group_type: data.group_type ?? null,
     sub_group_name: data.sub_group_name ?? null,
     display_order: data.display_order ?? 0,
-    shift_group_id: data.shift_group_id ?? null,
-    roster_subgroup_id: data.shift_subgroup_id ?? null,
     role_id: data.role_id ?? null,
     remuneration_level: data.remuneration_level ?? null,
     assigned_employee_id: data.assigned_employee_id ?? null,

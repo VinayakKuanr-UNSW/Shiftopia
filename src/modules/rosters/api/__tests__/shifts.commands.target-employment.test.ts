@@ -121,7 +121,6 @@ import { shiftsCommands } from '../shifts.commands';
 // of paid rest pauses satisfies cl 12 (every target including the 7.6h
 // full-time floor), cl 36.1 and cl 37.1–37.2.
 const baseShift = {
-    roster_id: 'r1',
     department_id: '11111111-1111-4111-8111-111111111111',
     shift_date: '2026-06-01',
     start_time: '09:00',

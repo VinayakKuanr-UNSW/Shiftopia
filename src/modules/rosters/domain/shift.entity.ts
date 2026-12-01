@@ -48,7 +48,6 @@ export interface Shift {
     created_at: string;
     updated_at: string;
     version: number;
-    roster_id: string | null;
     shift_date: string;
     template_id: string | null;
     is_from_template: boolean;
@@ -66,8 +65,6 @@ export interface Shift {
     group_type?: TemplateGroupType | null;
     sub_group_name: string | null;
     display_order: number;
-    shift_group_id: string | null;
-    shift_subgroup_id: string | null;
     role_id: string | null;
     remuneration_level?: number | null;
     /** The assignee's contract this shift is worked under (trg_shift_z_link_contract). */

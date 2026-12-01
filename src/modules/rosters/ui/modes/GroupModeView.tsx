@@ -361,7 +361,6 @@ interface GroupModeViewProps {
   canEdit: boolean;
   organizationId?: string;
   organizationName?: string;
-  rosterId?: string;
   departmentId?: string;
   departmentName?: string;
   subDepartmentId?: string;
@@ -1028,7 +1027,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   canEdit,
   organizationId,
   organizationName,
-  rosterId,
   departmentId,
   departmentName,
   subDepartmentId,
@@ -1265,7 +1263,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   const subDepartmentNameRef = useRef<string | undefined>(subDepartmentName);
   const organizationIdRef = useRef<string | undefined>(organizationId);
   const organizationNameRef = useRef<string | undefined>(organizationName);
-  const rosterIdRef = useRef<string | undefined>(rosterId);
 
   useEffect(() => { departmentIdRef.current = departmentId; }, [departmentId]);
   useEffect(() => { departmentNameRef.current = departmentName; }, [departmentName]);
@@ -1273,7 +1270,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   useEffect(() => { subDepartmentNameRef.current = subDepartmentName; }, [subDepartmentName]);
   useEffect(() => { organizationIdRef.current = organizationId; }, [organizationId]);
   useEffect(() => { organizationNameRef.current = organizationName; }, [organizationName]);
-  useEffect(() => { rosterIdRef.current = rosterId; }, [rosterId]);
 
   // ==================== EMPLOYEE DnD ASSIGNMENT (MODAL-GATED) ====================
   const [pendingDndAssign, setPendingDndAssign] = useState<{
@@ -1758,7 +1754,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
       date: format(date, 'yyyy-MM-dd'),
       organizationId: organizationIdRef.current,
       organizationName: organizationNameRef.current,
-      rosterId: rosterIdRef.current,
       departmentId: departmentIdRef.current,
       departmentName: departmentNameRef.current,
       subDepartmentId: subGroup.subDepartmentId ?? subDepartmentIdRef.current,
@@ -1834,7 +1829,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
     context.organizationId = shift.rawShift.organization_id || context.organizationId;
     context.departmentId = shift.rawShift.department_id || context.departmentId;
     context.subDepartmentId = shift.rawShift.sub_department_id || context.subDepartmentId;
-    context.rosterId = shift.rawShift.roster_id || context.rosterId;
     context.roleId = shift.rawShift.role_id || undefined;
     context.employeeId = shift.rawShift.assigned_employee_id || undefined;
 

@@ -228,7 +228,7 @@ The user asked for: no CPI wizard, an API instead; a card per financial year; mu
 | O1 | `hr.departments` and `hr.subdepartments` mirrors dropped without `CASCADE` (`20261128093400_org_tree_departments_unification`), closing their cross-tenant `SELECT USING (true)` read leak and eliminating mirror drift against `public.departments` / `public.sub_departments`. | Built |
 | O2 | `public.departments` and `public.sub_departments` hardened: `anon` grants revoked; `is_active`, `sort_order`, `created_at`, `updated_at` set `NOT NULL`; blank-string, non-negative `sort_order`, and hex `color` CHECK constraints added; partial unique `(organization_id, code)` / `(department_id, code)` indexes added; redundant `idx_departments_organization_id` dropped. | Built |
 | O3 | `hr.roles.roles_subdepartment_id_fkey` repointed to `public.sub_departments(id) ON DELETE CASCADE`, and `public.role_ml_class_map` write RLS policies repointed to join `public.sub_departments` / `public.departments`. | Built |
-| O4 | Remaining application callers (`supabase/functions/get-roster-view/index.ts` v20, `src/modules/users/ui/hooks/useReferenceData.ts`, `src/modules/rosters/api/shifts.queries.ts`) switched to `public.departments` / `public.sub_departments`. | Built |
+| O4 | Remaining application callers (`get-roster-view` v20, retired 2026-12-01; `src/modules/users/ui/hooks/useReferenceData.ts`, `src/modules/rosters/api/shifts.queries.ts`) switched to `public.departments` / `public.sub_departments`. | Built |
 
 ## 15. Rate cards end to end (built 2026-11-29)
 

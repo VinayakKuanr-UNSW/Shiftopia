@@ -61,7 +61,6 @@ interface RolesModeViewProps {
   organizationId?: string;
   departmentIds?: string[];
   subDepartmentIds?: string[];
-  rosterId?: string;
   shifts?: Shift[];
   projection?: RolesProjection;
   onEditShift?: (shift: any) => void;
@@ -300,7 +299,7 @@ const DroppableRoleCell: React.FC<DroppableRoleCellProps> = (props) => {
 };
 
 export const RolesModeView: React.FC<RolesModeViewProps> = ({ 
-  selectedDate, viewType, canEdit, organizationId, departmentIds = [], subDepartmentIds = [], rosterId, shifts: parentShifts, projection, onEditShift, onMoveShift, onAssignShift, selectedV8ShiftIds: propsSelectedV8ShiftIds, isBulkMode, onToggleShiftSelection 
+  selectedDate, viewType, canEdit, organizationId, departmentIds = [], subDepartmentIds = [], shifts: parentShifts, projection, onEditShift, onMoveShift, onAssignShift, selectedV8ShiftIds: propsSelectedV8ShiftIds, isBulkMode, onToggleShiftSelection 
 }) => {
   const { toast } = useToast();
   const jurisdiction = useJurisdiction({ organizationId });
@@ -479,7 +478,6 @@ export const RolesModeView: React.FC<RolesModeViewProps> = ({
         departmentId: activeDeptId,
         subDepartmentId: activeSubDeptId,
         roleId: roleId === 'unassigned' ? undefined : roleId,
-        rosterId,
       },
     });
   };

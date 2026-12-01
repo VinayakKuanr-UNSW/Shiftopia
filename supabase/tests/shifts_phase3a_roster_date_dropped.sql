@@ -38,14 +38,21 @@ BEGIN
   END IF;
   v_passed := v_passed || 'B ';
 
-  -- C: copy a future shift's placement into a new one, then move it a day.
+  -- C: copy a future shift's placement (its subgroup, 20261129080000) and its
+  -- own times and breaks, so the copy passes the shape rules (an FT shift has
+  -- a minimum length), into a new one a week later, then move it another week.
+  -- Whole weeks keep the weekday, which day-typed shape rules depend on.
   SELECT s.assigned_employee_id,
-         jsonb_build_object('roster_id', s.roster_id, 'department_id', s.department_id,
+         jsonb_build_object('department_id', s.department_id,
            'organization_id', s.organization_id, 'sub_department_id', s.sub_department_id,
-           'role_id', s.role_id, 'group_type', s.group_type, 'sub_group_name', s.sub_group_name,
-           'shift_subgroup_id', s.roster_subgroup_id, 'target_employment_type', s.target_employment_type,
-           'timezone', s.timezone, 'shift_date', s.shift_date + 2, 'start_time', '12:00', 'end_time', '16:00',
-           'paid_break_minutes', 15, 'roster_date', '1999-01-01')
+           'subgroup_id', s.subgroup_id, 'role_id', s.role_id,
+           'target_employment_type', s.target_employment_type,
+           'target_requires_flexible', s.target_requires_flexible,
+           'timezone', s.timezone, 'shift_date', s.shift_date + 7,
+           'start_time', s.start_time, 'end_time', s.end_time,
+           'paid_break_minutes', s.paid_break_minutes, 'unpaid_break_minutes', s.unpaid_break_minutes,
+           'break_start', s.break_start, 'break_end', s.break_end, 'unpaid_breaks', s.unpaid_breaks,
+           'roster_date', '1999-01-01')
     INTO v_actor, v_pay
   FROM public.shifts s
   WHERE s.start_at > now() + interval '2 days' AND NOT s.is_cancelled AND s.assigned_employee_id IS NOT NULL
@@ -54,10 +61,13 @@ BEGIN
     RAISE EXCEPTION 'FAILED (rolled back): C — no future shift to copy a placement from';
   END IF;
   v_new := public.sm_create_shift(v_pay, v_actor)::text::uuid;
-  PERFORM public.sm_move_shift(v_new, NULL, NULL, NULL, NULL, ((v_pay->>'shift_date')::date + 1), v_actor);
+  PERFORM public.sm_move_shift(
+    p_shift_id   => v_new,
+    p_shift_date => (v_pay->>'shift_date')::date + 7,
+    p_user_id    => v_actor);
   SELECT shift_date INTO v_date FROM public.shifts WHERE id = v_new;
-  IF v_date IS DISTINCT FROM (v_pay->>'shift_date')::date + 1 THEN
-    RAISE EXCEPTION 'FAILED (rolled back): C — moved shift is on %, expected %', v_date, (v_pay->>'shift_date')::date + 1;
+  IF v_date IS DISTINCT FROM (v_pay->>'shift_date')::date + 7 THEN
+    RAISE EXCEPTION 'FAILED (rolled back): C — moved shift is on %, expected %', v_date, (v_pay->>'shift_date')::date + 7;
   END IF;
   v_passed := v_passed || 'C';
 
