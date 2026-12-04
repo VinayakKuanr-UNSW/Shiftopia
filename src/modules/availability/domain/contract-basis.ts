@@ -33,7 +33,7 @@ import {
     normaliseCycleAnchor,
     resolveGoverningCycleWeeks,
     type OrdinaryCycleWeeks,
-} from '@/modules/compliance/ordinary-hours-cycle';
+} from '@/modules/compliance';
 
 export interface ContractBasisInput {
     employmentStatus: string | null;

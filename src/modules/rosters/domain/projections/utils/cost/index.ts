@@ -5,7 +5,7 @@ import * as SecurityEngine from './security';
 import { Shift } from '../../../shift.entity';
 import type { AwardContext } from './award-context';
 import { resolveShiftAllowances } from './shift-allowances';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { isSecurityRoleName } from '@/modules/compliance';
 import { getOrganizationJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 
 /**

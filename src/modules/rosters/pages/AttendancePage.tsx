@@ -83,7 +83,7 @@ import {
   type AttendanceInput,
 } from '@/modules/rosters/domain/attendance-metrics';
 import { AttendanceMetricsBar } from '@/modules/rosters/ui/components/AttendanceMetricsBar';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { isSecurityRoleName } from '@/modules/compliance';
 
 // ── Motion variants ────────────────────────────────────────────────────────────
 

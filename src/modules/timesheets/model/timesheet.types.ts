@@ -1,4 +1,4 @@
-import type { ScheduledBreakItem } from '@/modules/compliance/shape/types';
+import type { ScheduledBreakItem } from '@/modules/compliance';
 import type { TimesheetBreakItem } from '@/modules/rosters/domain/shift.entity';
 
 /**

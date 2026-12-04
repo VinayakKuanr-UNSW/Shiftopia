@@ -6,7 +6,7 @@
  *    (jsonb, `[{ sno, start, end, duration }]`, times `HH:mm`).
  *  - Punched breaks: embedded `timesheet_breaks` rows, ordered by `break_seq`.
  */
-import type { ScheduledBreakItem } from '@/modules/compliance/shape';
+import type { ScheduledBreakItem } from '@/modules/compliance';
 import type { TimesheetBreakItem } from './shift.entity';
 
 type UnknownRecord = Record<string, unknown>;

@@ -55,7 +55,9 @@ const InsightsPage = lazy(() => import('@/modules/insights/pages/InsightsPage.ts
 // numbers. The managerial roll-up is /insights, gated on `insights`.
 const PerformancePage = lazy(() => import('@/modules/insights/pages/PerformancePage.tsx'));
 const AnalysisPage = lazy(() => import('@/modules/insights/pages/AnalysisPage.tsx'));
-const ComplianceRejectionsPage = lazy(() => import('@/modules/compliance/ui/pages/RejectionsPage.tsx'));
+const ComplianceRejectionsPage = lazy(() =>
+    import('@/modules/compliance/ui').then(m => ({ default: m.RejectionsPage })),
+);
 const UsersPage = lazy(() => import('@/modules/users/pages/UsersPage.tsx'));
 
 

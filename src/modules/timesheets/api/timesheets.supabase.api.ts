@@ -13,8 +13,7 @@ import {
 } from '@/modules/core/lib/jurisdiction-registry';
 import { shiftZone } from '@/modules/core/lib/venue';
 import { getDailyToilByDay } from '@/modules/toil/api/toil.api';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
-import type { ScheduledBreakItem } from '@/modules/compliance/shape/types';
+import { isSecurityRoleName, type ScheduledBreakItem } from '@/modules/compliance';
 import type { TimesheetBreakItem } from '@/modules/rosters/domain/shift.entity';
 import {
     snapToQuarterHour,
