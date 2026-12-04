@@ -46,7 +46,7 @@ import { getTodayInTimezone } from '@/modules/core/lib/date.utils';
 import { useMinuteTick } from '@/modules/core/hooks/useMinuteTick';
 import { swapsApi } from '../../api/swaps.api';
 import { shiftsApi } from '@/modules/rosters';
-import { validateCompliance, QualificationViolation } from '@/modules/rosters/services/compliance.service';
+import { checkCompliance, type QualificationViolation } from '@/modules/compliance';
 import { getSwapTimer } from '../swap-timing';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
 import { GROUP_TONE_BOX, groupToneStyle } from '@/modules/shift-groups/domain/palette';
@@ -193,14 +193,22 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
 
             // For each of my shifts, check if I'm eligible to RECEIVE the requester's shift
             const results = await Promise.allSettled(
-                myShifts.map(s => validateCompliance({
-                    employeeId: offererId,
-                    shiftDate: theirShift.shift_date,
-                    startTime: (theirShift.start_time || '00:00').slice(0, 5) + ':00',
-                    endTime: (theirShift.end_time || '00:00').slice(0, 5) + ':00',
-                    netLengthMinutes: calcNetMinutes(theirShift),
-                    shiftId: theirShift.id,
-                    excludeV8ShiftId: s.id, // Exclude the shift I'm giving away
+                myShifts.map(s => checkCompliance({
+                    stage: 'trade_preview',
+                    engineOverride: 'server',
+                    excludeShiftId: s.id, // Exclude the shift I'm giving away
+                    changes: [{
+                        employeeId: offererId,
+                        gains: [{
+                            id: theirShift.id,
+                            shiftDate: theirShift.shift_date,
+                            startTime: (theirShift.start_time || '00:00').slice(0, 5) + ':00',
+                            endTime: (theirShift.end_time || '00:00').slice(0, 5) + ':00',
+                            netLengthMinutes: calcNetMinutes(theirShift),
+                            unpaidBreakMinutes: theirShift.unpaid_break_minutes ?? 0,
+                        }],
+                        loses: [s.id],
+                    }],
                 }))
             );
 
@@ -209,7 +217,8 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                 // Only casual shifts trade; the database refuses the rest (CASUAL_ONLY).
                 const casualBlock = s.target_employment_type === 'Casual' ? [] : ['Only casual shifts can be traded'];
                 if (result.status === 'fulfilled') {
-                    const qv: QualificationViolation[] = result.value.qualificationViolations;
+                    const serverRes = result.value.raw?.server;
+                    const qv: QualificationViolation[] = serverRes?.qualificationViolations ?? [];
                     const hardBlocks: string[] = [...casualBlock];
                     const softWarnings: string[] = [];
 
@@ -223,8 +232,8 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                     }
 
                     // Availability warnings (NON-BLOCKING)
-                    softWarnings.push(...(result.value.warnings || []));
-                    for (const v of result.value.violations || []) {
+                    softWarnings.push(...(serverRes?.warnings || []));
+                    for (const v of serverRes?.violations || []) {
                         if (v.toLowerCase().includes('overlap')) softWarnings.push('Schedule overlap detected');
                         else if (v.toLowerCase().includes('weekly') || v.toLowerCase().includes('hours')) softWarnings.push('May exceed weekly hours');
                         else if (v.toLowerCase().includes('rest') || v.toLowerCase().includes('fatigue')) softWarnings.push('Fatigue risk');

@@ -4,10 +4,7 @@ import { isValidUuid } from '@/modules/rosters/domain/shift.entity';
 
 import { applyShiftOp } from '@/modules/rosters/api/shifts.api';
 import { mapShiftOpResultToUx } from '@/modules/rosters/domain/shift-ops.contract';
-import { ShiftTimeRange, swapEvaluator, runSwapGuards, SwapGuardError } from '@/modules/compliance';
-import { fetchV8EmployeeContext, fetchEmployeeShiftsV2 } from '@/modules/compliance/employee-context';
-import type { V8ContractType } from '@/modules/compliance/v8/types';
-import type { V8OrchestratorShift } from '@/modules/compliance/v8/orchestrator/types';
+import { checkCompliance, type ShiftFacts } from '@/modules/compliance';
 import type { Tables } from '@/platform/supabase/types';
 
 // Embedded profile columns for swap participants. Never `*`: contact and
@@ -51,43 +48,6 @@ const swapRequestSelect = (innerRequesterShift = false): string => `*,
     requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
     swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS})`;
 
-// Audit C-4: the swap engine's SwapPartyInput.contract_type uses the
-// shorthand 'FT' | 'PT' | 'CASUAL' union; fetchV8EmployeeContext (the
-// same helper the manager-approval orchestrator uses) returns the V2
-// orchestrator's 'FULL_TIME' | 'PART_TIME' | 'CASUAL' | 'FLEXI_PART_TIME'.
-// Map between them rather than introduce a second contract-type vocabulary.
-//
-// This used to carry a fifth case, 'STUDENT_VISA' → 'CASUAL', on the reasoning
-// that "the underlying FT/PT/CASUAL value is not preserved once STUDENT_VISA
-// overrides it upstream". That was an accurate description of the upstream
-// defect and the wrong place to absorb it: the visa condition is now a
-// separate axis that never displaces an employment type, so both facts survive
-// and are forwarded independently below.
-/**
- * Map a V8 contract type onto the swap engine's narrower vocabulary.
- *
- * Takes the full `V8ContractType` deliberately. The parameter used to list only
- * four of the five members, omitting `FLEXI_PART_TIME` — so a flexi part-timer
- * fell through to `default: return null` and reached the swap evaluator with NO
- * contract type at all, silently skipping every contract-specific rule for
- * exactly the cohort whose hours are most variable. Typing it as
- * `V8ContractType` means a future member is a compile error here rather than a
- * silent null.
- */
-const toSwapEngineContractType = (
-    t: V8ContractType | null | undefined,
-): 'FT' | 'PT' | 'CASUAL' | null => {
-    switch (t) {
-        case 'FULL_TIME': return 'FT';
-        case 'PART_TIME': return 'PT';
-        // Flexi part-time is a part-time variant (variable rostered hours
-        // against a part-time contract), not a casual engagement.
-        case 'FLEXI_PART_TIME': return 'PT';
-        case 'CASUAL': return 'CASUAL';
-        default: return null;
-    }
-};
-
 // Type assertion helper for Supabase queries with tables not in generated types
 const db = supabase as any;
 
@@ -105,98 +65,67 @@ const assertNotTimeLocked = (shiftDate: string, startTime: string): Date => {
 };
 
 /**
- * Validate swap compliance using the Constraint Solver.
+ * Validate swap compliance through the compliance front door.
  *
- * Replaces sequential per-employee rule checks with a simultaneous scenario
- * evaluation — all constraints applied to both parties' hypothetical schedules
- * at once.
- *
- * @returns SolverResult (feasible = no blocking violations for either party)
+ * `checkCompliance` loads both parties' shift histories (`get_employee_shift_window`)
+ * and employment contexts, runs pre-flight swap guards (`SwapGuardError`), and
+ * evaluates both hypothetical schedules simultaneously.
  */
 const validateSwapCompliance = async (
     requesterId: string,
     requesterShift: any,
     offererId: string,
     offeredShift: any,
-    options: { swapId?: string } = {}
+    options: { swapId?: string; stage?: 'trade_accept' | 'trade_approve' } = {}
 ) => {
-    // Fetch rosters AND real employment context for BOTH parties. Audit C-4:
-    // this compliance check previously never fetched contract_type/
-    // contracted_weekly_hours/leave_days at all, so every swap silently ran
-    // through the engine as if both parties were CASUAL.
-    //
-    // History comes from get_employee_shift_window, not a shifts SELECT: RLS
-    // lets an employee see only their own shifts plus the swapped ones, so the
-    // requester saw almost none of the offerer's roster and the offerer's
-    // cumulative rules passed on an empty history. The RPC lets the two
-    // parties to a live swap read each other (20261028060930), crosses
-    // departments, and rejects rather than returning [] when it cannot read.
-    const [requesterRoster, offererRoster, requesterCtx, offererCtx] = await Promise.all([
-        fetchEmployeeShiftsV2(requesterId, requesterShift.shift_date, SWAP_HISTORY_WINDOW_DAYS),
-        fetchEmployeeShiftsV2(offererId, requesterShift.shift_date, SWAP_HISTORY_WINDOW_DAYS),
-        fetchV8EmployeeContext(requesterId),
-        fetchV8EmployeeContext(offererId),
-    ]);
+    const toShiftFacts = (s: any): ShiftFacts | undefined => {
+        if (!s) return undefined;
+        return {
+            id: s.id,
+            shiftDate: s.shift_date ?? '',
+            startTime: s.start_time ?? '',
+            endTime: s.end_time ?? '',
+            unpaidBreakMinutes: s.unpaid_break_minutes || 0,
+            paidBreakMinutes: s.paid_break_minutes || 0,
+            roleId: s.role_id ?? null,
+            organizationId: s.organization_id ?? null,
+            departmentId: s.department_id ?? null,
+            subDepartmentId: s.sub_department_id ?? null,
+            userContractId: s.user_contract_id ?? null,
+            isTraining: s.is_training ?? false,
+            targetEmploymentType: s.target_employment_type ?? null,
+        };
+    };
 
-    // Pre-flight guards: entity validity, concurrency, active employees (#1, #16, #21, #25)
-    const guardResult = await runSwapGuards({
-        shiftIds: [requesterShift.id, offeredShift?.id].filter(Boolean),
-        employeeIds: [requesterId, offererId],
-        currentSwapId: options.swapId,
+    const reqFacts = toShiftFacts(requesterShift)!;
+    const offFacts = toShiftFacts(offeredShift);
+
+    const verdict = await checkCompliance({
+        stage: options.stage ?? 'trade_accept',
+        swapId: options.swapId,
+        historyWindowDays: SWAP_HISTORY_WINDOW_DAYS,
+        changes: [
+            {
+                employeeId: requesterId,
+                employeeName: 'Requester',
+                gains: offFacts ? [offFacts] : [],
+                loses: requesterShift?.id ? [requesterShift.id] : [],
+                givenShift: reqFacts,
+            },
+            {
+                employeeId: offererId,
+                employeeName: 'Offerer',
+                gains: [reqFacts],
+                loses: offeredShift?.id ? [offeredShift.id] : [],
+                givenShift: offFacts,
+            },
+        ],
     });
 
-    if (!guardResult.passed) throw new SwapGuardError(guardResult);
-
-    // Map rosters to ShiftTimeRange[]
-    const toTimeRange = (s: any): ShiftTimeRange => ({
-        shift_date: s.shift_date,
-        start_time: s.start_time,
-        end_time: s.end_time,
-        unpaid_break_minutes: s.unpaid_break_minutes || 0,
-    });
-    const historyRange = (s: V8OrchestratorShift) => ({
-        shift_date: s.date,
-        start_time: s.start_time,
-        end_time: s.end_time,
-        unpaid_break_minutes: s.unpaid_break_minutes ?? 0,
-        id: s.id,
-    });
-
-    // Run the constraint solver — all 8 constraints simultaneously on both parties
-    const solverResult = swapEvaluator.evaluate({
-        partyA: {
-            employee_id: requesterId,
-            name: 'Requester',
-            current_shifts: requesterRoster.map(historyRange) as any,
-            shift_to_give: { ...toTimeRange(requesterShift), id: requesterShift.id } as any,
-            contract_type: toSwapEngineContractType(requesterCtx.contract_type),
-            contracted_weekly_hours: requesterCtx.contracted_weekly_hours || undefined,
-            leave_days: requesterCtx.leave_days,
-            is_security_role: requesterCtx.is_security_role,
-            // Per-party, because the visa is a fact about the person. The
-            // swap engine has carried this field all along and no caller ever
-            // set it, so V8_STUDENT_VISA_LIMIT could not fire on a swap.
-            is_student_visa: requesterCtx.is_student_visa,
-        },
-        partyB: {
-            employee_id: offererId,
-            name: 'Offerer',
-            current_shifts: offererRoster.map(historyRange) as any,
-            shift_to_give: { ...toTimeRange(offeredShift), id: offeredShift?.id } as any,
-            contract_type: toSwapEngineContractType(offererCtx.contract_type),
-            contracted_weekly_hours: offererCtx.contracted_weekly_hours || undefined,
-            leave_days: offererCtx.leave_days,
-            is_security_role: offererCtx.is_security_role,
-            // Per-party, because the visa is a fact about the person. The
-            // swap engine has carried this field all along and no caller ever
-            // set it, so V8_STUDENT_VISA_LIMIT could not fire on a swap.
-            is_student_visa: offererCtx.is_student_visa,
-        },
-    });
-
+    const solverResult = verdict.raw!.swap!;
     return {
         solverResult,
-        feasible: solverResult.feasible,
+        feasible: verdict.status !== 'BLOCKING',
         timestamp: new Date().toISOString(),
     };
 };
@@ -539,7 +468,7 @@ export const swapsApi = {
             swap.originalShift,
             effectiveTargetId,
             offeredShiftData,
-            { swapId: requestId }
+            { swapId: requestId, stage: 'trade_approve' }
         );
 
         if (!complianceCheck.feasible) {
@@ -656,7 +585,7 @@ export const swapsApi = {
             swapRequest.requester_shift,
             offererId,
             offeredShift,
-            { swapId: swapId }
+            { swapId: swapId, stage: 'trade_accept' }
         );
 
         if (!complianceSnapshot.feasible) {

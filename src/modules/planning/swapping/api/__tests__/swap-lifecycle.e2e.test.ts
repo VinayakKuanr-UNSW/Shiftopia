@@ -68,34 +68,19 @@ const h = vi.hoisted(() => {
         reset: () => { queue.length = 0; ops.length = 0; },
         // Per-test–overridable dependency mocks
         applyShiftOp: { fn: null as any },
-        evaluate: { fn: null as any },
-        runSwapGuards: { fn: null as any },
-        fetchHistory: { fn: null as any },
+        checkCompliance: { fn: null as any },
     };
 });
 
 vi.mock('@/platform/supabase/client', () => ({ supabase: h.supabase }));
 
-vi.mock('@/modules/compliance/employee-context', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@/modules/compliance/employee-context')>()),
-    fetchEmployeeShiftsV2: (...a: unknown[]) => h.fetchHistory.fn(...a),
-}));
-
 vi.mock('@/modules/rosters/api/shifts.api', () => ({
     applyShiftOp: (...a: unknown[]) => h.applyShiftOp.fn(...a),
 }));
 
-vi.mock('@/modules/compliance', () => {
-    class SwapGuardError extends Error {
-        result: unknown;
-        constructor(result: unknown) { super('Swap guard failed'); this.result = result; }
-    }
-    return {
-        swapEvaluator: { evaluate: (...a: unknown[]) => h.evaluate.fn(...a) },
-        runSwapGuards: (...a: unknown[]) => h.runSwapGuards.fn(...a),
-        SwapGuardError,
-    };
-});
+vi.mock('@/modules/compliance', () => ({
+    checkCompliance: (...a: unknown[]) => h.checkCompliance.fn(...a),
+}));
 
 import { swapsApi } from '../swaps.api';
 
@@ -122,11 +107,15 @@ const opsFor = (table: string, method: string) =>
 beforeEach(() => {
     h.reset();
     vi.clearAllMocks();
-    // Defaults: compliance passes, guards pass, gateway applies, empty rosters.
-    h.evaluate.fn         = vi.fn(() => ({ feasible: true, violations: [] }));
-    h.runSwapGuards.fn    = vi.fn(async () => ({ passed: true }));
+    // Defaults: compliance passes, gateway applies.
+    h.checkCompliance.fn  = vi.fn(async () => ({
+        status: 'PASS',
+        hits: [],
+        perEmployee: {},
+        engine: 'swap-engine',
+        raw: { swap: { feasible: true, violations: [], warnings: [], all_results: [] } },
+    }));
     h.applyShiftOp.fn     = vi.fn(async () => ({ ok: true, code: 'APPLIED', version: 8, state: 'S4' }));
-    h.fetchHistory.fn     = vi.fn(async () => []);
     h.rpc.fn              = vi.fn(async () => ({ data: { success: true }, error: null }));
 });
 
@@ -213,20 +202,23 @@ describe('requester accepts a peer offer — acceptTrade', () => {
             { data: futureShiftB, error: null },  // offered shift fetch
         );
 
-        const offererShift = { id: 'b-hist', date: FUTURE_DATE, start_time: '06:00', end_time: '09:00', unpaid_break_minutes: 0 };
-        h.fetchHistory.fn = vi.fn(async (id: string) => (id === EMP_B ? [offererShift] : []));
-
         await swapsApi.acceptTrade(SWAP_ID, OFFER_ID, EMP_B, SHIFT_B);
 
-        // Both parties' history comes from the shift-window RPC (an RLS shifts
-        // read shows the requester almost none of the offerer's roster)...
-        expect(h.fetchHistory.fn).toHaveBeenCalledWith(EMP_A, FUTURE_DATE, 30);
-        expect(h.fetchHistory.fn).toHaveBeenCalledWith(EMP_B, FUTURE_DATE, 30);
-        // ...and the offerer's history actually reaches the solver.
-        expect(h.evaluate.fn).toHaveBeenCalledWith(expect.objectContaining({
-            partyB: expect.objectContaining({
-                current_shifts: [expect.objectContaining({ id: 'b-hist', shift_date: FUTURE_DATE, start_time: '06:00' })],
-            }),
+        // Both parties and both shifts reach the compliance front door at trade_accept.
+        expect(h.checkCompliance.fn).toHaveBeenCalledWith(expect.objectContaining({
+            stage: 'trade_accept',
+            swapId: SWAP_ID,
+            historyWindowDays: 30,
+            changes: [
+                expect.objectContaining({
+                    employeeId: EMP_A,
+                    givenShift: expect.objectContaining({ id: SHIFT_A, shiftDate: FUTURE_DATE }),
+                }),
+                expect.objectContaining({
+                    employeeId: EMP_B,
+                    givenShift: expect.objectContaining({ id: SHIFT_B, shiftDate: FUTURE_DATE }),
+                }),
+            ],
         }));
 
         // Atomic transition delegated to the RPC (FOR UPDATE anti-race)
@@ -247,9 +239,17 @@ describe('requester accepts a peer offer — acceptTrade', () => {
     });
 
     it('blocks acceptance when the solver finds a blocking violation', async () => {
-        h.evaluate.fn = vi.fn(() => ({
-            feasible: false,
-            violations: [{ blocking: true, employee_name: 'Offerer', summary: 'Rest gap < 10h' }],
+        h.checkCompliance.fn = vi.fn(async () => ({
+            status: 'BLOCKING',
+            hits: [{ ruleId: 'V8_MIN_REST_GAP', ruleName: 'Rest Gap', tier: 'BLOCKING', message: 'Rest gap < 10h', details: '', employeeName: 'Offerer', shiftIds: [] }],
+            perEmployee: { [EMP_B]: 'BLOCKING' },
+            engine: 'swap-engine',
+            raw: {
+                swap: {
+                    feasible: false,
+                    violations: [{ blocking: true, employee_name: 'Offerer', summary: 'Rest gap < 10h' }],
+                },
+            },
         }));
         h.enqueue(
             { data: openSwapRow, error: null },
@@ -263,10 +263,9 @@ describe('requester accepts a peer offer — acceptTrade', () => {
 
     it('fails closed when a party\'s history cannot be read', async () => {
         // An unreadable history used to come back as [], which passes every
-        // cumulative rule. Now it stops the accept before any state changes.
-        h.fetchHistory.fn = vi.fn(async (id: string) => {
-            if (id === EMP_B) throw new Error(`Could not load the shift history for ${EMP_B}`);
-            return [];
+        // cumulative rule. Now checkCompliance throws and stops the accept before any state changes.
+        h.checkCompliance.fn = vi.fn(async () => {
+            throw new Error(`Could not load the shift history for ${EMP_B}`);
         });
         h.enqueue(
             { data: openSwapRow, error: null },
@@ -275,7 +274,6 @@ describe('requester accepts a peer offer — acceptTrade', () => {
 
         await expect(swapsApi.acceptTrade(SWAP_ID, OFFER_ID, EMP_B, SHIFT_B))
             .rejects.toThrow(/shift history/);
-        expect(h.evaluate.fn).not.toHaveBeenCalled();
         expect(h.rpc.fn).not.toHaveBeenCalled();
     });
 
@@ -321,14 +319,19 @@ describe('manager approves — approveSwapRequest', () => {
 
         // Compliance re-verified at approval time (not just at accept time),
         // with the offered shift taken from the swap row's own target_shift.
-        expect(h.evaluate.fn).toHaveBeenCalledTimes(1);
-        expect(h.evaluate.fn).toHaveBeenCalledWith(expect.objectContaining({
-            partyB: expect.objectContaining({ shift_to_give: expect.objectContaining({ id: SHIFT_B }) }),
+        expect(h.checkCompliance.fn).toHaveBeenCalledTimes(1);
+        expect(h.checkCompliance.fn).toHaveBeenCalledWith(expect.objectContaining({
+            stage: 'trade_approve',
+            swapId: SWAP_ID,
+            changes: expect.arrayContaining([
+                expect.objectContaining({
+                    employeeId: EMP_B,
+                    givenShift: expect.objectContaining({ id: SHIFT_B }),
+                }),
+            ]),
         }));
         expect(opsFor('swap_offers', 'select')).toHaveLength(0);
         expect(opsFor('shifts', 'select')).toHaveLength(0);
-        // No drift snapshot: Published shifts cannot be edited (trg_shift_published_frozen).
-        expect(h.runSwapGuards.fn).toHaveBeenCalledWith(expect.not.objectContaining({ shiftSnapshot: expect.anything() }));
 
         // Gateway invocation: S7-guarded approve_trade on the requester shift,
         // version-chained off the fetched row.
@@ -348,9 +351,17 @@ describe('manager approves — approveSwapRequest', () => {
     });
 
     it('blocks approval when compliance fails at decision time (drift)', async () => {
-        h.evaluate.fn = vi.fn(() => ({
-            feasible: false,
-            violations: [{ blocking: true, employee_name: 'Requester', summary: 'Weekly hours exceeded' }],
+        h.checkCompliance.fn = vi.fn(async () => ({
+            status: 'BLOCKING',
+            hits: [{ ruleId: 'V8_WEEKLY_HOURS', ruleName: 'Weekly Hours', tier: 'BLOCKING', message: 'Weekly hours exceeded', details: '', employeeName: 'Requester', shiftIds: [] }],
+            perEmployee: { [EMP_A]: 'BLOCKING' },
+            engine: 'swap-engine',
+            raw: {
+                swap: {
+                    feasible: false,
+                    violations: [{ blocking: true, employee_name: 'Requester', summary: 'Weekly hours exceeded' }],
+                },
+            },
         }));
         h.enqueue(
             { data: managerPendingRow, error: null },

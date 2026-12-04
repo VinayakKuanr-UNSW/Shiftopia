@@ -1,5 +1,4 @@
 import { Dialog, DialogContent, DialogTitle } from '@/modules/core/ui/primitives/dialog';
-import { ORD_CYCLE_ANCHOR_DEFAULT, ORD_CYCLE_WEEKS_DEFAULT } from '@/modules/compliance/ordinary-hours-cycle';
 import { useState, useCallback, useEffect } from 'react';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { Avatar, AvatarFallback } from '@/modules/core/ui/primitives/avatar';
@@ -25,16 +24,12 @@ import { formatInTimezone } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
 import { cn } from '@/modules/core/lib/utils';
 import { supabase } from '@/platform/supabase/client';
-import { getScenarioWindow } from '@/modules/compliance';
-import { fetchV8EmployeeContext } from '@/modules/compliance/employee-context';
-import type { V8OrchestratorInput, V8OrchestratorShift } from '@/modules/compliance/v8/orchestrator/types';
-import { buildSwapInputs } from '@/modules/planning/unified/compliance/input-builder';
+import { getScenarioWindow, type CheckRequest, type ShiftFacts } from '@/modules/compliance';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from '@/modules/core/ui/primitives/drawer';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 import { useIsMobile } from '@/modules/core/hooks/use-mobile';
-import { useCompliancePanel } from '@/modules/compliance/ui/useCompliancePanel';
-import { CompliancePanel } from '@/modules/compliance/ui/CompliancePanel';
+import { useCompliancePanel, CompliancePanel } from '@/modules/compliance/ui';
 import { Checkbox } from '@/modules/core/ui/primitives/checkbox';
 import { getAvailabilitySlots } from '@/modules/availability/api/availability.api';
 import { evaluateShiftAvailabilityFromSlots } from '@/modules/rosters/domain/availability-check';
@@ -228,22 +223,21 @@ function normalizeTime(t: string): string {
     return (t || '00:00').replace(/:\d{2}$/, '');
 }
 
-/** Map a RosterShiftInput to the V8OrchestratorShift structure the v2 engine expects */
-function buildV8OrchestratorShift(s: RosterShiftInput, fallbackId?: string): V8OrchestratorShift {
+/** Map a RosterShiftInput to the ShiftFacts structure accepted by checkCompliance */
+function buildShiftFacts(s: RosterShiftInput, fallbackId?: string): ShiftFacts {
     const id = (s as any).id || fallbackId || String(Math.random());
     return {
         id,
-        date:                 s.shift_date,
-        start_time:           normalizeTime(s.start_time),
-        end_time:             normalizeTime(s.end_time),
-        role_id:              s.role_id || '',
-        organization_id:      s.organization_id ?? undefined,
-        department_id:        s.department_id ?? undefined,
-        sub_department_id:    s.sub_department_id ?? undefined,
-        required_qualifications: [],
-        break_minutes:        s.unpaid_break_minutes || 0,
-        unpaid_break_minutes: s.unpaid_break_minutes || 0,
-    } as V8OrchestratorShift;
+        shiftDate:              s.shift_date,
+        startTime:              normalizeTime(s.start_time),
+        endTime:                normalizeTime(s.end_time),
+        roleId:                 s.role_id || '',
+        organizationId:         s.organization_id ?? undefined,
+        departmentId:           s.department_id ?? undefined,
+        subDepartmentId:        s.sub_department_id ?? undefined,
+        requiredQualifications: [],
+        unpaidBreakMinutes:     s.unpaid_break_minutes || 0,
+    };
 }
 
 // =============================================================================
@@ -318,9 +312,9 @@ export function ManagerComplianceApprovalModal({
     }, [isOpen, requesterV8ShiftId, offererV8ShiftId, requesterEmployeeId, offererEmployeeId, requesterName, offererName]);
 
     // -------------------------------------------------------------------------
-    // Build inputs for useCompliancePanel
+    // Build CheckRequest for useCompliancePanel
     // -------------------------------------------------------------------------
-    const buildInputs = useCallback(async (): Promise<[V8OrchestratorInput, V8OrchestratorInput]> => {
+    const buildRequest = useCallback(async (): Promise<CheckRequest> => {
         if (!requesterEmployeeId || !requesterV8ShiftId) {
             throw new Error('Missing requester employee or shift ID.');
         }
@@ -361,58 +355,52 @@ export function ManagerComplianceApprovalModal({
             offererEmployeeId ? fetchRoster(offererEmployeeId) : Promise.resolve([] as RosterShiftInput[]),
         ]);
 
-        // 3. Fetch real employee contexts (contracts, qualifications, visa status)
-        const [requesterCtx, offererCtx] = await Promise.all([
-            fetchV8EmployeeContext(requesterEmployeeId),
-            offererEmployeeId
-                ? fetchV8EmployeeContext(offererEmployeeId)
-                : Promise.resolve(null),
-        ]);
-
-        // 4. Build v2 inputs for each party via the canonical swap builder.
+        // 3. Build front-door request for both parties.
         //    Party A = requester (loses their own shift, gains the offerer's).
         //    Party B = offerer   (loses their own shift, gains the requester's).
-        const requesterShiftV8: V8OrchestratorShift = requesterShiftData
-            ? buildV8OrchestratorShift(requesterShiftData as any)
-            : ({ id: requesterV8ShiftId, date: '', start_time: '', end_time: '', required_qualifications: [], break_minutes: 0 } as V8OrchestratorShift);
+        const requesterShiftFacts: ShiftFacts = buildShiftFacts(requesterShiftData);
+        const offererShiftFacts: ShiftFacts = offererShiftData
+            ? buildShiftFacts(offererShiftData)
+            : { id: offererV8ShiftId ?? '', shiftDate: '', startTime: '', endTime: '', requiredQualifications: [], unpaidBreakMinutes: 0 };
 
-        const offererShiftV8: V8OrchestratorShift = offererShiftData
-            ? buildV8OrchestratorShift(offererShiftData as any)
-            : ({ id: offererV8ShiftId ?? '', date: '', start_time: '', end_time: '', required_qualifications: [], break_minutes: 0 } as V8OrchestratorShift);
-
-        const { inputA, inputB } = buildSwapInputs({
-            partyAEmployeeId:     requesterEmployeeId,
-            partyAContext:        requesterCtx,
-            partyAExistingShifts: requesterRoster.map(s => buildV8OrchestratorShift(s)),
-            partyAShift:          requesterShiftV8,
-            partyBEmployeeId:     offererEmployeeId || '',
-            partyBContext:        offererCtx ?? {
-                employee_id:             '',
-                contract_type:           'CASUAL',
-                contracted_weekly_hours: 0,
-                ordinary_hours_cycle_weeks:  ORD_CYCLE_WEEKS_DEFAULT,
-                ordinary_hours_cycle_anchor: ORD_CYCLE_ANCHOR_DEFAULT,
-                assigned_role_ids:       [],
-                contracts:               [],
-                qualifications:          [],
-            },
-            partyBExistingShifts: offererRoster.map(s => buildV8OrchestratorShift(s)),
-            partyBShift:          offererShiftV8,
-            stage: 'PUBLISH',
-        });
-
-        return [inputA, inputB];
+        return {
+            stage: 'trade_preview',
+            changes: [
+                {
+                    employeeId: requesterEmployeeId,
+                    employeeName: requesterName,
+                    gains: [offererShiftFacts],
+                    loses: [requesterV8ShiftId],
+                    givenShift: requesterShiftFacts,
+                    prefetched: {
+                        existingShifts: requesterRoster.map((s, idx) => buildShiftFacts(s, `req-${idx}`)),
+                    },
+                },
+                {
+                    employeeId: offererEmployeeId || '',
+                    employeeName: offererName,
+                    gains: [requesterShiftFacts],
+                    loses: offererV8ShiftId ? [offererV8ShiftId] : [],
+                    givenShift: offererShiftFacts,
+                    prefetched: {
+                        existingShifts: offererRoster.map((s, idx) => buildShiftFacts(s, `off-${idx}`)),
+                    },
+                },
+            ],
+        };
     }, [
         requesterEmployeeId,
+        requesterName,
         requesterV8ShiftId,
         offererEmployeeId,
+        offererName,
         offererV8ShiftId,
     ]);
 
     // -------------------------------------------------------------------------
     // Shared compliance panel — single engine, no duplicate rule logic
     // -------------------------------------------------------------------------
-    const panel = useCompliancePanel({ buildInputs });
+    const panel = useCompliancePanel({ buildRequest });
 
     const canApprove = panel.canProceed;
 
