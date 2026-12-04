@@ -59,11 +59,6 @@ vi.mock('@/modules/rosters/services/fairnessLedger.service', () => ({
 
 import {
     AutoSchedulerController,
-    FPT_MIN_ENGAGEMENT_MINUTES,
-    FPT_TRAINING_MIN_ENGAGEMENT_MINUTES,
-    FPT_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES,
-    FPT_MAX_DAILY_NET_MINUTES,
-    FPT_MAX_CONSECUTIVE_DAYS,
     FPT_WEEKLY_CONTRACT_MINUTES,
     baselineWeeklyContractMinutes,
     resolveFptWeeklyContractMinutes,
@@ -118,12 +113,7 @@ function fptShift(id: string, date: string, over: Partial<ShiftMeta> = {}): Shif
 }
 
 describe('FPT Layer 1 predicates & contract baselines', () => {
-    it('pins the EBA cl 12.4(a), cl 12.4(c), cl 35.3(a)-(g) constants', () => {
-        expect(FPT_MIN_ENGAGEMENT_MINUTES).toBe(180);
-        expect(FPT_TRAINING_MIN_ENGAGEMENT_MINUTES).toBe(120);
-        expect(FPT_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES).toBe(240);
-        expect(FPT_MAX_DAILY_NET_MINUTES).toBe(720);
-        expect(FPT_MAX_CONSECUTIVE_DAYS).toBe(10);
+    it('pins the flexible part-time contract baseline', () => {
         expect(FPT_WEEKLY_CONTRACT_MINUTES).toBe(720); // 12h/wk baseline
         expect(baselineWeeklyContractMinutes('FLEXI_PART_TIME')).toBe(720);
         expect(baselineWeeklyContractMinutes('PT', { isFlexible: true })).toBe(720);

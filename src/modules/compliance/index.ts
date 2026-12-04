@@ -8,7 +8,6 @@
 // ── Front Door ────────────────────────────────────────────────────────────────
 export { checkCompliance, resetComplianceSecurityRoleCache } from './api/checkCompliance';
 export { STAGE_POLICY } from './api/stage-policy';
-export { ICC_DEFAULT_THRESHOLDS } from './api/types';
 export { SwapGuardError } from './v8';
 
 export type {

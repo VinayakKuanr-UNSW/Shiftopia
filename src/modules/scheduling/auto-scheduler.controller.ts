@@ -891,52 +891,20 @@ function solverEmploymentType(e: EmployeeMeta): string {
     return e.contract_type === 'PT' || /part/i.test(e.contract_type || '') ? 'Part-Time' : 'Full-Time';
 }
 
-/** ICC EBA cl 35.1(c)-(d) — Standard Full-Time daily net ordinary hours bounds. */
-const FT_MAX_DAILY_NET_MINUTES = 720; // 12.0h — the capacity pre-check's estimate only
+/**
+ * The capacity pre-check's estimate of a Security employee's day (Sch 3 §3.1(a)'s
+ * 12h shift). A sizing heuristic, not a verdict: the run's limits come from the
+ * organization's rule set (things-we-flag).
+ */
+const FT_MAX_DAILY_NET_MINUTES = 720;
 
 /**
- * ICC EBA cl 12.3(e), cl 35.2(d)-(e), cl 56.2 & Sch 3 §5.2(d)-(e) — Regular
- * Part-Time daily worked/paid duration bounds:
- *   - 3.0h (180m) flat minimum engagement on weekdays, Sundays, and training
- *     (no 2h training exception and no 4h Sunday uplift for plain PT)
- *   - 4.0h (240m) minimum engagement on Public Holidays (cl 56.2)
- *   - 12.0h (720m) daily ordinary hours ceiling
+ * Sch 3 §5.3(e) — casual EVENT security works at least four hours on any day.
+ * No rule carries it, so no rule set can: it mirrors the solver's own default
+ * (`casual_event_security_min_engagement_minutes`) and is stricter than the
+ * labour layer (things-we-flag).
  */
-export const PT_MIN_ENGAGEMENT_MINUTES = 180;
-export const PT_PH_MIN_ENGAGEMENT_MINUTES = 240;
-export const PT_MAX_DAILY_NET_MINUTES = 720;
-
-/**
- * ICC EBA cl 12.4(c), cl 35.3(d)-(g) & cl 56.2 — Flexible Part-Time daily worked/paid bounds:
- *   - 2.0h (120m) minimum engagement for training/meeting on non-event day (cl 12.4(c)(i), cl 35.3(f)(i))
- *   - 4.0h (240m) minimum engagement on Sunday or Public Holiday (cl 12.4(c)(iii), cl 35.3(f)(iii), cl 56.2)
- *   - 3.0h (180m) minimum engagement on standard weekday (cl 12.4(c)(iv), cl 35.3(f)(iv))
- *   - 12.0h (720m) daily ordinary hours ceiling (cl 35.3(d))
- *   - 10 consecutive days maximum work streak without a day off (cl 35.3(g))
- */
-export const FPT_MIN_ENGAGEMENT_MINUTES = 180;
-export const FPT_TRAINING_MIN_ENGAGEMENT_MINUTES = 120;
-export const FPT_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES = 240;
-export const FPT_MAX_DAILY_NET_MINUTES = 720;
-export const FPT_MAX_CONSECUTIVE_DAYS = 10;
-
-/**
- * ICC EBA cl 12.5(c), cl 35.4(c)-(f), cl 56.2 & Sch 3 §5.3 — Casual daily worked/paid bounds:
- *   - 2.0h (120m) minimum engagement for training/meeting on non-event day (cl 12.5(c)(i))
- *   - 4.0h (240m) minimum engagement on Sunday (cl 12.5(c)(ii))
- *   - 4.0h (240m) minimum engagement on Public Holiday (cl 56.2)
- *   - 3.0h (180m) minimum engagement on standard weekday (cl 12.5(c)(iii))
- *   - 4.0h (240m) minimum engagement for Event Security on ANY day (Sch 3 §5.3(e))
- *   - 3.0h (180m) minimum engagement per shift for Event Security working 2 shifts in a day (Sch 3 §5.3(g))
- *   - 12.0h (720m) daily ordinary hours ceiling (cl 35.4(c))
- *   - Maximum 2 engagements starting on any one calendar day (cl 35.4(f))
- */
-export const CASUAL_MIN_ENGAGEMENT_MINUTES = 180;
-export const CASUAL_TRAINING_MIN_ENGAGEMENT_MINUTES = 120;
-export const CASUAL_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES = 240;
 export const CASUAL_EVENT_SECURITY_MIN_ENGAGEMENT_MINUTES = 240;
-export const CASUAL_MAX_DAILY_NET_MINUTES = 720;
-export const CASUAL_MAX_DAILY_ENGAGEMENTS = 2;
 
 /**
  * Net paid/worked minutes of a shift (cl 36.1 deducts unpaid meal breaks for

@@ -57,9 +57,6 @@ vi.mock('@/modules/rosters/services/fairnessLedger.service', () => ({
 
 import {
     AutoSchedulerController,
-    PT_MIN_ENGAGEMENT_MINUTES,
-    PT_PH_MIN_ENGAGEMENT_MINUTES,
-    PT_MAX_DAILY_NET_MINUTES,
     baselineWeeklyContractMinutes,
     resolvePtWeeklyContractMinutes,
     isPtEmployee,
@@ -112,10 +109,7 @@ function ptShift(id: string, date: string, over: Partial<ShiftMeta> = {}): Shift
 }
 
 describe('PT Layer 1 predicates & contract baselines', () => {
-    it('pins the EBA cl 12.3(e), cl 35.2(e), cl 56.2 constants', () => {
-        expect(PT_MIN_ENGAGEMENT_MINUTES).toBe(180);
-        expect(PT_PH_MIN_ENGAGEMENT_MINUTES).toBe(240);
-        expect(PT_MAX_DAILY_NET_MINUTES).toBe(720);
+    it('pins the part-time contract baseline', () => {
         expect(baselineWeeklyContractMinutes('PT')).toBe(1200);
     });
 

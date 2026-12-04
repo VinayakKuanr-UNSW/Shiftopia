@@ -68,28 +68,6 @@ export interface ComplianceThresholds {
     enforceFtDaysOff?: boolean;
 }
 
-/** ICC Sydney EA default operational thresholds owned by compliance (checked against rosters' card). */
-export const ICC_DEFAULT_THRESHOLDS: Readonly<
-    Required<
-        Pick<
-            ComplianceThresholds,
-            | 'ordinaryDailyCapHours'
-            | 'securityOrdinaryCapHours'
-            | 'minEngagementMinutes'
-            | 'minEngagementSundayMinutes'
-            | 'minEngagementPublicHolidayMinutes'
-            | 'minEngagementTrainingMinutes'
-        >
-    >
-> = Object.freeze({
-    ordinaryDailyCapHours: 12,
-    securityOrdinaryCapHours: 12,
-    minEngagementMinutes: 180,
-    minEngagementSundayMinutes: 240,
-    minEngagementPublicHolidayMinutes: 240,
-    minEngagementTrainingMinutes: 120,
-});
-
 /** Canonical shift facts accepted by the compliance front door. */
 export interface ShiftFacts {
     id?: string;

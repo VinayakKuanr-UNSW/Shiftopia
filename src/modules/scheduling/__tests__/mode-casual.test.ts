@@ -60,12 +60,7 @@ vi.mock('@/modules/rosters/services/fairnessLedger.service', () => ({
 
 import {
     AutoSchedulerController,
-    CASUAL_MIN_ENGAGEMENT_MINUTES,
-    CASUAL_TRAINING_MIN_ENGAGEMENT_MINUTES,
-    CASUAL_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES,
     CASUAL_EVENT_SECURITY_MIN_ENGAGEMENT_MINUTES,
-    CASUAL_MAX_DAILY_NET_MINUTES,
-    CASUAL_MAX_DAILY_ENGAGEMENTS,
     baselineWeeklyContractMinutes,
     isCasualEmployee,
     isCasualShift,
@@ -108,13 +103,8 @@ function casualShift(id: string, date: string, over: Partial<ShiftMeta> = {}): S
 }
 
 describe('Casual Layer 1 predicates & contract baselines', () => {
-    it('pins the EBA cl 12.5(c), cl 35.4(c)-(f) & Sch 3 §5.3 constants', () => {
-        expect(CASUAL_MIN_ENGAGEMENT_MINUTES).toBe(180);
-        expect(CASUAL_TRAINING_MIN_ENGAGEMENT_MINUTES).toBe(120);
-        expect(CASUAL_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES).toBe(240);
+    it('pins the solver-only Sch 3 §5.3(e) floor and the casual contract baseline', () => {
         expect(CASUAL_EVENT_SECURITY_MIN_ENGAGEMENT_MINUTES).toBe(240);
-        expect(CASUAL_MAX_DAILY_NET_MINUTES).toBe(720);
-        expect(CASUAL_MAX_DAILY_ENGAGEMENTS).toBe(2);
         // Casuals have 0 baseline contract minutes (HC-7 exempt)
         expect(baselineWeeklyContractMinutes('Casual')).toBe(0);
         expect(baselineWeeklyContractMinutes(null)).toBe(0);
