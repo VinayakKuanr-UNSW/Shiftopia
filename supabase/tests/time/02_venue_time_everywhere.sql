@@ -26,6 +26,8 @@ BEGIN
     SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY 1) INTO names
       FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
      WHERE ns.nspname IN ('public', 'internal', 'hr') AND p.prokind IN ('f', 'p')
+       -- _t_* are the test fixtures' own helpers (_t_anchor dates them in Sydney), not app code.
+       AND p.proname NOT LIKE '\_t\_%'
        AND pg_get_functiondef(p.oid) LIKE '%''Australia/Sydney''%';
     RAISE NOTICE 'functions that name ''Australia/Sydney'': %', COALESCE(names, 'none');
 
