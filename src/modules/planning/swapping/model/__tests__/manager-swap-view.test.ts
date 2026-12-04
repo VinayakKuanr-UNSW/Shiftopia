@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { mapToUIModel } from '../ManagerSwaps.page';
+import { mapToUIModel } from '../manager-swap-view';
 
 /**
  * The manager swap view states each side's hours and the requester's change
