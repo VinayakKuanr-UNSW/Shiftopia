@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getSwapTimer } from '../EmployeeSwaps.page';
+import { getSwapTimer } from '../swap-timing';
 
 // A trade expires at shift start (fn_set_swap_expires_at), not four hours before.
 describe('getSwapTimer', () => {

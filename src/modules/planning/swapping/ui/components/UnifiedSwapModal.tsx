@@ -47,7 +47,7 @@ import { useMinuteTick } from '@/modules/core/hooks/useMinuteTick';
 import { swapsApi } from '../../api/swaps.api';
 import { shiftsApi } from '@/modules/rosters';
 import { validateCompliance, QualificationViolation } from '@/modules/rosters/services/compliance.service';
-import { getSwapTimer } from '../pages/EmployeeSwaps.page';
+import { getSwapTimer } from '../swap-timing';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
 import { GROUP_TONE_BOX, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
