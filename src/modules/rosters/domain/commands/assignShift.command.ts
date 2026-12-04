@@ -32,17 +32,7 @@
  */
 
 import { supabase }                      from '@/platform/supabase/client';
-import { runV8Orchestrator }            from '@/modules/compliance/v8/index';
-import { buildAssignInput }              from '@/modules/planning/unified/compliance/input-builder';
-import {
-    fetchV8EmployeeContext,
-    fetchEmployeeShiftsV2,
-}                                        from '@/modules/compliance/employee-context';
-import { getAvailabilitySlots }          from '@/modules/availability/api/availability.api';
-import { getAssignedShiftsForAvailability }
-                                         from '@/modules/availability/api/availability-view.api';
-import type { V8AvailabilityData } from '@/modules/compliance/v8/orchestrator/types';
-import type { V8OrchestratorShift, V8OrchestratorResult } from '@/modules/compliance/v8/orchestrator/types';
+import { checkCompliance }               from '@/modules/compliance';
 import { evaluateShapeForRow }           from '@/modules/rosters/api/shift-shape-gate';
 
 // Row-level security refuses an UPDATE silently (0 rows, no error), so a
@@ -98,81 +88,43 @@ async function runFullCompliancePreCheck(
     },
     context:        AssignmentContext,
 ): Promise<{ error: string | null; advisories: string[] }> {
-    // Fetch all required data in parallel.
-    // Any thrown exception propagates — no catch here (fail-closed).
-    const [employeeCtx, existingShifts, availSlots, assignedShifts] = await Promise.all([
-        fetchV8EmployeeContext(employeeId),
-        fetchEmployeeShiftsV2(employeeId, shift.shift_date, 35, shift.id),
-        getAvailabilitySlots(employeeId, shift.shift_date, shift.shift_date),
-        getAssignedShiftsForAvailability(employeeId, shift.shift_date, shift.shift_date),
-    ]);
-
-    // Build candidate V8OrchestratorShift for the V2 engine
-    const candidateShift: V8OrchestratorShift = {
-        id:                      shift.id,
-        date:                    shift.shift_date,
-        start_time:              shift.start_time,
-        end_time:                shift.end_time,
-        organization_id:         (shift as { organization_id?: string | null }).organization_id ?? undefined,
-        jurisdiction:            (shift as { organizations?: { jurisdiction?: string | null } | null }).organizations?.jurisdiction ?? undefined,
-        role_id:                 shift.role_id ?? '',
-        required_qualifications: [
-            ...(shift.required_skills  ?? []),
-            ...(shift.required_licenses ?? []),
+    const verdict = await checkCompliance({
+        stage: context === 'BID' ? 'bid_award' : 'assign',
+        operationTypeOverride: context === 'TRADE' ? 'SWAP' : undefined,
+        includeAvailability: true,
+        excludeShiftId: shift.id,
+        changes: [
+            {
+                employeeId,
+                gains: [
+                    {
+                        id: shift.id,
+                        shiftDate: shift.shift_date,
+                        startTime: shift.start_time,
+                        endTime: shift.end_time,
+                        organizationId: (shift as { organization_id?: string | null }).organization_id ?? undefined,
+                        jurisdiction: (shift as { organizations?: { jurisdiction?: string | null } | null }).organizations?.jurisdiction ?? undefined,
+                        roleId: shift.role_id ?? '',
+                        requiredSkills: shift.required_skills ?? [],
+                        requiredLicenses: shift.required_licenses ?? [],
+                        isTraining: shift.is_training ?? false,
+                        unpaidBreakMinutes: shift.unpaid_break_minutes ?? 0,
+                    },
+                ],
+                loses: [],
+            },
         ],
-        is_training:          shift.is_training ?? false,
-        break_minutes:        shift.unpaid_break_minutes ?? 0,
-        unpaid_break_minutes: shift.unpaid_break_minutes ?? 0,
-    };
-
-    // Build availability data for R_AVAILABILITY_MATCH
-    const availabilityData: V8AvailabilityData = {
-        declared_slots: availSlots.map(s => ({
-            slot_date:  s.slot_date,
-            start_time: s.start_time,
-            end_time:   s.end_time,
-        })),
-        // Exclude the shift being assigned so it is not treated as a locked conflict
-        assigned_shifts: assignedShifts
-            .filter(s => s.id !== shift.id)
-            .map(s => ({
-                id:                s.id,
-                date:              s.shift_date,
-                start_time:        s.start_time,
-                end_time:          s.end_time,
-            })),
-    };
-
-    // Run V2 engine — all 12 rules evaluated at PUBLISH stage
-    const result = runV8Orchestrator(
-        buildAssignInput({
-            employeeId,
-            employeeContext: employeeCtx,
-            existingShifts,
-            candidateShift,
-            stage: 'PUBLISH',
-            operationType: context === 'BID' ? 'BID' : context === 'TRADE' ? 'SWAP' : 'ASSIGN',
-            availabilityData,
-        }),
-    ) as V8OrchestratorResult;
+    });
 
     // BLOCKING hits — reject regardless of context
-    const blockingHits = result.hits.filter(h => h.status === 'BLOCKING');
+    const blockingHits = verdict.hits.filter(h => h.tier === 'BLOCKING');
     if (blockingHits.length > 0) {
-        return { error: blockingHits[0].summary, advisories: [] };
+        return { error: blockingHits[0].message, advisories: [] };
     }
 
-    // Availability-specific enforcement is handled by the V8 engine via AVAIL_*
-    // rules. BLOCKING availability hits are already caught above; WARNING hits
-    // are collected below as advisories. No separate avMatch block is needed.
-    const advisories: string[] = [];
-
-    // Collect non-blocking warnings as advisories for the caller
-    for (const hit of result.hits) {
-        if (hit.status === 'WARNING') {
-            advisories.push(hit.summary);
-        }
-    }
+    const advisories = verdict.hits
+        .filter(h => h.tier === 'WARNING')
+        .map(h => h.message);
 
     return { error: null, advisories };
 }

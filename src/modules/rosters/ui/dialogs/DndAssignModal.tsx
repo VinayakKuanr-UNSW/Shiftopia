@@ -26,17 +26,9 @@ import {
 import { Button } from '@/modules/core/ui/primitives/button';
 import { cn } from '@/modules/core/lib/utils';
 import { formatClockTime } from '@/modules/core/lib/date.utils';
-import { useCompliancePanel } from '@/modules/compliance/ui/useCompliancePanel';
-import { CompliancePanel } from '@/modules/compliance/ui/CompliancePanel';
-import { buildAssignInput } from '@/modules/planning/unified/compliance/input-builder';
-import {
-  fetchV8EmployeeContext,
-  fetchEmployeeShiftsV2,
-} from '@/modules/compliance/employee-context';
+import { useCompliancePanel, CompliancePanel } from '@/modules/compliance/ui';
+import type { CheckRequest } from '@/modules/compliance';
 import { getAvailabilitySlots } from '@/modules/availability/api/availability.api';
-import { getAssignedShiftsForAvailability } from '@/modules/availability/api/availability-view.api';
-import type { V8AvailabilityData } from '@/modules/compliance/v8/orchestrator/types';
-import type { V8OrchestratorShift, V8OrchestratorInput } from '@/modules/compliance/v8/orchestrator/types';
 import { supabase } from '@/platform/supabase/client';
 
 // =============================================================================
@@ -150,9 +142,8 @@ export const DndAssignModal: React.FC<DndAssignModalProps> = ({
     [availSlots, shiftDate, shiftStartTime, shiftEndTime, availMode],
   );
 
-  // Stable buildInputs — mirrors runFullCompliancePreCheck from assignShift.command.ts
-  const buildInputs = useCallback(async (): Promise<[V8OrchestratorInput]> => {
-    // 1. Fetch shift details (role, quals) for candidate V8OrchestratorShift
+  // Stable buildRequest — mirrors runFullCompliancePreCheck from assignShift.command.ts
+  const buildRequest = useCallback(async (): Promise<CheckRequest> => {
     const { data: shift } = await supabase
       .from('shifts')
       .select(`
@@ -170,72 +161,35 @@ export const DndAssignModal: React.FC<DndAssignModalProps> = ({
       .eq('id', shiftId)
       .single();
 
-    // 2. Fetch employee context + shift history + availability in parallel
-    const [employeeCtx, existingShifts, availSlots, assignedShifts] = await Promise.all([
-      fetchV8EmployeeContext(employeeId),
-      fetchEmployeeShiftsV2(employeeId, shift?.shift_date ?? shiftDate, 35, shiftId),
-      // SAME SCOPE as the warn-only banner above. These were divergent: the
-      // banner read the employee's Set-up slots while the compliance engine
-      // read every slot they hold anywhere, so for a multi-contract employee
-      // the dialog could show "outside declared availability" over a panel that
-      // had just passed them — two answers to one question, on one screen.
-      getAvailabilitySlots(
-        employeeId,
-        shift?.shift_date ?? shiftDate,
-        shift?.shift_date ?? shiftDate,
-        resolvedSubDeptId,
-      ),
-      getAssignedShiftsForAvailability(employeeId, shift?.shift_date ?? shiftDate, shift?.shift_date ?? shiftDate),
-    ]);
-
-    // 3. Build candidate V8OrchestratorShift
-    const candidateShift: V8OrchestratorShift = {
-      id:                      shift?.id ?? shiftId,
-      date:                    shift?.shift_date ?? shiftDate,
-      start_time:              shift?.start_time ?? shiftStartTime ?? '',
-      end_time:                shift?.end_time ?? shiftEndTime ?? '',
-      organization_id:         shift?.organization_id ?? undefined,
-      jurisdiction:            (shift as any)?.organizations?.jurisdiction ?? undefined,
-      role_id:                 shift?.role_id ?? '',
-      required_qualifications: [
-        ...(((shift?.required_skills as any) ?? []) as string[]),
-        ...(((shift?.required_licenses as any) ?? []) as string[]),
+    return {
+      stage: 'assign_preview',
+      includeAvailability: true,
+      availabilitySubDepartmentId: resolvedSubDeptId,
+      excludeShiftId: shiftId,
+      changes: [
+        {
+          employeeId,
+          gains: [
+            {
+              id: shift?.id ?? shiftId,
+              shiftDate: shift?.shift_date ?? shiftDate,
+              startTime: shift?.start_time ?? shiftStartTime ?? '',
+              endTime: shift?.end_time ?? shiftEndTime ?? '',
+              organizationId: shift?.organization_id ?? undefined,
+              jurisdiction: (shift as any)?.organizations?.jurisdiction ?? undefined,
+              roleId: shift?.role_id ?? '',
+              requiredSkills: ((shift?.required_skills as any) ?? []) as string[],
+              requiredLicenses: ((shift?.required_licenses as any) ?? []) as string[],
+              unpaidBreakMinutes: shift?.unpaid_break_minutes ?? 0,
+            },
+          ],
+          loses: [],
+        },
       ],
-      break_minutes:        shift?.unpaid_break_minutes ?? 0,
-      unpaid_break_minutes: shift?.unpaid_break_minutes ?? 0,
     };
-
-    // 4. Build availability data
-    const availabilityData: V8AvailabilityData = {
-      declared_slots: availSlots.map(s => ({
-        slot_date:  s.slot_date,
-        start_time: s.start_time,
-        end_time:   s.end_time,
-      })),
-      assigned_shifts: assignedShifts
-        .filter(s => s.id !== shiftId)
-        .map(s => ({
-          id:         s.id,
-          date:       s.shift_date,
-          start_time: s.start_time,
-          end_time:   s.end_time,
-        })),
-    };
-
-    // 5. Assemble V8OrchestratorInput via the canonical builder
-    const input = buildAssignInput({
-      employeeId,
-      employeeContext: employeeCtx,
-      existingShifts,
-      candidateShift,
-      stage: 'PUBLISH',
-      availabilityData,
-    });
-
-    return [input];
   }, [shiftId, employeeId, shiftDate, shiftStartTime, shiftEndTime, resolvedSubDeptId]);
 
-  const panel = useCompliancePanel({ buildInputs, stage: 'PUBLISH' });
+  const panel = useCompliancePanel({ buildRequest, stage: 'PUBLISH' });
 
   // Auto-run compliance when the modal opens — but not before we know which job
   // the shift is for.
