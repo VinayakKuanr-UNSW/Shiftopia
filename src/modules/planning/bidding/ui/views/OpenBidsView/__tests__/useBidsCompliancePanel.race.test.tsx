@@ -17,15 +17,38 @@ vi.mock('@/platform/supabase/client', () => {
     builder.then = (resolve: (r: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve);
     return { supabase: { from: () => builder, rpc: () => Promise.resolve({ data: [], error: null }) } };
 });
-vi.mock('@/modules/compliance/employee-context', () => ({
-    fetchV8EmployeeContext: vi.fn(async (employeeId: string) => {
-        if (employeeId === 'emp-A') await gate.promise;
-        return {};
+vi.mock('@/modules/compliance', () => ({
+    checkCompliance: vi.fn(async (req: { changes: Array<{ employeeId: string }>; engineOverride?: string }) => {
+        const employeeId = req.changes[0]?.employeeId ?? '';
+        if (employeeId === 'emp-A' && !req.engineOverride) await gate.promise;
+        if (req.engineOverride === 'server') {
+            return {
+                status: 'PASS',
+                hits: [],
+                perEmployee: { [employeeId]: 'PASS' },
+                engine: 'server',
+                raw: {
+                    server: {
+                        status: 'passed',
+                        violations: [],
+                        warnings: [],
+                        qualificationViolations: [],
+                        checksPerformed: [],
+                        checksSkipped: [],
+                        engineReached: true,
+                    },
+                },
+            };
+        }
+        return {
+            status: 'PASS',
+            hits: [],
+            perEmployee: { [employeeId]: 'PASS' },
+            engine: 'v8',
+            raw: { v8: { [employeeId]: { hits: [] } } },
+        };
     }),
 }));
-vi.mock('@/modules/planning/unified/compliance/input-builder', () => ({ buildBidInput: () => ({}) }));
-vi.mock('@/modules/compliance/v8', () => ({ runV8Orchestrator: () => ({ hits: [] }) }));
-vi.mock('@/modules/rosters/services/compliance.service', () => ({ validateCompliance: async () => ({}) }));
 vi.mock('@/modules/availability/api/availability.api', () => ({ getAvailabilitySlots: async () => [] }));
 
 import { useBidsCompliancePanel } from '../index';

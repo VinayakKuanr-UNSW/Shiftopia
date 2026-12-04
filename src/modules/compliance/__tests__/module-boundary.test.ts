@@ -29,8 +29,6 @@ const ALLOWED_SPECIFIERS = new Set([
  */
 const LEGACY_DEEP_IMPORT_ALLOWLIST: readonly string[] = [
     'src/modules/core/lib/__tests__/multi-jurisdiction-holidays.test.tsx',
-    'src/modules/planning/bidding/ui/views/OpenBidsView/__tests__/useBidsCompliancePanel.race.test.tsx',
-    'src/modules/planning/bidding/ui/views/OpenBidsView/index.tsx',
     'src/modules/planning/swapping/api/__tests__/swap-lifecycle.e2e.test.ts',
     'src/modules/planning/swapping/api/swaps.api.ts',
     'src/modules/planning/swapping/ui/components/ManagerComplianceApprovalModal.tsx',

@@ -10,7 +10,11 @@ import { startOfWeekAU, endOfWeekAU } from '@/modules/core/lib/date/week';
 import { parseZonedDateTime, formatShiftTime, formatShiftDate, getShiftDateKey, formatInTimezone } from '@/modules/core/lib/date.utils';
 import { venueZone, shiftZone } from '@/modules/core/lib/venue';
 import { biddingApi } from '../../api/bidding.api';
-import { validateCompliance, type ComplianceResult, type QualificationViolation } from '@/modules/rosters/services/compliance.service';
+import {
+    checkCompliance,
+    type ServerComplianceResult as ComplianceResult,
+    type QualificationViolation,
+} from '@/modules/compliance';
 import { useBreakpoint } from '@/modules/core/hooks/useBreakpoint';
 import {
 
@@ -155,26 +159,35 @@ const EmployeeBidsPage: React.FC = () => {
         queryFn: async (): Promise<Map<string, { eligible: boolean; reasons: string[] }>> => {
             const newMap = new Map<string, { eligible: boolean; reasons: string[] }>();
             const results = await Promise.allSettled(
-                rawAvailableShifts.map(s => validateCompliance({
-                    employeeId: user!.id,
-                    shiftDate: s.shift_date,
-                    startTime: (s.start_time || '00:00').slice(0, 5) + ':00',
-                    endTime: (s.end_time || '00:00').slice(0, 5) + ':00',
-                    netLengthMinutes: (() => {
-                        const toMin = (t: string) => { const [h, m] = (t || '00:00').split(':').map(Number); return h * 60 + (m || 0); };
-                        const sMin = toMin(s.start_time || '00:00');
-                        const eMin = toMin(s.end_time || '00:00');
-                        const dur = eMin > sMin ? eMin - sMin : eMin + 1440 - sMin;
-                        return Math.max(1, dur - (s.unpaid_break_minutes || 0));
-                    })(),
-                    shiftId: s.id,
+                rawAvailableShifts.map(s => checkCompliance({
+                    stage: 'bid_preview',
+                    engineOverride: 'server',
+                    changes: [{
+                        employeeId: user!.id,
+                        gains: [{
+                            id: s.id,
+                            shiftDate: s.shift_date,
+                            startTime: (s.start_time || '00:00').slice(0, 5) + ':00',
+                            endTime: (s.end_time || '00:00').slice(0, 5) + ':00',
+                            netLengthMinutes: (() => {
+                                const toMin = (t: string) => { const [h, m] = (t || '00:00').split(':').map(Number); return h * 60 + (m || 0); };
+                                const sMin = toMin(s.start_time || '00:00');
+                                const eMin = toMin(s.end_time || '00:00');
+                                const dur = eMin > sMin ? eMin - sMin : eMin + 1440 - sMin;
+                                return Math.max(1, dur - (s.unpaid_break_minutes || 0));
+                            })(),
+                            unpaidBreakMinutes: s.unpaid_break_minutes || 0,
+                        }],
+                        loses: [],
+                    }],
                 }))
             );
             rawAvailableShifts.forEach((s, i) => {
                 const result = results[i];
                 if (result.status === 'fulfilled') {
-                    const qv: QualificationViolation[] = result.value.qualificationViolations || [];
-                    const blockingViolations: string[] = result.value.violations || [];
+                    const serverRes = result.value.raw?.server;
+                    const qv: QualificationViolation[] = serverRes?.qualificationViolations || [];
+                    const blockingViolations: string[] = serverRes?.violations || [];
                     if (qv.length > 0 || blockingViolations.length > 0) {
                         const reasons: string[] = [];
                         if (qv.length > 0) {
@@ -445,14 +458,24 @@ const EmployeeBidsPage: React.FC = () => {
     const handleQuickBid = (shift: ShiftData) => {
         placeBidMutation.mutate(shift.id, {
             onSuccess: () => {
-                validateCompliance({
-                    employeeId: user!.id,
-                    shiftDate: shift.date,
-                    startTime: shift.startTime + ':00',
-                    endTime: shift.endTime + ':00',
-                    netLengthMinutes: shift.netLength,
-                    shiftId: shift.id,
-                }).then(result => {
+                checkCompliance({
+                    stage: 'bid_preview',
+                    engineOverride: 'server',
+                    changes: [{
+                        employeeId: user!.id,
+                        gains: [{
+                            id: shift.id,
+                            shiftDate: shift.date,
+                            startTime: shift.startTime + ':00',
+                            endTime: shift.endTime + ':00',
+                            netLengthMinutes: shift.netLength,
+                            unpaidBreakMinutes: shift.unpaidBreak || 0,
+                        }],
+                        loses: [],
+                    }],
+                }).then(verdict => {
+                    const result = verdict.raw?.server;
+                    if (!result) return;
                     const hasNonEligibilityIssues =
                         (result.violations.length > 0 || result.warnings.length > 0) &&
                         result.qualificationViolations.length === 0;

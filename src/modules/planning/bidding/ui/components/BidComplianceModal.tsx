@@ -11,10 +11,10 @@ import { ResponsiveDialog } from '@/modules/core/ui/components/ResponsiveDialog'
 import { Button } from '@/modules/core/ui/primitives/button';
 import { ComplianceTabContent } from '@/modules/rosters/ui/components/ComplianceTabContent';
 import {
+    checkCompliance,
     ComplianceResult,
     ComplianceCheckInput,
     HardValidationResult,
-    assignmentEvaluator,
     assignmentResultToComplianceResults,
     getScenarioWindow,
 } from '@/modules/compliance';
@@ -23,7 +23,6 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/platform/supabase/client';
 import { ThumbsUp, Loader2, Shield, AlertTriangle, XCircle, Play } from 'lucide-react';
 import { cn } from '@/modules/core/lib/utils';
-import { validateCompliance } from '@/modules/rosters/services/compliance.service';
 
 function calcNetMinutes(s: { startTime: string; endTime: string; unpaidBreak?: number }): number {
     const parse = (t: string) => { const [h, m] = (t || '00:00').split(':').map(Number); return h * 60 + (m || 0); };
@@ -170,46 +169,59 @@ export function BidComplianceModal({
 
         // ── 1. Constraint Solver — all constraints simultaneously (OR-Tools pattern) ──
         //
-        // Bidding uses the same AssignmentEvaluator as assignment/add.
+        // Bidding uses the same swap-engine assignment evaluator via checkCompliance.
         // WORKING_DAYS_CAP is excluded for 'bid' (bids don't commit to days worked yet).
-        const toV8Shift = (s: { shift_date: string; start_time: string; end_time: string; unpaid_break_minutes?: number }, idx: number) => ({
-            id:                   `existing-${idx}`,
-            date:                 s.shift_date,
-            shift_date:           s.shift_date,
-            start_time:           s.start_time,
-            end_time:             s.end_time,
-            unpaid_break_minutes: s.unpaid_break_minutes ?? 0,
+        const solverVerdict = checkCompliance.sync({
+            stage: 'bid_preview',
+            engineOverride: 'swap-engine',
+            actionTypeOverride: 'bid',
+            changes: [{
+                employeeId: input.employee_id,
+                employeeName: input.employee_id,
+                gains: [{
+                    id: shift.id ? String(shift.id) : 'candidate',
+                    shiftDate: input.candidate_shift.shift_date,
+                    startTime: input.candidate_shift.start_time,
+                    endTime: input.candidate_shift.end_time,
+                    unpaidBreakMinutes: input.candidate_shift.unpaid_break_minutes ?? 0,
+                }],
+                loses: [],
+                prefetched: {
+                    existingShifts: input.existing_shifts.map((s, idx) => ({
+                        id: `existing-${idx}`,
+                        shiftDate: s.shift_date,
+                        startTime: s.start_time,
+                        endTime: s.end_time,
+                        unpaidBreakMinutes: s.unpaid_break_minutes ?? 0,
+                    })),
+                },
+            }],
         });
 
-        const solverResult = assignmentEvaluator.evaluate({
-            employee_id:     input.employee_id,
-            name:            input.employee_id,
-            current_shifts:  input.existing_shifts.map(toV8Shift),
-            candidate_shift: {
-                id:                   shift.id ? String(shift.id) : 'candidate',
-                date:                 input.candidate_shift.shift_date,
-                shift_date:           input.candidate_shift.shift_date,
-                start_time:           input.candidate_shift.start_time,
-                end_time:             input.candidate_shift.end_time,
-                unpaid_break_minutes: input.candidate_shift.unpaid_break_minutes ?? 0,
-            },
-            action_type:     'bid',
-        });
-
-        const newResults: Record<string, ComplianceResult | null> = {
-            ...assignmentResultToComplianceResults(solverResult, input.employee_id),
-        };
+        const newResults: Record<string, ComplianceResult | null> = solverVerdict.raw?.swap
+            ? { ...assignmentResultToComplianceResults(solverVerdict.raw.swap, input.employee_id) }
+            : {};
 
         // 2. Server-side checks
         try {
-            const serverResult = await validateCompliance({
-                employeeId: user.id,
-                shiftDate: shift.date,
-                startTime: shift.startTime + ':00',
-                endTime: shift.endTime + ':00',
-                netLengthMinutes: calcNetMinutes(shift),
-                shiftId: shift.id
+            const serverVerdict = await checkCompliance({
+                stage: 'bid_preview',
+                engineOverride: 'server',
+                changes: [{
+                    employeeId: user.id,
+                    gains: [{
+                        id: shift.id,
+                        shiftDate: shift.date,
+                        startTime: shift.startTime + ':00',
+                        endTime: shift.endTime + ':00',
+                        netLengthMinutes: calcNetMinutes(shift),
+                        unpaidBreakMinutes: shift.unpaidBreak || 0,
+                    }],
+                    loses: [],
+                }],
             });
+            const serverResult = serverVerdict.raw?.server;
+            if (!serverResult) throw new Error('Missing server compliance payload');
 
             // Rules 1–3: update with server results
             const updateServerRule = (ruleId: string, name: string) => {
