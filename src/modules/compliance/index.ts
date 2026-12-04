@@ -4,6 +4,26 @@
  * Re-exports all public types and functions from the compliance module.
  */
 
+// Front Door (Phase 1 — single compliance entry point)
+export { checkCompliance, resetComplianceSecurityRoleCache } from './api/checkCompliance';
+export { STAGE_POLICY } from './api/stage-policy';
+export type {
+    Stage,
+    ComplianceEngineId,
+    VerdictStatus,
+    VerdictHitTier,
+    ComplianceThresholds,
+    ShiftFacts,
+    PrefetchedEmployeeData,
+    ProposedChange,
+    HardValidationOptions,
+    CheckRequest,
+    VerdictHit,
+    ServerVerdictRaw,
+    VerdictRaw,
+    Verdict,
+} from './api/types';
+
 // Types
 export type {
     ShiftTimeRange,
