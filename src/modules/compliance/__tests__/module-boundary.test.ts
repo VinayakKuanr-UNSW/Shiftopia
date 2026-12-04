@@ -36,16 +36,10 @@ const LEGACY_DEEP_IMPORT_ALLOWLIST: readonly string[] = [
     'src/modules/planning/swapping/ui/components/ManagerComplianceApprovalModal.tsx',
     'src/modules/planning/unified/__tests__/compliance/builders.test.ts',
     'src/modules/planning/unified/compliance/input-builder.ts',
-    'src/modules/rosters/api/shift-shape-gate.ts',
     'src/modules/rosters/domain/commands/assignShift.command.ts',
     'src/modules/rosters/services/compliance.service.ts',
     'src/modules/rosters/services/shiftSynthesizer.orchestrator.ts',
     'src/modules/rosters/ui/dialogs/DndAssignModal.tsx',
-    'src/modules/rosters/ui/dialogs/EnhancedAddShiftModal/components/BreaksEditor.tsx',
-    'src/modules/rosters/ui/dialogs/EnhancedAddShiftModal/components/ShiftFormDrawerContent.tsx',
-    'src/modules/rosters/ui/dialogs/EnhancedAddShiftModal/components/ShiftFormSheet.tsx',
-    'src/modules/rosters/ui/dialogs/EnhancedAddShiftModal/hooks/useShiftFormOrchestrator.ts',
-    'src/modules/rosters/ui/dialogs/EnhancedAddShiftModal/types.ts',
     'src/modules/rosters/ui/dialogs/__tests__/DndAssignModal.scope.test.tsx',
     'src/modules/scheduling/__tests__/mode-casual.test.ts',
     'src/modules/scheduling/__tests__/mode-fpt.test.ts',
@@ -56,7 +50,6 @@ const LEGACY_DEEP_IMPORT_ALLOWLIST: readonly string[] = [
     'src/modules/scheduling/validation/engine/compliance-evaluator.ts',
     'src/modules/scheduling/validation/engine/scenario-loader.ts',
     'src/modules/scheduling/validation/types.ts',
-    'src/modules/templates/model/templateShape.ts',
 ];
 
 function walkTsFiles(dir: string): string[] {

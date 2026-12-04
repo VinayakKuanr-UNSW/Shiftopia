@@ -1,8 +1,8 @@
 import type * as React from 'react';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
-import type { UseCompliancePanelReturn } from '@/modules/compliance/ui/useCompliancePanel';
-import type { ShapeResult, ShapeHit } from '@/modules/compliance/shape';
+import type { UseCompliancePanelReturn } from '@/modules/compliance/ui';
+import type { ShapeResult, ShapeHit } from '@/modules/compliance';
 import type { RosterGroupStructure } from '@/modules/rosters/model/roster.types';
 
 /* ============================================================

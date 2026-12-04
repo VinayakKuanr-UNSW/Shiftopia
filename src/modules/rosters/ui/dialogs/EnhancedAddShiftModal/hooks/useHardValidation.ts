@@ -10,7 +10,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/platform/supabase/client';
-import { runHardValidation, HardValidationResult, ShiftTimeRange } from '@/modules/compliance';
+import { checkCompliance, type HardValidationResult, type ShiftTimeRange } from '@/modules/compliance';
 import { format, addDays, subDays } from 'date-fns';
 import { getNowInTimezone, todayISO } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
@@ -193,17 +193,40 @@ export function useHardValidation({
             return;
         }
 
-        const result = runHardValidation({
-            shift_date: shiftDateStr,
-            start_time: watchStart,
-            end_time: watchEnd,
-            employee_id: watchEmployeeId,
-            existing_shifts: employeeExistingShifts,
-            current_time: getNowInTimezone(timezone),
-            is_template: isTemplateMode,
-            shift_id: existingV8ShiftId,
-            target_employment_type: targetEmploymentType,
-        });
+        const result = checkCompliance.sync({
+            stage: existingV8ShiftId ? 'edit' : (isTemplateMode ? 'template_save' : 'create'),
+            changes: [
+                {
+                    employeeId: watchEmployeeId ?? '',
+                    gains: [
+                        {
+                            id: existingV8ShiftId,
+                            shiftDate: shiftDateStr,
+                            startTime: watchStart,
+                            endTime: watchEnd,
+                            targetEmploymentType: targetEmploymentType ?? null,
+                        },
+                    ],
+                    loses: existingV8ShiftId ? [existingV8ShiftId] : [],
+                    prefetched: {
+                        existingShifts: employeeExistingShifts.map(s => ({
+                            id: s.shift_id,
+                            shiftDate: s.shift_date,
+                            startTime: s.start_time,
+                            endTime: s.end_time,
+                            unpaidBreakMinutes: s.unpaid_break_minutes ?? 0,
+                            paidBreakMinutes: s.paid_break_minutes ?? 0,
+                            userContractId: s.user_contract_id ?? null,
+                        })),
+                    },
+                },
+            ],
+            hardValidation: {
+                currentTime: getNowInTimezone(timezone),
+                isTemplate: isTemplateMode,
+                shiftId: existingV8ShiftId,
+            },
+        }).raw!.hardValidation!;
 
         // Only update if result actually changed to prevent render loops
         setHardValidation(prev => {

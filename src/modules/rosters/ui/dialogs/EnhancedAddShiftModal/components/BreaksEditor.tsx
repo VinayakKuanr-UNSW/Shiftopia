@@ -18,7 +18,7 @@ import type { useForm } from 'react-hook-form';
 import { Coffee, Minus, Plus, Trash2, Utensils } from 'lucide-react';
 import { cn } from '@/modules/core/lib/utils';
 import { tableTokens } from '@/modules/core/ui/primitives/table';
-import { breakSpanMinutes } from '@/modules/compliance/shape';
+import { breakSpanMinutes } from '@/modules/compliance';
 import type { FormValues } from '../types';
 
 type BreakRow = NonNullable<FormValues['unpaid_breaks']>[number];

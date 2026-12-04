@@ -28,6 +28,7 @@ import {
 import { Button } from '@/modules/core/ui/primitives/button';
 import { cn } from '@/modules/core/lib/utils';
 import {
+    checkCompliance,
     getRegisteredRules,
     runRule,
     ComplianceResult,
@@ -35,7 +36,6 @@ import {
     HardValidationResult,
     ComplianceRule
 } from '@/modules/compliance';
-import { validateCompliance } from '@/modules/rosters/services/compliance.service';
 
 function calcNetMinutes(s: { start_time: string; end_time: string; unpaid_break_minutes?: number }): number {
     const parse = (t: string) => { const [h, m] = (t || '00:00').split(':').map(Number); return h * 60 + (m || 0); };
@@ -179,15 +179,27 @@ export function ComplianceTabContent({
             // Server-side checks (Rules 1–3 + authoritative overlap)
             if (input.employee_id && input.employee_id !== 'preview') {
                 try {
-                    const serverResult = await validateCompliance({
-                        employeeId: input.employee_id,
-                        shiftDate: input.candidate_shift.shift_date,
-                        startTime: input.candidate_shift.start_time,
-                        endTime: input.candidate_shift.end_time,
-                        netLengthMinutes: calcNetMinutes(input.candidate_shift),
-                        excludeV8ShiftId: input.exclude_shift_id,
-                        shiftId
+                    const serverVerdict = await checkCompliance({
+                        stage: 'assign_preview',
+                        engineOverride: 'server',
+                        excludeShiftId: input.exclude_shift_id,
+                        changes: [
+                            {
+                                employeeId: input.employee_id,
+                                gains: [
+                                    {
+                                        id: shiftId,
+                                        shiftDate: input.candidate_shift.shift_date,
+                                        startTime: input.candidate_shift.start_time,
+                                        endTime: input.candidate_shift.end_time,
+                                        netLengthMinutes: calcNetMinutes(input.candidate_shift),
+                                    },
+                                ],
+                                loses: input.exclude_shift_id ? [input.exclude_shift_id] : [],
+                            },
+                        ],
                     });
+                    const serverResult = serverVerdict.raw!.server!;
 
                     // Authoritative overlap overrides client result
                     if (serverResult.checksPerformed.includes('overlap')) {

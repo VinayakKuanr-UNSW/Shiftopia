@@ -1,11 +1,10 @@
 import { useCallback, useRef } from 'react';
 import {
-    ComplianceResult,
-    ComplianceCheckInput,
-    assignmentEvaluator,
+    checkCompliance,
     assignmentResultToComplianceResults,
+    type ComplianceResult,
+    type ComplianceCheckInput,
 } from '@/modules/compliance';
-import { validateCompliance } from '@/modules/rosters/services/compliance.service';
 
 interface UseComplianceRunnerProps {
     buildComplianceInput: () => ComplianceCheckInput;
@@ -45,53 +44,88 @@ export function useComplianceRunner({
                 input.employee_id = overrideEmployeeId;
             }
 
-            // ── 1. Constraint Solver — all constraints simultaneously ──────────
-            //
-            // Replaces the old sequential runRule() loop with the constraint
-            // solver (Google OR-Tools CP-SAT pattern). All 8 constraints are
-            // evaluated simultaneously against the hypothetical schedule.
-            const solverResult = assignmentEvaluator.evaluate({
-                employee_id:    input.employee_id,
-                name:           input.employee_id,   // name shown in violation details
-                current_shifts: input.existing_shifts.map(s => ({ ...s })) as any,
-                candidate_shift: { ...input.candidate_shift } as any,
-                action_type:    (input.action_type as 'add' | 'assign' | 'bid') ?? 'assign',
-                // Hydrates contract-scoped rules (V8_SPLIT_SHIFT needs PT/flexi;
-                // V8_ORD_HOURS_AVG is exempt for casual). Absent → casual.
-                employee_context: input.employee_context,
-                config: {
-                    rest_gap_hours:           input.rest_gap_hours,
-                    averaging_cycle_weeks:    input.averaging_cycle_weeks,
-                    student_visa_enforcement: input.student_visa_enforcement,
-                    public_holiday_dates:     input.public_holiday_dates,
-                    candidate_is_training:    input.candidate_is_training,
+            // ── 1. Constraint Solver via checkCompliance front door ──────────
+            const localVerdict = checkCompliance.sync({
+                stage: 'assign_preview',
+                engineOverride: 'swap-engine',
+                actionTypeOverride: (input.action_type as 'add' | 'assign' | 'bid') ?? 'assign',
+                thresholds: {
+                    restGapHours: input.rest_gap_hours,
+                    averagingCycleWeeks: input.averaging_cycle_weeks,
+                    studentVisaEnforcement: input.student_visa_enforcement,
+                    publicHolidayDates: input.public_holiday_dates,
+                    candidateIsTraining: input.candidate_is_training,
                 },
+                changes: [
+                    {
+                        employeeId: input.employee_id,
+                        employeeName: input.employee_id,
+                        gains: [
+                            {
+                                id: shiftId ?? 'candidate',
+                                shiftDate: input.candidate_shift.shift_date,
+                                startTime: input.candidate_shift.start_time,
+                                endTime: input.candidate_shift.end_time,
+                                unpaidBreakMinutes: input.candidate_shift.unpaid_break_minutes ?? 0,
+                                paidBreakMinutes: input.candidate_shift.paid_break_minutes ?? 0,
+                                userContractId: input.candidate_shift.user_contract_id ?? null,
+                            },
+                        ],
+                        loses: [],
+                        prefetched: {
+                            existingShifts: input.existing_shifts.map((s, idx) => ({
+                                id: s.shift_id ?? `existing-${idx}`,
+                                shiftDate: s.shift_date,
+                                startTime: s.start_time,
+                                endTime: s.end_time,
+                                unpaidBreakMinutes: s.unpaid_break_minutes ?? 0,
+                                paidBreakMinutes: s.paid_break_minutes ?? 0,
+                                userContractId: s.user_contract_id ?? null,
+                            })),
+                            employeeProfile: input.employee_context
+                                ? {
+                                    contractType: input.employee_context.contract_type,
+                                    contractedWeeklyHours: input.employee_context.contracted_weekly_hours,
+                                }
+                                : undefined,
+                        },
+                    },
+                ],
             });
 
-            const newResults: Record<string, ComplianceResult | null> = {
-                ...assignmentResultToComplianceResults(solverResult, input.employee_id),
-            };
+            const newResults: Record<string, ComplianceResult | null> = localVerdict.raw?.swap
+                ? { ...assignmentResultToComplianceResults(localVerdict.raw.swap, input.employee_id) }
+                : {};
 
             // ── 2. Server-side authoritative checks (when employee assigned) ──
-            // The client-side NO_OVERLAP rule relies on employeeExistingShifts
-            // from a direct table query that is subject to RLS. The server-side
-            // check_shift_overlap RPC is SECURITY DEFINER and sees ALL shifts for
-            // the employee regardless of department scope. Always prefer the
-            // server result to prevent a false PASS on the overlap check.
             if (input.employee_id && input.employee_id !== 'preview') {
                 try {
-                    const serverResult = await validateCompliance({
-                        employeeId: input.employee_id,
-                        shiftDate: input.candidate_shift.shift_date,
-                        startTime: input.candidate_shift.start_time,
-                        endTime: input.candidate_shift.end_time,
-                        netLengthMinutes: calcNetMinutes(input.candidate_shift),
-                        excludeV8ShiftId: input.exclude_shift_id,
-                        shiftId: shiftId,
-                        overrideV8RoleId: input.overrideV8RoleId,
-                        overrideSkillIds: input.overrideSkillIds,
-                        overrideLicenseIds: input.overrideLicenseIds,
+                    const serverVerdict = await checkCompliance({
+                        stage: 'assign_preview',
+                        engineOverride: 'server',
+                        excludeShiftId: input.exclude_shift_id,
+                        serverOverrides: {
+                            roleId: input.overrideV8RoleId,
+                            skillIds: input.overrideSkillIds,
+                            licenseIds: input.overrideLicenseIds,
+                        },
+                        changes: [
+                            {
+                                employeeId: input.employee_id,
+                                gains: [
+                                    {
+                                        id: shiftId,
+                                        shiftDate: input.candidate_shift.shift_date,
+                                        startTime: input.candidate_shift.start_time,
+                                        endTime: input.candidate_shift.end_time,
+                                        netLengthMinutes: calcNetMinutes(input.candidate_shift),
+                                    },
+                                ],
+                                loses: input.exclude_shift_id ? [input.exclude_shift_id] : [],
+                            },
+                        ],
                     });
+                    const serverResult = serverVerdict.raw!.server!;
 
                     if (serverResult.checksPerformed.includes('overlap')) {
                         const hasOverlap = serverResult.violations.some(v =>

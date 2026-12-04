@@ -44,73 +44,16 @@
 
 import { supabase } from '@/platform/supabase/client';
 import {
-    evaluateShiftShape,
-    type ShapeEmploymentTarget,
+    checkCompliance,
+    resetComplianceSecurityRoleCache,
     type ShapeResult,
     type ScheduledBreakItem,
-} from '@/modules/compliance/shape';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+} from '@/modules/compliance';
 import { ComplianceError } from '@/platform/supabase/rpc/errors';
-import { getOrganizationJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
-import { fetchOrganizationJurisdiction } from '@/modules/core/lib/organizationJurisdiction';
-
-/* ────────────────────────────────────────────────────────────────────────────
-   Security role resolution
-   ──────────────────────────────────────────────────────────────────────────── */
-
-/**
- * Cached set of Security role ids.
- *
- * Schedule 3 changes what a lawful shape IS — the meal break is paid, so net
- * length equals gross and its window deducts nothing. Without this the gate
- * would read a compliant security shift (window set, 0m unpaid) as deducting
- * the wrong amount and refuse to save it. The flag is therefore not optional
- * decoration; it is load-bearing for correctness in both directions.
- *
- * Cached as a PROMISE, not a value, so twenty concurrent `createShift` calls
- * from the synthesiser's chunked insert share one request instead of racing
- * twenty. 24 of 200 production roles match, so the payload is small.
- */
-let securityRoleIdsPromise: Promise<ReadonlySet<string>> | null = null;
-
-async function fetchSecurityRoleIds(): Promise<ReadonlySet<string>> {
-    const { data, error } = await supabase.from('roles').select('id, name');
-    // Reject rather than returning an empty set, so the caching layer below can
-    // tell a genuine "no security roles exist" from "the lookup failed". Those
-    // are the same VALUE and must not be the same OUTCOME.
-    if (error) throw error;
-
-    const ids = new Set<string>();
-    for (const r of data ?? []) {
-        if (r?.id && isSecurityRoleName(r.name)) ids.add(r.id);
-    }
-    return ids;
-}
-
-function securityRoleIds(): Promise<ReadonlySet<string>> {
-    if (!securityRoleIdsPromise) {
-        securityRoleIdsPromise = fetchSecurityRoleIds().catch(error => {
-            // NEVER cache a failure. Swallowing the error inside the fetch and
-            // caching the empty set it returned would let one transient network
-            // blip disable Schedule 3 for the rest of the session — every
-            // security shift refused, with a cl 36.1 message about a meal break
-            // that is in fact correctly allotted, until someone reloads the tab.
-            // Clearing the slot means the next save retries.
-            securityRoleIdsPromise = null;
-
-            // Fail OPEN for this one call, and stricter: security shifts are
-            // judged by the general rules, so the failure mode is a visible
-            // refusal the manager can retry, never a silent pass.
-            console.warn('[shape-gate] could not resolve Security roles; Schedule 3 not applied', error);
-            return new Set<string>();
-        });
-    }
-    return securityRoleIdsPromise;
-}
 
 /** Test seam. Also the hook a roles-admin screen would call after renaming a role. */
 export function resetSecurityRoleCache(): void {
-    securityRoleIdsPromise = null;
+    resetComplianceSecurityRoleCache();
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -139,53 +82,40 @@ export interface ShapeGateInput {
     jurisdiction?:           string | null;
 }
 
-/**
- * A null `target_employment_type` means "any employment type may fill this".
- *
- * Defaulting to `'Casual'` is not a guess about who will work it — it is parity
- * with the Add Shift modal, which has always defaulted the same way. A gate that
- * chose a different default from the form it guards would produce the one
- * outcome worse than no gate: the form says the shift is fine and the save
- * throws.
- */
-const UNTARGETED_DEFAULT: ShapeEmploymentTarget = 'Casual';
-
-function normaliseTarget(value: string | null | undefined): ShapeEmploymentTarget {
-    return value === 'FT' || value === 'PT' || value === 'Casual' ? value : UNTARGETED_DEFAULT;
-}
-
-/** Evaluate a row's shape, resolving Schedule 3 from the role. Never throws. */
-export async function evaluateShapeForRow(input: ShapeGateInput): Promise<ShapeResult> {
-    let isSecurity: boolean;
-    if (input.role_name !== undefined && input.role_name !== null) {
-        isSecurity = isSecurityRoleName(input.role_name);
-    } else if (input.role_id) {
-        isSecurity = (await securityRoleIds()).has(input.role_id);
-    } else {
-        isSecurity = false;
-    }
-
-    let jurisdiction: string | undefined = input.jurisdiction ?? undefined;
-    if (!jurisdiction && input.organization_id) {
-        jurisdiction = getOrganizationJurisdiction(input.organization_id)
-            ?? await fetchOrganizationJurisdiction(input.organization_id);
-    }
-
-    return evaluateShiftShape({
-        shift_date:             input.shift_date,
-        start_time:             input.start_time,
-        end_time:               input.end_time,
-        unpaid_break_minutes:   input.unpaid_break_minutes ?? 0,
-        paid_break_minutes:     input.paid_break_minutes ?? 0,
-        break_start:            input.break_start ?? null,
-        break_end:              input.break_end ?? null,
-        unpaid_breaks:          input.unpaid_breaks ?? null,
-        is_training:            input.is_training ?? false,
-        target_employment_type: normaliseTarget(input.target_employment_type),
-        target_requires_flexible: input.target_requires_flexible ?? false,
-        is_security:            isSecurity,
-        jurisdiction,
+/** Evaluate a row's shape via the compliance front door. Never throws. */
+export async function evaluateShapeForRow(
+    input: ShapeGateInput,
+    stage: 'create' | 'edit' = 'create',
+): Promise<ShapeResult> {
+    const verdict = await checkCompliance({
+        stage,
+        changes: [
+            {
+                employeeId: '',
+                gains: [
+                    {
+                        shiftDate: input.shift_date,
+                        startTime: input.start_time,
+                        endTime: input.end_time,
+                        unpaidBreakMinutes: input.unpaid_break_minutes ?? 0,
+                        paidBreakMinutes: input.paid_break_minutes ?? 0,
+                        breakStart: input.break_start ?? null,
+                        breakEnd: input.break_end ?? null,
+                        unpaidBreaks: input.unpaid_breaks ?? null,
+                        isTraining: input.is_training ?? false,
+                        targetEmploymentType: input.target_employment_type ?? null,
+                        targetRequiresFlexible: input.target_requires_flexible ?? false,
+                        roleId: input.role_id ?? null,
+                        roleName: input.role_name ?? null,
+                        organizationId: input.organization_id ?? null,
+                        jurisdiction: input.jurisdiction ?? null,
+                    },
+                ],
+                loses: [],
+            },
+        ],
     });
+    return verdict.raw!.shape!;
 }
 
 interface ShapeGateOptions {
