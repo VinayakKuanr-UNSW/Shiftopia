@@ -4343,7 +4343,7 @@ export type Database = {
           template_batch_id: string | null
           template_id: string | null
           template_instance_id: string | null
-          timezone: string | null
+          timezone: string
           trade_requested_at: string | null
           trading_status: Database["public"]["Enums"]["shift_trading"]
           unpaid_break_minutes: number | null

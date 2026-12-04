@@ -1,0 +1,6 @@
+a shift without a zone: refused (23502)
+functions that name 'Australia/Sydney': none
+a 09:07:30 Perth punch snaps to minute 555
+a 09:00-12:00 Perth shift, clocked in, manual end: at 10:00 Perth not yet, at 12:30 Perth 180
+TOIL today for a Perth employee is the venue's date: t
+fairness without a date matches the venue's today: t
