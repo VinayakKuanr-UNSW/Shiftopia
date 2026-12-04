@@ -242,3 +242,54 @@ One published card per organization per period is now what SQL, Gross Pay, the A
 | E4 | **Gross Pay** (`rate-card-resolver.ts`): each shift, leave day and TOIL payout prices from its own organization's card covering the date — rates, allowances, loadings, Schedule 5 set, minimum-engagement lengths and the organization's public-holiday jurisdiction (e.g. Ekka in AU-QLD-BNE). No card ⇒ `unpriced` / ledger "No rate card", never another organization's or ICC's rates. ICC's seeded cards reproduce the embedded schedule exactly. | Built |
 | E5 | **AutoScheduler + solver + V8 lockstep**: rates, the split-shift allowance, public-holiday jurisdiction, and `pricing_policy` (all 16 numeric loadings and operational thresholds — penalties, night, OT tiers, daily ordinary & security caps, and all four minimum-engagement floors; ICC defaults when omitted) come from the card in force at the window's start; an organization without one is refused. The solver's cl 41 / 43 tables, casual loading, SC-5 overtime tiers, `employee_eligible`, `/audit`, HC-6 daily cap, greedy fallback, V8 `maxDailyHoursRule`, and Shape `evaluateShiftShape` all read the same card thresholds in lockstep (pinned by `solver-threshold-parity.test.ts` and `test_pricing_policy.py`); the reported cost is the priced cost. | Built |
 | E6 | **Remaining follow-ups**: roster-grid projections and budgets still call the engine without a schedule (embedded `RATE_SCHEDULE`, kept as their fallback), so `scripts/gen-eba-rate-schedule.mjs` and the static schedule are not retired yet. A window crossing a card boundary is priced on the card at its start (unchanged rule). | Deferred |
+
+## 16. Compliance: one module, rules per country (decided 2026-12-04)
+
+Prompted by the question "what if Hong Kong or Vietnam uses it?". Their labour law differs from the ICC Sydney EA in kind as well as in numbers: Vietnam caps overtime per month and per year and requires 12 hours between shifts; Hong Kong has almost no hours law but a "468" continuous-contract threshold. This section resolves G5 and the P2 revisit **for compliance**. G0 is unchanged: this run builds for Australia; the design must simply not assume it. The first phase is planned in [compliance-module-phase-1-plan.md](compliance-module-phase-1-plan.md).
+
+### 16.1 Decisions
+
+| ID | Statement | Tag |
+|---|---|---|
+| M1 | **Compliance is one module.** Assignment, bidding, trading, cancellation and completion are the same workflows in every country; they call compliance and never hold a rule themselves. | Decided (user) 2026-12-04 |
+| M2 | **One front door**, `checkCompliance({ stage, changes, proposedAt, consents })`. Every workflow reduces to "person P gains / loses these shifts": assign and bid award = gain; trade = one call with both parties; un-cancel = gain back; completion = actual hours. The verdict carries per hit `ruleId`, tier, message, citation and layer, plus the rule-set versions that decided it. `proposedAt` and `consents` exist so notice-period laws and consent-gated overtime can be added without changing callers. | Recommended |
+| M3 | **Rules are kinds plus parameters.** A rule kind (`rest_gap`, `max_hours_in_window`, `max_consecutive_days`, `meal_break_after`, `overtime_cap`, …) is code; a rule set is rows of (kind, parameters, tier, applies-to, citation). A new country is data unless its law needs a kind no agreement has used (Vietnam's overtime cap, consent-gated hours, Hong Kong's threshold warning). | Recommended |
+| M4 | **Four origins**, which decide who may change a rule. *Platform invariant* (overlap, approved leave, qualifications, employment target, valid range, break inside the shift): code, never off. *Statute*, per jurisdiction (today only the student-visa limit): platform-owned, never off. *Agreement* (23 of today's rules, plus the Schedule 3 security overlays): the agreement record, never off by a tenant. *Org policy* (spread guardrail, availability): tenant admin, may be turned off or retiered. | Recommended |
+| M5 | Where two layers set the same kind, **the stricter value wins** — an agreement may improve on statute, never undercut it. Publishing an agreement or policy set that is weaker than statute for the same kind is refused. | Recommended |
+| M6 | **Resolution is per shift**: organization jurisdiction → Statute set; the shift's governing contract → its agreement (organization default as fallback); organization → policy set. Per contract, not per organization, because one venue can employ classifications under different instruments. | Recommended — open (Q1) |
+| M7 | **Workflow settings are not compliance.** Casual-only trading, the trade time lock, the 24-hour late-cancel threshold, bid exclusions, the clock-out geofence and auto clock-out at +12.5h are ICC choices hardcoded per workflow; they move to a per-organization settings catalogue, separate from the rule sets. | Recommended |
+| M8 | Statute sets are **platform-owned** and follow the rate-card lifecycle (draft → published → immutable, effective-dated, E1). A tenant does not type in its own country's law. | Recommended |
+| M9 | Employment types and the Schedule 3 "security" overlay become per jurisdiction / a role attribute. Today rules key on FT / PT / FPT / Casual, and security is a match on the role name. | Recommended |
+
+### 16.2 State found (Verified 2026-12-04)
+
+| ID | Statement | Tag |
+|---|---|---|
+| M10 | 37 rules in `compliance/registry/rules.ts` (15 shape, 22 labour). The SQL core `internal.eba_evaluate` implements 17 of the labour rules; the deferred trigger `trg_shift_eba_compliance` enforces their BLOCKING tier at commit. | Verified |
+| M11 | **The seam is partial.** `shapeConfigFromLoadings` and `v8ConfigFromLoadings` map six card thresholds (shift and daily caps, four minimum-engagement floors) into the engines, but only the AutoScheduler passes a card; `shapeConfigFromLoadings` has no production caller. The shape gate, templates, assignment, bidding, trading, the SQL core and the `shifts_shape_*` CHECKs all use ICC values. | Verified |
+| M12 | The module has no front door: 37 files outside it import it, about 90 of those imports reach past its index, and its input builders live in `planning/unified/compliance/` and `scheduling/validation/engine/`. It also imports `rosters` (cost loadings, rate schedule, shift entity), so the two modules depend on each other. | Verified |
+| M13 | Three engine paths in the app: the V8 orchestrator (assign, shift form, bid preview), `V8SwapEngine` (trading, AutoScheduler commit) and the `eba_check_assignment` RPC through `rosters/services/compliance.service.ts` (create, publish, bid and swap screens), whose local fallback sees only past dates and zero-length shifts. Create and publish refuse an unreached engine (`engineReached`); its other six callers read the verdict directly. | Verified |
+| M14 | Trading's app check (`validateSwapCompliance`) is given no qualifications, contracts or shift requirements, so qualification, employment-target and per-contract rules cannot fire in the app for a trade; the database trigger refuses at commit. | Verified — fixed in Phase 1 |
+| M15 | `sm_place_bid` hardcodes the five rule ids it pre-filters on. | Verified — Phase 2 |
+| M16 | No compliance SQL reads the rate card: `internal.eba_evaluate` and `eba_check_assignment` carry about 15 ICC literals (600 / 480 rest, 720 daily, 20 in 28, streak 10, 48h visa, 38 / 42 weekly, …) and "ICC EBA cl …" message text; the `shifts_shape_*` CHECKs carry six more. A card with non-ICC thresholds would be half-obeyed (things-we-flag #28). | Verified — Phase 2 |
+| M17 | `fn_shift_ft_one_per_day` enforces cl 39.1 (one shift a day for FT) and is **not in the 37-rule registry**. `fn_full_time_shift_rules` (FT cannot be bid on, traded or hand-cancelled) is workflow policy (M7). | Verified — Phase 2 registers the first |
+| M18 | Pay's and compliance's shared-looking numbers are **different parameters that coincide under ICC**: pay's `ordinary_daily_cap_hours` is where overtime starts; compliance's daily limit is the most anyone may work (Vietnam: 8h ordinary, 12h total). So compliance parameters cannot live on the rate card — Q3 revised. | Verified |
+
+### 16.3 Open questions
+
+| ID | Question | Recommendation |
+|---|---|---|
+| Q1 | Which agreement governs a shift? | Its governing contract's; organization default as fallback (M6). |
+| Q2 | What runs for an organization with no agreement (BCEC today, H8)? | Platform + Statute only, with "agreement rules not configured" shown. Borrowing ICC's rules cites clauses BCEC is not bound by; blocking stops the tenant rostering. |
+| Q3 | Where do agreement parameters live? | **Revised 2026-12-04:** in their own tables (`compliance_rule_sets`, `compliance_rule_set_rules`), not on the rate card. The six numbers pay and compliance seem to share are different parameters that coincide under ICC (M18), and Statute sets have no rates. The first recommendation (beside `pay_rate_card_loadings`) is withdrawn. |
+| Q4 | May a tenant retier an Agreement rule (e.g. rest pauses, whose BLOCKING tier the registry already questions)? | No; only through the agreement record. Org policy rules only. |
+| Q5 | Is a completion-stage check on actual worked hours in scope? | Yes, as warnings into timesheet review — nothing checks actuals today. |
+
+### 16.4 Phases
+
+1. **Front door, no rule change** — [plan](compliance-module-phase-1-plan.md).
+2. **Parameters** — [plan](compliance-module-phase-2-plan.md). ICC's values become the first rule set, read by TS, SQL and the solver; the shape CHECKs shrink to platform invariants; the database gets the same front door (`compliance_check(stage, changes)`), and `sm_place_bid` sends a stage instead of rule ids.
+3. **Layers** — Statute / Agreement / Policy, stricter wins, authoring lifecycle; per-jurisdiction employment types; security as a role attribute.
+4. **First other country** — its Statute set, any new rule kinds, and the completion-stage check.
+
+The workflow-settings catalogue (M7) runs alongside and does not depend on these phases.
