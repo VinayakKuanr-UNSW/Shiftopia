@@ -1,4 +1,5 @@
 import { V8Hit, V8RuleEvaluator, V8Shift } from '../types';
+import { resolveRuleCitation } from '../../registry/config-builders';
 import { shiftStartDate } from '../utils/rest-gap';
 
 /**
@@ -57,17 +58,19 @@ export const maxDailyEngagementsRule: V8RuleEvaluator = (ctx) => {
         const touchesCandidate = dayShifts.some(s => s.is_candidate !== false);
         if (!touchesCandidate) continue;
 
+        const cite = resolveRuleCitation(config, 'V8_MAX_DAILY_ENGAGEMENTS');
         hits.push({
             rule_id: 'V8_MAX_DAILY_ENGAGEMENTS',
             rule_name: 'Maximum Daily Engagements (Casual)',
             status: 'BLOCKING',
-            summary: `Casual exceeds 2 engagements on ${day} (${dayShifts.length})`,
+            summary: `Casual exceeds ${config.casual_max_daily_engagements} engagements on ${day} (${dayShifts.length})`,
             details:
                 `A casual Team Member may work no more than ${config.casual_max_daily_engagements} separate ` +
-                `engagements on any one day (ICC EBA cl. 35.4(f)). This roster places ${dayShifts.length} ` +
+                `engagements on any one day${cite ? ` (${cite})` : ''}. This roster places ${dayShifts.length} ` +
                 `non-training shifts on ${day}. Training shifts are exempt and not counted.`,
             affected_shifts: dayShifts.map(s => s.id),
             blocking: true,
+            ...(cite ? { citation: cite } : {}),
             calculation: {
                 engagement_count: dayShifts.length,
                 max_engagements: config.casual_max_daily_engagements,

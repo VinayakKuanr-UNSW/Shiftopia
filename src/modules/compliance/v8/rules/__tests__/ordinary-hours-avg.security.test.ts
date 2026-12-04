@@ -39,7 +39,7 @@ describe('ordinaryHoursAvgRule — Schedule 3 §3 Full-Time Security (audit H-5)
     const blocking = hits.find(h => h.blocking);
     expect(blocking).toBeDefined();
     expect(blocking!.rule_id).toBe('V8_ORD_HOURS_AVG');
-    expect(blocking!.details).toContain('Schedule 3');
+    expect(blocking!.details).toContain('Sch 3 §3.1(d)');
     expect(blocking!.calculation?.limit).toBe(336);
   });
 

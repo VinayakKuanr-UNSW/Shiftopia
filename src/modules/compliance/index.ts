@@ -103,6 +103,7 @@ export type { ComplianceEmployeeProfile, UseComplianceRuleSetResult } from './co
 // import it would have an ICC fallback again. Tests import registry/icc-seed.
 export {
     RuleSetError,
+    resolveRuleCitation,
     shapeConfigFromRuleSet,
     v8ConfigFromRuleSet,
 } from './registry';

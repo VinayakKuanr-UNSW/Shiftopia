@@ -66,7 +66,7 @@ describe('ftDaysOffRule (cl 35.1(e))', () => {
         const hits = ftDaysOffRule(ctx);
         expect(hits).toHaveLength(1);
         expect(hits[0].rule_id).toBe('V8_FT_DAYS_OFF');
-        expect(hits[0].calculation?.eba_clause).toBe('cl 35.1(e)');
+        expect(hits[0].citation).toBe('ICC EBA cl 35.1(e)');
         expect(hits[0].calculation?.pairs_found).toBe(0);
     });
 

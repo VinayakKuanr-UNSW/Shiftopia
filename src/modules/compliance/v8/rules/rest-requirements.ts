@@ -1,4 +1,5 @@
 import { V8Hit, V8RuleEvaluator } from '../types';
+import { resolveRuleCitation } from '../../registry/config-builders';
 import {
     consecutivePairs,
     pairInvolvesMultiHire,
@@ -51,6 +52,11 @@ export const minRestGapRule: V8RuleEvaluator = (ctx) => {
             // still owed the cl 40 break.
             const isSalaried = !!employee
                 && isSalariedShift(employee, a) && isSalariedShift(employee, b);
+            const restCite = resolveRuleCitation(
+                config,
+                'V8_MIN_REST_GAP',
+                isMultiHire ? 'multi_hire' : mode === 'relaxed' ? 'agreement' : null,
+            );
             const hit: V8Hit = {
                 rule_id: 'V8_MIN_REST_GAP',
                 rule_name: 'Minimum Rest Gap',
@@ -62,6 +68,7 @@ export const minRestGapRule: V8RuleEvaluator = (ctx) => {
                     `${isMultiHire ? ' (multi-hire engagement)' : ''}.`,
                 affected_shifts: [a.id, b.id],
                 blocking: true,
+                ...(restCite ? { citation: restCite } : {}),
                 calculation: {
                     gap_minutes: gapMinutes,
                     gap_hours: gapHours,
@@ -80,7 +87,7 @@ export const minRestGapRule: V8RuleEvaluator = (ctx) => {
                 hit.status = 'WARNING';
                 hit.blocking = false;
                 hit.summary = `Advisory: ${hit.summary}`;
-                hit.details += ' Salaried staff are outside EBA cl 40; rest gap is advisory.';
+                hit.details += ' Salaried staff are outside the agreement; rest gap is advisory.';
             }
             violations.push(hit);
         }

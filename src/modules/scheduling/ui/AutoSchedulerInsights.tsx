@@ -317,7 +317,7 @@ export function AutoSchedulerInsights({
                                             Chosen Schedule (Active)
                                         </div>
                                         <p className="text-muted-foreground text-[11px] leading-relaxed">
-                                            Guarantees 100% compliance with ICC Sydney EBA rest pauses and 10h breaks between shifts. Maximises coverage before cost.
+                                            Guarantees 100% compliance with active agreement rest pauses and minimum rest gaps between shifts. Maximises coverage before cost.
                                         </p>
                                     </div>
 

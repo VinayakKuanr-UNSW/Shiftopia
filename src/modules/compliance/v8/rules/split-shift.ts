@@ -1,4 +1,5 @@
 import { V8Hit, V8RuleEvaluator } from '../types';
+import { resolveRuleCitation } from '../../registry/config-builders';
 import { consecutivePairs, shiftStartDate } from '../utils/rest-gap';
 import { isSalariedShift } from '../utils/governing-contract';
 
@@ -52,6 +53,8 @@ export const splitShiftRule: V8RuleEvaluator = (ctx) => {
         if (gapMinutes <= config.split_shift_max_gap_minutes) continue;        // compliant split shift → allowance (payroll)
 
         const gapHours = Math.round((gapMinutes / 60) * 10) / 10;
+        const splitCite = resolveRuleCitation(config, 'V8_SPLIT_SHIFT');
+        const spreadCite = resolveRuleCitation(config, 'V8_SPLIT_SHIFT_SPREAD');
         hits.push({
             rule_id: 'V8_SPLIT_SHIFT',
             rule_name: 'Split Shift',
@@ -59,10 +62,11 @@ export const splitShiftRule: V8RuleEvaluator = (ctx) => {
             summary: `Split-shift gap exceeds ${config.split_shift_max_gap_minutes / 60}h (${gapHours}h)`,
             details:
                 `The ${gapHours}h gap between the two engagements on ${shiftStartDate(a)} exceeds the ` +
-                `${config.split_shift_max_gap_minutes / 60}h maximum for a compliant split shift (ICC EBA cl. 39.4). The ${config.split_shift_spread_limit_minutes / 60}h spread cap ` +
-                `(cl. 39.2) still applies as the hard limit.`,
+                `${config.split_shift_max_gap_minutes / 60}h maximum for a compliant split shift${splitCite ? ` (${splitCite})` : ''}. The ${config.split_shift_spread_limit_minutes / 60}h spread cap` +
+                `${spreadCite ? ` (${spreadCite})` : ''} still applies as the hard limit.`,
             affected_shifts: [a.id, b.id],
             blocking: false,
+            ...(splitCite ? { citation: splitCite } : {}),
             calculation: {
                 gap_minutes: gapMinutes,
                 gap_hours: gapHours,

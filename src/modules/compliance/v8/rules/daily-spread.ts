@@ -2,6 +2,7 @@ import { V8Config, V8Hit, V8RuleEvaluator, V8Shift } from '../types';
 import { parseTimeToMinutes, normalizedEndMinutes } from '../utils/time';
 import { isSalariedShift } from '../utils/governing-contract';
 import { mealBreakMinutes } from '../utils/meal-break';
+import { resolveRuleCitation } from '../../registry/config-builders';
 
 /**
  * V8 Rule: Daily Spread — two clauses, two populations, two measures.
@@ -109,8 +110,10 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
             // cl 39.2 — NET of meal and rest breaks.
             const net = Math.max(0, day.gross - day.breaks);
             if (net > config.split_shift_spread_limit_minutes) {
-                // Advisory only when every engagement that day is outside the EBA.
+                // Advisory only when every engagement that day is outside the agreement.
                 const isSalaried = day.shifts.every(s => isSalariedShift(employee, s));
+                const spreadCite = resolveRuleCitation(config, 'V8_SPLIT_SHIFT_SPREAD');
+                const salariedCite = resolveRuleCitation(config, 'V8_SPLIT_SHIFT_SPREAD', 'salaried');
                 const hit: V8Hit = {
                     rule_id: 'V8_SPLIT_SHIFT_SPREAD',
                     rule_name: 'Split-Shift Spread',
@@ -120,9 +123,10 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
                         `The engagements on ${day.date} span ${(day.gross / 60).toFixed(1)} hours from first ` +
                         `start to last end. Excluding ${day.breaks} minutes of meal and rest breaks that is ` +
                         `${(net / 60).toFixed(1)} hours of spread, over the ${config.split_shift_spread_limit_minutes / 60}-hour maximum for a split ` +
-                        `shift (ICC EBA cl. 39.2).`,
+                        `shift${spreadCite ? ` (${spreadCite})` : ''}.`,
                     affected_shifts: day.shifts.map(s => s.id),
                     blocking: true,
+                    ...(spreadCite ? { citation: spreadCite } : {}),
                     calculation: {
                         gross_spread_minutes: day.gross,
                         break_minutes: day.breaks,
@@ -137,16 +141,16 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
                     hit.status = 'WARNING';
                     hit.blocking = false;
                     hit.summary = `Advisory: ${hit.summary}`;
-                    hit.details += ' Salaried staff are outside EBA cl 39; spread limit is advisory.';
+                    hit.details += ` Salaried staff are outside ${salariedCite || 'the agreement'}; spread limit is advisory.`;
                 }
                 hits.push(hit);
             }
             continue;
         }
 
-        // Sch 3 §5.3(g) — GROSS. No "excluding breaks" limb, and the meal break
-        // is paid anyway, so there is no unpaid time to take out.
+        // Casual Event Security daily spread — GROSS.
         if (day.gross > config.casual_security_spread_limit_minutes) {
+            const secSpreadCite = resolveRuleCitation(config, 'V8_CASUAL_SECURITY_SPREAD');
             hits.push({
                 rule_id: 'V8_CASUAL_SECURITY_SPREAD',
                 rule_name: 'Casual Security Daily Spread',
@@ -154,12 +158,12 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
                 summary: `Security spread exceeds ${config.casual_security_spread_limit_minutes / 60}h (${(day.gross / 60).toFixed(1)}h)`,
                 details:
                     `A casual Event Security Team Member working two shifts in one day may span no more ` +
-                    `than ${config.casual_security_spread_limit_minutes / 60} hours (EBA Schedule 3 §5.3(g)). The engagements on ${day.date} span ` +
-                    `${(day.gross / 60).toFixed(1)} hours. Unlike cl 39.2 this limit is measured on the ` +
-                    `full span — the schedule states no exclusion for breaks, and Schedule 3 §5.3(a) ` +
-                    `already makes the meal break paid.`,
+                    `than ${config.casual_security_spread_limit_minutes / 60} hours${secSpreadCite ? ` (${secSpreadCite})` : ''}. The engagements on ${day.date} span ` +
+                    `${(day.gross / 60).toFixed(1)} hours. Unlike the net split-shift spread cap, this limit is measured on the ` +
+                    `full gross span without excluding breaks.`,
                 affected_shifts: day.shifts.map(s => s.id),
                 blocking: true,
+                ...(secSpreadCite ? { citation: secSpreadCite } : {}),
                 calculation: {
                     gross_spread_minutes: day.gross,
                     limit_minutes: config.casual_security_spread_limit_minutes,
@@ -170,11 +174,6 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
             });
         }
 
-        // The other limb of the same sentence: "each engagement is not less than
-        // three (3) hours". A FLAT three, where §5.3(e) would otherwise allow a
-        // two-hour non-event-day training block. Reachable exactly when a casual
-        // security member works a short training shift alongside another shift —
-        // the shape layer cannot see it, because it needs both.
         const short = day.shifts.filter(s => {
             const worked = normalizedEndMinutes(s.start_time, s.end_time)
                 - parseTimeToMinutes(s.start_time)
@@ -182,18 +181,21 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
             return worked < config.casual_security_min_engagement_minutes;
         });
         if (short.length > 0) {
+            const secEngCite = resolveRuleCitation(config, 'V8_CASUAL_SECURITY_ENGAGEMENT');
+            const minHours = config.casual_security_min_engagement_minutes / 60;
             hits.push({
                 rule_id: 'V8_CASUAL_SECURITY_ENGAGEMENT',
                 rule_name: 'Casual Security Two-Shift Engagement',
                 status: 'BLOCKING',
-                summary: `Each engagement must be at least 3h when working two shifts`,
+                summary: `Each engagement must be at least ${minHours}h when working two shifts`,
                 details:
                     `Where a casual Event Security Team Member works two shifts in one day, each ` +
-                    `engagement must be no less than three (3) hours (EBA Schedule 3 §5.3(g)). This is a ` +
-                    `flat floor: the two-hour non-event-day training concession in §5.3(e) does not ` +
-                    `survive alongside a second shift. ${short.length} engagement(s) on ${day.date} fall short.`,
+                    `engagement must be no less than ${minHours} hours${secEngCite ? ` (${secEngCite})` : ''}. This is a ` +
+                    `flat floor: a shorter training concession does not survive alongside a second shift. ` +
+                    `${short.length} engagement(s) on ${day.date} fall short.`,
                 affected_shifts: short.map(s => s.id),
                 blocking: true,
+                ...(secEngCite ? { citation: secEngCite } : {}),
                 calculation: {
                     required_minutes: config.casual_security_min_engagement_minutes,
                     short_shift_ids: short.map(s => s.id),

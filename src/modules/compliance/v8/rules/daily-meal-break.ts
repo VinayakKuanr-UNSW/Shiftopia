@@ -2,6 +2,7 @@ import { V8Hit, V8RuleEvaluator, V8Shift } from '../types';
 import { parseTimeToMinutes, normalizedEndMinutes } from '../utils/time';
 import { shiftStartDate } from '../utils/rest-gap';
 import { mealBreakMinutes } from '../utils/meal-break';
+import { resolveRuleCitation } from '../../registry/config-builders';
 
 /**
  * V8 Rule: Daily Meal Break — the limb of cl 36.1 a single shift cannot answer.
@@ -104,9 +105,16 @@ export const dailyMealBreakRule: V8RuleEvaluator = (ctx) => {
         if (longestBreak >= config.daily_meal_break_min_minutes) continue;
 
         const kind = breakIsPaid ? 'paid' : 'unpaid';
-        const clause = breakIsPaid
-            ? (employee.contract_type === 'FULL_TIME' ? 'EBA Sch 3 §3.2(a)' : 'EBA Sch 3 §5.3(a)')
-            : 'ICC EBA cl. 36.1';
+        const clause = resolveRuleCitation(
+            config,
+            'V8_DAILY_MEAL_BREAK',
+            isSecurity && employee.contract_type === 'FULL_TIME'
+                ? 'ft_security'
+                : isSecurity
+                    ? 'security'
+                    : null,
+        );
+        const thresholdHours = config.daily_meal_break_threshold_minutes / 60;
 
         hits.push({
             rule_id: 'V8_DAILY_MEAL_BREAK',
@@ -114,15 +122,16 @@ export const dailyMealBreakRule: V8RuleEvaluator = (ctx) => {
             status: 'BLOCKING',
             summary: `${(workedMinutes / 60).toFixed(1)}h worked on ${day} with no meal break`,
             details:
-                `A Team Member who works more than five (5) hours on any one day is entitled to a ` +
-                `${kind} meal break of not less than ${config.daily_meal_break_min_minutes} minutes (${clause}). ` +
+                `A Team Member who works more than ${thresholdHours} hours on any one day is entitled to a ` +
+                `${kind} meal break of not less than ${config.daily_meal_break_min_minutes} minutes${clause ? ` (${clause})` : ''}. ` +
                 `The ${engagements.length} engagements on ${day} total ` +
                 `${(workedMinutes / 60).toFixed(1)} hours worked, and the longest unbroken interval ` +
                 `between or within them is ${longestBreak} minutes. Each engagement clears the ` +
-                `five-hour threshold on its own, so the shift-level check cannot see this — the ` +
+                `single-shift threshold on its own, so the shift-level check cannot see this — the ` +
                 `entitlement is created by the day, not by either shift.`,
             affected_shifts: engagements.map(e => e.shift.id),
             blocking: true,
+            ...(clause ? { citation: clause } : {}),
             calculation: {
                 worked_minutes: workedMinutes,
                 threshold_minutes: config.daily_meal_break_threshold_minutes,

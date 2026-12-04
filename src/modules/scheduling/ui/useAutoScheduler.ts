@@ -55,31 +55,31 @@ export const SCHEDULER_MODE_OPTIONS: readonly SchedulerModeOption[] = [
         value: 'FT_STANDARD',
         label: 'Full-Time Standard',
         shortLabel: 'FT Standard',
-        description: 'ICC EBA cl 35.1: 38h/wk cycle, 7.6–12h/day net, paired days off, no casuals or Security.',
+        description: 'Standard Full-Time work cycle, daily min/max hours, paired days off, excluding casuals and Security.',
     },
     {
         value: 'FT_SECURITY',
         label: 'Full-Time Security',
         shortLabel: 'FT Security',
-        description: 'ICC EBA Sch 3: 42h/wk 8-week even-time cycle, paid 30m meal break, annualised rate.',
+        description: 'Full-Time Security roster cycle, security break rules, and annualised security contract terms.',
     },
     {
         value: 'PT',
         label: 'Part-Time Regular',
         shortLabel: 'Part-Time',
-        description: 'ICC EBA cl 12.3 & 35.2 / Sch 3 §5.2: predetermined <38h/wk contract, 3h min (4h PH), split shifts allowed (≤12h net spread).',
+        description: 'Predetermined Part-Time contract hours, minimum engagement floors, and split-shift spread caps.',
     },
     {
         value: 'FPT',
         label: 'Part-Time Flexible',
         shortLabel: 'Flexi PT',
-        description: 'ICC EBA cl 12.4 & 35.3: min 624h/yr (avg ≤38h/wk), 3h min (2h training, 4h Sun/PH), max 10 consecutive days.',
+        description: 'Flexible Part-Time averaging cycle, minimum engagement floors, and consecutive-day streak caps.',
     },
     {
         value: 'CASUAL',
         label: 'Casual',
         shortLabel: 'Casual',
-        description: 'ICC EBA cl 12.5 & 35.4: 25% loading, 3h min (2h training, 4h Sun/PH, 4h Sec), max 2 engagements/day, fairness ledger.',
+        description: 'Casual loading, minimum engagement floors, daily engagement caps, and fairness ledger.',
     },
 ];
 
@@ -666,14 +666,14 @@ export function useAutoScheduler({
                 row(
                     'Mode',
                     result.mode === 'FT_STANDARD'
-                        ? 'Full-Time (Standard — ICC EBA cl 35.1)'
+                        ? 'Full-Time (Standard)'
                         : result.mode === 'FT_SECURITY'
-                            ? 'Full-Time (Security — ICC EBA Sch 3)'
+                            ? 'Full-Time (Security)'
                             : result.mode === 'PT'
-                                ? 'Part-Time (Regular — ICC EBA cl 12.3 & 35.2)'
+                                ? 'Part-Time (Regular)'
                                 : result.mode === 'FPT'
-                                    ? 'Part-Time (Flexible — ICC EBA cl 12.4 & 35.3)'
-                                    : 'Casual Team Members (ICC EBA cl 12.5 & 35.4)',
+                                    ? 'Part-Time (Flexible)'
+                                    : 'Casual Team Members',
                 ),
                 row('Optimizer status', result.optimizerStatus),
                 '',

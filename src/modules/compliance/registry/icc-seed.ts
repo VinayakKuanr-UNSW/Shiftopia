@@ -378,13 +378,6 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
     },
 });
 
-export const ICC_SEED: ComplianceRuleSet = Object.freeze({
-    ...ICC_RULE_SET_META,
-    validFrom: '2024-01-01',
-    validTo: null,
-    rules: iccRules,
-});
-
 const ICC_CITATION_VARIANTS: Partial<Record<RegisteredRuleId, Readonly<Record<string, string>>>> = {
     V8_ORD_HOURS_AVG: { security: 'ICC EBA Sch 3 §3.1(d)' },
     SHAPE_MEAL_BREAK: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
@@ -392,9 +385,28 @@ const ICC_CITATION_VARIANTS: Partial<Record<RegisteredRuleId, Readonly<Record<st
     SHAPE_MEAL_BREAK_TIMING: { ft_security: 'ICC EBA Sch 3 §3.2(b)', security: 'ICC EBA Sch 3 §5.3(b)' },
     V8_DAILY_MEAL_BREAK: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
     V8_MIN_REST_GAP: { agreement: 'ICC EBA cl 40.2', multi_hire: 'ICC EBA cl 40.3 / cl 13.1(f)' },
+    V8_SPLIT_SHIFT_SPREAD: { salaried: 'EBA cl 39' },
     SHAPE_MAX_DURATION: { security: 'ICC EBA Sch 3 §3.1 / §5.3' },
     V8_MAX_DAILY_HOURS: { security: 'ICC EBA Sch 3 §3.1 / §5.3' },
 };
+
+const iccRulesWithVariants: ComplianceRuleSetRules = Object.freeze(
+    Object.fromEntries(
+        (Object.keys(iccRules) as RegisteredRuleId[]).map(id => [
+            id,
+            ICC_CITATION_VARIANTS[id]
+                ? { ...iccRules[id], citation_variants: ICC_CITATION_VARIANTS[id] }
+                : iccRules[id],
+        ]),
+    ) as unknown as ComplianceRuleSetRules,
+);
+
+export const ICC_SEED: ComplianceRuleSet = Object.freeze({
+    ...ICC_RULE_SET_META,
+    validFrom: '2024-01-01',
+    validTo: null,
+    rules: iccRulesWithVariants,
+});
 
 const ICC_STATUTE_OR_POLICY_IDS = new Set<string>([
     'V8_STUDENT_VISA_LIMIT',

@@ -31,6 +31,7 @@ export {
     type ComplianceRuleSet,
 } from './param-schemas';
 export {
+    resolveRuleCitation,
     shapeConfigFromRuleSet,
     v8ConfigFromRuleSet,
 } from './config-builders';

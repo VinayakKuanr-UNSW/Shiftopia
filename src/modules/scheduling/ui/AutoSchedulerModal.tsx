@@ -598,7 +598,7 @@ export function AutoSchedulerModal({
                                             Schedule Review
                                         </DialogTitle>
                                         <DialogDescription id="autoscheduler-modal-description" className="sr-only">
-                                            Review the generated roster and compliance audit under ICC Sydney EBA before publishing assignments.
+                                            Review the generated roster and compliance audit under the active agreement and policy rules before publishing assignments.
                                         </DialogDescription>
                                         <Badge variant="outline" className="border-border/70 bg-muted/30 text-foreground text-[12px] font-medium">
                                             {activeModeOption.label}
@@ -919,7 +919,7 @@ export function AutoSchedulerModal({
                                 {/* Review Actions Footer */}
                                 <footer className="h-16 px-6 md:px-8 border-t border-border/60 bg-muted/20 flex items-center justify-between shrink-0 select-none">
                                     <p className="text-[12px] text-muted-foreground">
-                                        All assignments validated under ICC Sydney EBA. Nothing is saved until applied.
+                                        All assignments validated against the active compliance rule set. Nothing is saved until applied.
                                     </p>
                                     <div className="flex items-center gap-2.5">
                                         <Button

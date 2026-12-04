@@ -182,7 +182,7 @@ function validateFullTimeOnePerDay(input: HardValidationInput): HardValidationEr
         field: 'shift_date',
         rule: 'FT_ONE_SHIFT_PER_DAY',
         message: `Already rostered that day (${other.start_time.slice(0, 5)}–${other.end_time.slice(0, 5)}). `
-            + 'A full-time employee works one shift a day (ICC EBA cl 39.1) — edit that shift instead.',
+            + 'A full-time employee works one shift a day — edit that shift instead.',
     };
 }
 

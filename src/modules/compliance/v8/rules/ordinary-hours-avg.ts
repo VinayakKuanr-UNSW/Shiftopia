@@ -5,6 +5,7 @@ import {
     cycleIndexFor,
     normaliseCycleAnchor,
 } from '../../ordinary-hours-cycle';
+import { resolveRuleCitation } from '../../registry/config-builders';
 
 /**
  * V8 Rule: Ordinary Hours Averaging (ICC EBA cl. 35)
@@ -172,6 +173,7 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
                 end: bounds.endInclusive,
             };
             const avg = cycle.hours / cycleWeeks;
+            const avgCite = resolveRuleCitation(config, 'V8_ORD_HOURS_AVG', isFtSecurity ? 'security' : null);
             return [{
                 rule_id: 'V8_ORD_HOURS_AVG',
                 rule_name: 'Ordinary Hours Averaging',
@@ -180,9 +182,10 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
                 details:
                     `Employee worked ${cycle.hours.toFixed(1)}h in the ${cycleDays}-day window from ` +
                     `${cycle.start} to ${cycle.end} — an average of ${avg.toFixed(1)}h/week, over the ` +
-                    `${weeklyLimit}h/week ordinary-hours ceiling (${isFtSecurity ? 'ICC EBA Schedule 3 §3' : 'ICC EBA cl. 35'}).`,
+                    `${weeklyLimit}h/week ordinary-hours ceiling${avgCite ? ` (${avgCite})` : ''}.`,
                 affected_shifts: shiftsInRange(cycle.start, cycle.end),
                 blocking: true,
+                ...(avgCite ? { citation: avgCite } : {}),
                 calculation: {
                     total_hours: cycle.hours,
                     limit: cycleLimit,
@@ -212,6 +215,7 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
         }
     }
     if (worstPeak) {
+        const peakCite = resolveRuleCitation(config, 'V8_ORD_HOURS_PEAK');
         hits.push({
             rule_id: 'V8_ORD_HOURS_PEAK',
             rule_name: 'Ordinary Hours Peak',
@@ -220,9 +224,10 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
             details:
                 `Employee averaged ${worstPeak.rate.toFixed(1)}h/week over the ${worstPeak.winSize}-day window ` +
                 `${worstPeak.start}–${worstPeak.end}, above the ${weeklyLimit}h/week ordinary-hours rate. ` +
-                `Permitted if it averages out across the ${cycleWeeks}-week cycle (cl. 35.1(a)).`,
+                `Permitted if it averages out across the ${cycleWeeks}-week cycle${peakCite ? ` (${peakCite})` : ''}.`,
             affected_shifts: shiftsInRange(worstPeak.start, worstPeak.end),
             blocking: false,
+            ...(peakCite ? { citation: peakCite } : {}),
             calculation: {
                 total_hours: worstPeak.hours,
                 average: worstPeak.rate,
@@ -244,6 +249,7 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
     ) {
         const w7 = worstWindow(windowDays);
         if (w7.mins > Math.round(contracted * 60 * (windowDays / 7))) {
+            const contractedCite = resolveRuleCitation(config, 'V8_ORD_HOURS_CONTRACTED');
             hits.push({
                 rule_id: 'V8_ORD_HOURS_CONTRACTED',
                 rule_name: 'Above Contracted Hours',
@@ -252,9 +258,10 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
                 details:
                     `Employee is rostered ${w7.hours.toFixed(1)}h in the ${windowDays}-day window ${w7.start}–${w7.end}, ` +
                     `above their contracted ${contracted}h/week. Additional hours are permitted by written ` +
-                    `agreement at ordinary rates (ICC EBA cl. 12.3(d)).`,
+                    `agreement at ordinary rates${contractedCite ? ` (${contractedCite})` : ''}.`,
                 affected_shifts: shiftsInRange(w7.start, w7.end),
                 blocking: false,
+                ...(contractedCite ? { citation: contractedCite } : {}),
                 calculation: {
                     total_hours: w7.hours,
                     contracted_weekly_hours: contracted,

@@ -12,6 +12,7 @@
 import { getShiftDayType } from '@/modules/core/lib/holidays';
 import type { ComplianceThresholds } from '../api/types';
 import { shiftDurationMinutes, parseTimeToMinutes } from '../v8/utils/time';
+import { resolveRuleCitation } from '../registry/config-builders';
 import {
     ShapeConfig,
     ShapeEmploymentTarget,
@@ -369,7 +370,7 @@ export function evaluateShiftShape(
         if (rawBreaks.length === 0 && unpaidBreak > 0) {
             windowProblem = {
                 summary: 'Unpaid break needs a start and end time',
-                details: `This shift deducts ${unpaidBreak} unpaid minutes without saying when they are taken. Pay follows the hours actually worked — the night rate (EBA cl 43) and weekend and public-holiday loadings (cl 41) — so where the break sits changes what is owed.`,
+                details: `This shift deducts ${unpaidBreak} unpaid minutes without saying when they are taken. Pay follows the hours actually worked — night, weekend and public-holiday loadings — so where the break sits changes what is owed.`,
                 field:   'break_start',
             };
         } else if (rawBreaks.length > 0 && !mealBreakIsPaid && unpaidBreak !== totalWindowMinutes) {
@@ -420,12 +421,13 @@ export function evaluateShiftShape(
     // must not veto one. The real cl 39.2 test needs both halves of a split
     // shift and lives in the labour layer.
     if (isEnabled('SHAPE_SPREAD_GUARDRAIL') && grossMinutes > config.max_spread_minutes) {
+        const spreadCitation = resolveRuleCitation(config, 'SHAPE_SPREAD_GUARDRAIL');
         hits.push({
             rule_id:   'SHAPE_SPREAD_GUARDRAIL',
             rule_name: 'Spread of Hours Guardrail',
             status:    'WARNING',
             summary:   `Spread is ${hours(grossMinutes)}h — over the ${hours(config.max_spread_minutes)}h guideline`,
-            details:   `This shift spans ${hours(grossMinutes)}h from start to finish, breaks included, above the ${hours(config.max_spread_minutes)}h house guideline. This is an ICC Sydney scheduling policy, not an EBA requirement — cl 39.2's 12-hour spread cap applies to split shifts and is measured excluding breaks.`,
+            details:   `This shift spans ${hours(grossMinutes)}h from start to finish, breaks included, above the ${hours(config.max_spread_minutes)}h guideline${spreadCitation ? ` (${spreadCitation})` : ''}. This is a venue scheduling policy, not an agreement cap — the split-shift spread limit applies to multi-part shifts excluding breaks.`,
             blocking:  false,
             field:     'end_time',
             fix: {
@@ -484,12 +486,13 @@ export function evaluateShiftShape(
         && netMinutes < config.public_holiday_min_engagement_minutes) {
         const req = config.public_holiday_min_engagement_minutes;
         const end = minutesToTime(startMinutes + req + (mealBreakIsPaid ? 0 : unpaidBreak));
+        const phCitation = resolveRuleCitation(config, 'SHAPE_MIN_ENGAGEMENT_PH');
         const hit: ShapeHit = {
             rule_id:   'SHAPE_MIN_ENGAGEMENT_PH',
             rule_name: 'Public Holiday Minimum Engagement',
             status:    'BLOCKING',
             summary:   `Public holiday shift is ${hours(netMinutes)}h — under the ${hours(req)}h minimum`,
-            details:   `A Team Member working on a public holiday must be rostered for at least ${hours(req)} consecutive hours (ICC EBA cl 56.2). This shift provides ${hours(netMinutes)}h of net working time.`,
+            details:   `A Team Member working on a public holiday must be rostered for at least ${hours(req)} consecutive hours${phCitation ? ` (${phCitation})` : ''}. This shift provides ${hours(netMinutes)}h of net working time.`,
             blocking:  true,
             field:     'end_time',
             fix: { field: 'end_time', value: end, label: `Extend to ${end}` },
@@ -497,7 +500,7 @@ export function evaluateShiftShape(
                 net_minutes: netMinutes,
                 required_minutes: req,
                 is_public_holiday: true,
-                eba_clause: 'cl 56.2',
+                ...(phCitation ? { citation: phCitation } : {}),
                 is_salaried: isSalaried,
             },
         };
@@ -505,7 +508,7 @@ export function evaluateShiftShape(
             hit.status = 'WARNING';
             hit.blocking = false;
             hit.summary = `Advisory: ${hit.summary}`;
-            hit.details += ' Salaried staff are outside EBA cl 56.2; floor is advisory.';
+            hit.details += ` Salaried staff are outside ${phCitation || 'the agreement'}; floor is advisory.`;
         }
         hits.push(hit);
     }
@@ -527,12 +530,13 @@ export function evaluateShiftShape(
         // FT day and the two readings coincide.
         if (isEnabled('SHAPE_FT_MIN_DAY') && netMinutes < config.ft_min_ordinary_day_minutes) {
             const shortfall = config.ft_min_ordinary_day_minutes - netMinutes;
+            const ftMinCitation = resolveRuleCitation(config, 'SHAPE_FT_MIN_DAY');
             const hit: ShapeHit = {
                 rule_id:   'SHAPE_FT_MIN_DAY',
                 rule_name: 'Full-Time Minimum Ordinary Day',
                 status:    'BLOCKING',
                 summary:   `Full-time shift is ${hours(netMinutes)}h — under the ${hours(config.ft_min_ordinary_day_minutes)}h minimum`,
-                details:   `A shift targeted at full-time staff must provide at least ${hours(config.ft_min_ordinary_day_minutes)}h of net ordinary hours (ICC EBA cl 35.1(c)). This shift is ${hours(netMinutes)}h — ${shortfall} minutes short.`,
+                details:   `A shift targeted at full-time staff must provide at least ${hours(config.ft_min_ordinary_day_minutes)}h of net ordinary hours${ftMinCitation ? ` (${ftMinCitation})` : ''}. This shift is ${hours(netMinutes)}h — ${shortfall} minutes short.`,
                 blocking:  true,
                 field:     'end_time',
                 fix: {
@@ -544,7 +548,7 @@ export function evaluateShiftShape(
                     net_minutes: netMinutes,
                     required_minutes: config.ft_min_ordinary_day_minutes,
                     shortfall_minutes: shortfall,
-                    eba_clause: 'cl 35.1(c)',
+                    ...(ftMinCitation ? { citation: ftMinCitation } : {}),
                     is_salaried: isSalaried,
                 },
             };
@@ -552,7 +556,7 @@ export function evaluateShiftShape(
                 hit.status = 'WARNING';
                 hit.blocking = false;
                 hit.summary = `Advisory: ${hit.summary}`;
-                hit.details += ' Salaried staff are outside EBA cl 35.1(c); floor is advisory.';
+                hit.details += ` Salaried staff are outside ${ftMinCitation || 'the agreement'}; floor is advisory.`;
             }
             hits.push(hit);
         }
@@ -567,12 +571,13 @@ export function evaluateShiftShape(
         }, config);
 
         if (isEnabled('SHAPE_MIN_ENGAGEMENT') && netMinutes < requiredMins) {
+            const minEngCitation = resolveRuleCitation(config, 'SHAPE_MIN_ENGAGEMENT');
             const hit: ShapeHit = {
                 rule_id:   'SHAPE_MIN_ENGAGEMENT',
                 rule_name: 'Minimum Engagement',
                 status:    'BLOCKING',
                 summary:   `Shift is ${hours(netMinutes)}h — under the ${hours(requiredMins)}h minimum`,
-                details:   `This shift provides ${hours(netMinutes)}h of net working time. The ICC EBA requires a minimum engagement of ${hours(requiredMins)}h for ${reason}.`,
+                details:   `This shift provides ${hours(netMinutes)}h of net working time. The governing agreement requires a minimum engagement of ${hours(requiredMins)}h for ${reason}${minEngCitation ? ` (${minEngCitation})` : ''}.`,
                 blocking:  true,
                 field:     'end_time',
                 fix: {
@@ -594,7 +599,7 @@ export function evaluateShiftShape(
                 hit.status = 'WARNING';
                 hit.blocking = false;
                 hit.summary = `Advisory: ${hit.summary}`;
-                hit.details += ' Salaried staff are outside EBA min engagement; floor is advisory.';
+                hit.details += ` Salaried staff are outside ${minEngCitation || 'the agreement'} minimum engagement; floor is advisory.`;
             }
             hits.push(hit);
         }
@@ -618,9 +623,9 @@ export function evaluateShiftShape(
     // BLOCKING: a shift rostered without its mandatory meal break cannot lawfully
     // be worked as written. No one-click fix: WHEN the break is taken is the
     // manager's call, and offering a time would be choosing it for them.
-    const mealClause = isFtSecurity    ? 'EBA Sch 3 §3.2(a)'
-                     : mealBreakIsPaid ? 'EBA Sch 3 §5.3(a)'
-                     :                   'ICC EBA cl 36.1';
+    const mealVariant = isFtSecurity ? 'ft_security' : isSecurity ? 'security' : null;
+    const mealClause = resolveRuleCitation(config, 'SHAPE_MEAL_BREAK', mealVariant);
+    const mealCeilingClause = resolveRuleCitation(config, 'SHAPE_MEAL_BREAK_CEILING', mealVariant);
     // §3.2(a) states one number; cl 36.1 and §5.3(a) state a range.
     const mealEntitlement = isFtSecurity
         ? `${config.meal_break_min_minutes} minutes`
@@ -640,9 +645,10 @@ export function evaluateShiftShape(
             summary:   mealMissing
                 ? `${mealBreakIsPaid ? 'Paid' : 'Unpaid'} meal break required — set when it starts and ends`
                 : `${shortLabel} of ${shortMins}m is under the ${config.meal_break_min_minutes}m minimum`,
-            details:   `A Team Member who works more than ${hours(config.meal_break_threshold_minutes)} hours on any one day is entitled to a ${mealKind} meal break of ${mealEntitlement} (${mealClause}). ${mealMissing ? 'This shift has none — set its start and end time.' : `This shift's break is ${shortMins} minutes.`}`,
+            details:   `A Team Member who works more than ${hours(config.meal_break_threshold_minutes)} hours on any one day is entitled to a ${mealKind} meal break of ${mealEntitlement}${mealClause ? ` (${mealClause})` : ''}. ${mealMissing ? 'This shift has none — set its start and end time.' : `This shift's break is ${shortMins} minutes.`}`,
             blocking:  true,
             field:     'break_start',
+            ...(mealClause ? { citation: mealClause } : {}),
             calculation: {
                 net_minutes: netMinutes,
                 threshold_minutes: config.meal_break_threshold_minutes,
@@ -650,7 +656,7 @@ export function evaluateShiftShape(
                 meal_break_is_paid: mealBreakIsPaid,
                 required_break_minutes: config.meal_break_min_minutes,
                 max_break_minutes: config.meal_break_max_minutes,
-                eba_clause: mealClause,
+                ...(mealClause ? { citation: mealClause } : {}),
             },
         });
     }
@@ -668,9 +674,10 @@ export function evaluateShiftShape(
             rule_name: 'Meal Break Ceiling',
             status:    'BLOCKING',
             summary:   `Meal break of ${offendingMins}m exceeds the ${mealBreakCap}m maximum`,
-            details:   `A ${mealKind} meal break is ${mealEntitlement} (${mealClause}). This shift's break runs ${offendingSpan}, ${offendingMins} minutes.`,
+            details:   `A ${mealKind} meal break is ${mealEntitlement}${mealCeilingClause ? ` (${mealCeilingClause})` : ''}. This shift's break runs ${offendingSpan}, ${offendingMins} minutes.`,
             blocking:  true,
             field:     'break_end',
+            ...(mealCeilingClause ? { citation: mealCeilingClause } : {}),
             calculation: { meal_break_minutes: offendingMins, meal_break_is_paid: mealBreakIsPaid, max_break_minutes: mealBreakCap },
         });
     }
@@ -698,15 +705,16 @@ export function evaluateShiftShape(
         }
 
         if (stretches.length > 0) {
-            const clause = isFtSecurity ? 'EBA Sch 3 §3.2(b)' : isSecurity ? 'EBA Sch 3 §5.3(b)' : 'ICC EBA cl 36.2';
+            const clause = resolveRuleCitation(config, 'SHAPE_MEAL_BREAK_TIMING', mealVariant);
             hits.push({
                 rule_id:   'SHAPE_MEAL_BREAK_TIMING',
                 rule_name: 'Meal Break Timing',
                 status:    'WARNING',
                 summary:   `More than ${hours(limit)}h worked without a meal break — ${stretches.join(' and ')}`,
-                details:   `The Employer will endeavour to ensure no Team Member works more than ${hours(limit)} hours without a meal break (${clause}). This shift works ${stretches.join(' and ')}. Operational requirements may justify a later break; this is advisory.`,
+                details:   `The Employer will endeavour to ensure no Team Member works more than ${hours(limit)} hours without a meal break${clause ? ` (${clause})` : ''}. This shift works ${stretches.join(' and ')}. Operational requirements may justify a later break; this is advisory.`,
                 blocking:  false,
                 field:     'break_start',
+                ...(clause ? { citation: clause } : {}),
                 calculation: { minutes_before_break: firstBefore, minutes_after_break: lastAfter, limit_minutes: limit },
             });
         }
@@ -724,12 +732,13 @@ export function evaluateShiftShape(
                 ? config.rest_pause_minutes
                 : pauseStep;
         const rounded = Math.max(Math.ceil(paidBreakForPauses / pauseStep) * pauseStep, minPauseFloor);
+        const rpIncCite = resolveRuleCitation(config, 'SHAPE_REST_PAUSE_INCREMENT');
         hits.push({
             rule_id:   'SHAPE_REST_PAUSE_INCREMENT',
             rule_name: 'Rest Pause Increment',
             status:    'BLOCKING',
             summary:   `Paid rest pause (${paidBreakForPauses}m) must be in ${pauseStep}-minute increments`,
-            details:   `Paid rest pauses are ${pauseStep}-minute entitlements under ICC EBA cl 37.1 / cl 37.2 and must be configured in multiples of ${pauseStep} minutes (0m, ${pauseStep}m, ${pauseStep * 2}m, ${pauseStep * 3}m…).`,
+            details:   `Paid rest pauses are ${pauseStep}-minute entitlements${rpIncCite ? ` (${rpIncCite})` : ''} and must be configured in multiples of ${pauseStep} minutes (0m, ${pauseStep}m, ${pauseStep * 2}m, ${pauseStep * 3}m…).`,
             blocking:  true,
             field:     'paid_break_minutes',
             fix: { field: 'paid_break_minutes', value: rounded, label: `Set ${rounded}m` },
@@ -741,12 +750,13 @@ export function evaluateShiftShape(
         && !restPause2Applies
         && netMinutes >= config.rest_pause_1_threshold_minutes
         && paidBreakForPauses < config.rest_pause_minutes) {
+        const rp1Cite = resolveRuleCitation(config, 'SHAPE_REST_PAUSE_1');
         hits.push({
             rule_id:   'SHAPE_REST_PAUSE_1',
             rule_name: 'First Rest Pause',
             status:    'BLOCKING',
             summary:   `${config.rest_pause_minutes}m paid rest pause required (${paidBreakForPauses}m set)`,
-            details:   `A paid ${config.rest_pause_minutes}-minute rest pause is due after ${hours(config.rest_pause_1_threshold_minutes)} consecutive ordinary hours worked (ICC EBA cl 37.1). Allot it in the paid-break field.`,
+            details:   `A paid ${config.rest_pause_minutes}-minute rest pause is due after ${hours(config.rest_pause_1_threshold_minutes)} consecutive ordinary hours worked${rp1Cite ? ` (${rp1Cite})` : ''}. Allot it in the paid-break field.`,
             blocking:  true,
             field:     'paid_break_minutes',
             fix: { field: 'paid_break_minutes', value: config.rest_pause_minutes, label: `Set ${config.rest_pause_minutes}m` },
@@ -760,12 +770,13 @@ export function evaluateShiftShape(
     }
 
     if (isEnabled('SHAPE_REST_PAUSE_2') && restPause2Applies && paidBreakForPauses < config.rest_pause_2_total_minutes) {
+        const rp2Cite = resolveRuleCitation(config, 'SHAPE_REST_PAUSE_2');
         hits.push({
             rule_id:   'SHAPE_REST_PAUSE_2',
             rule_name: 'Second Rest Pause',
             status:    'BLOCKING',
             summary:   `${config.rest_pause_2_total_minutes}m paid rest pauses required (${paidBreakForPauses}m set)`,
-            details:   `A SECOND paid ${config.rest_pause_minutes}-minute rest pause is due after ${hours(config.rest_pause_2_threshold_minutes)} consecutive ordinary hours, excluding the meal break (ICC EBA cl 37.2). The two may be combined into one ${config.rest_pause_2_total_minutes}-minute pause by agreement, but a combined pause must not adjoin the meal break (cl 37.3).`,
+            details:   `A SECOND paid ${config.rest_pause_minutes}-minute rest pause is due after ${hours(config.rest_pause_2_threshold_minutes)} consecutive ordinary hours, excluding the meal break${rp2Cite ? ` (${rp2Cite})` : ''}. The two may be combined into one ${config.rest_pause_2_total_minutes}-minute pause by agreement, provided a combined pause does not adjoin the meal break.`,
             blocking:  true,
             field:     'paid_break_minutes',
             fix: { field: 'paid_break_minutes', value: config.rest_pause_2_total_minutes, label: `Set ${config.rest_pause_2_total_minutes}m` },
@@ -778,22 +789,18 @@ export function evaluateShiftShape(
         });
     }
 
-    // ── SHAPE_SECURITY_PAID_BREAK (Sch 3 §3.2, §5.3) ─────────────────────────
-    // A security meal break is paid, so an unpaid one on a security shift is
-    // both a Schedule 3 breach and a silent mis-measurement: `netMinutes`
-    // ignores it, so the roster shows more working time than the form recorded.
-    // The form derives the unpaid total from the role and never sends one; this
-    // catches every other caller.
+    // ── SHAPE_SECURITY_PAID_BREAK ────────────────────────────────────────────
     if (isEnabled('SHAPE_SECURITY_PAID_BREAK') && isSecurity && unpaidBreak > 0) {
+        const secPaidCite = resolveRuleCitation(config, 'SHAPE_SECURITY_PAID_BREAK');
         hits.push({
             rule_id:   'SHAPE_SECURITY_PAID_BREAK',
             rule_name: 'Security Meal Break Must Be Paid',
             status:    'BLOCKING',
             summary:   `Security shift deducts a ${unpaidBreak}m unpaid break — its meal break is paid`,
-            details:   `A Security Team Member's meal break is PAID, on the basis that they remain available to return to work (EBA Sch 3 §3.2(a) for full-time security, §5.3(a) and (c) for part-time and casual event security). Keep the meal-break window, but deduct no unpaid minutes for it.`,
+            details:   `A Security Team Member's meal break is PAID, on the basis that they remain available to return to work${secPaidCite ? ` (${secPaidCite})` : ''}. Keep the meal-break window, but deduct no unpaid minutes for it.`,
             blocking:  true,
             field:     'unpaid_break_minutes',
-            calculation: { unpaid_break_minutes: unpaidBreak, paid_break_minutes: paidBreak, schedule: 'Sch 3 §3.2 / §5.3' },
+            calculation: { unpaid_break_minutes: unpaidBreak, paid_break_minutes: paidBreak, ...(secPaidCite ? { citation: secPaidCite } : {}) },
         });
     }
 
@@ -811,7 +818,7 @@ export function evaluateShiftShape(
                 status = 'BLOCKING';
                 hitBlocking = true;
             }
-            const citation = config.citations[h.rule_id];
+            const citation = h.citation ?? config.citations[h.rule_id];
             const meta = config.ruleMeta?.[h.rule_id];
             return {
                 ...h,

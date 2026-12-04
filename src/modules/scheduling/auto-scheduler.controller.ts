@@ -62,6 +62,7 @@ import { fetchOrganizationJurisdictions } from '@/modules/core/lib/organizationJ
 import {
     fetchComplianceRuleSet,
     isSecurityRoleName,
+    resolveRuleCitation,
     shapeConfigFromRuleSet,
     v8ConfigFromRuleSet,
     type ComplianceRuleSet,
@@ -1249,6 +1250,9 @@ async function greedyFallback(
         const ftMaxDaily = dailyCapMins(isFtSecurity);
         if (isFtMode && (netMins < ftMinDaily || netMins > ftMaxDaily)) {
             const modePrefix = isFtSecurity ? 'Full-Time Security' : 'Standard Full-Time';
+            const ftMinCite = resolveRuleCitation(shapeCfg, 'SHAPE_FT_MIN_DAY');
+            const ftMaxCite = resolveRuleCitation(shapeCfg, 'SHAPE_MAX_DURATION', isFtSecurity ? 'security' : null);
+            const cite = netMins < ftMinDaily ? ftMinCite : ftMaxCite;
             proposals.push({
                 shiftId: shift.id,
                 employeeId: '',
@@ -1261,10 +1265,12 @@ async function greedyFallback(
                 complianceStatus: 'FAIL',
                 violations: [{
                     type: netMins < ftMinDaily ? 'FT_MIN_DAILY_HOURS' : 'MAX_DAILY_HOURS',
-                    ruleName: netMins < ftMinDaily ? 'FT Minimum Daily Hours (cl 35.1(c))' : 'FT Maximum Daily Hours (cl 35.1(d) / Sch 3 §3.1(a))',
+                    ruleName: netMins < ftMinDaily
+                        ? `FT Minimum Daily Hours${ftMinCite ? ` (${ftMinCite})` : ''}`
+                        : `FT Maximum Daily Hours${ftMaxCite ? ` (${ftMaxCite})` : ''}`,
                     description: netMins < ftMinDaily
-                        ? `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) is below the ${(ftMinDaily / 60).toFixed(1)}h minimum (ICC EBA cl 35.1(c)).`
-                        : `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) exceeds the ${(ftMaxDaily / 60).toFixed(1)}h maximum (ICC EBA cl 35.1(d) / Sch 3 §3.1(a)).`,
+                        ? `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) is below the ${(ftMinDaily / 60).toFixed(1)}h minimum${cite ? ` (${cite})` : ''}.`
+                        : `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) exceeds the ${(ftMaxDaily / 60).toFixed(1)}h maximum${cite ? ` (${cite})` : ''}.`,
                     blocking: true,
                 }],
                 passing: false,
@@ -1542,6 +1548,14 @@ async function greedyFallback(
             });
             const casualAboveMax = isCasualMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) > dailyCapMins(c.empIsSec));
 
+            const phCite = resolveRuleCitation(shapeCfg, 'SHAPE_MIN_ENGAGEMENT_PH');
+            const minEngCite = resolveRuleCitation(shapeCfg, 'SHAPE_MIN_ENGAGEMENT');
+            const maxDailyCite = resolveRuleCitation(shapeCfg, 'SHAPE_MAX_DURATION');
+            const phMinHours = (shapeCfg.public_holiday_min_engagement_minutes / 60).toFixed(1);
+            const stdMinHours = (shapeCfg.min_engagement_minutes / 60).toFixed(1);
+            const sunMinHours = (shapeCfg.min_engagement_sunday_minutes / 60).toFixed(1);
+            const trainMinHours = (shapeCfg.min_engagement_training_minutes / 60).toFixed(1);
+            const dailyCapHours = (dailyCapMins(false) / 60).toFixed(1);
             proposals.push({
                 shiftId: shift.id,
                 employeeId: '',
@@ -1555,52 +1569,52 @@ async function greedyFallback(
                 violations: ptBelowMin && candidateScores.length > 0 ? [{
                     type: 'MIN_ENGAGEMENT',
                     ruleName: shiftDayType.isPublicHoliday
-                        ? 'Public Holiday Minimum Engagement (cl 56.2)'
-                        : 'Part-Time Minimum Engagement (cl 12.3(e) / cl 35.2(e))',
+                        ? `Public Holiday Minimum Engagement${phCite ? ` (${phCite})` : ''}`
+                        : `Part-Time Minimum Engagement${minEngCite ? ` (${minEngCite})` : ''}`,
                     description: shiftDayType.isPublicHoliday
-                        ? `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) is below the 4.0h Public Holiday minimum (ICC EBA cl 56.2).`
-                        : `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) is below the 3.0h minimum engagement (ICC EBA cl 12.3(e) / cl 35.2(e)).`,
+                        ? `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) is below the ${phMinHours}h Public Holiday minimum${phCite ? ` (${phCite})` : ''}.`
+                        : `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) is below the ${stdMinHours}h minimum engagement${minEngCite ? ` (${minEngCite})` : ''}.`,
                     blocking: true,
                 }] : ptAboveMax && candidateScores.length > 0 ? [{
                     type: 'MAX_DAILY_HOURS',
-                    ruleName: 'Part-Time Maximum Daily Hours (cl 35.2(d) / Sch 3 §5.2(d))',
-                    description: `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) exceeds the 12.0h daily ceiling (ICC EBA cl 35.2(d) / Sch 3 §5.2(d)).`,
+                    ruleName: `Part-Time Maximum Daily Hours${maxDailyCite ? ` (${maxDailyCite})` : ''}`,
+                    description: `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) exceeds the ${dailyCapHours}h daily ceiling${maxDailyCite ? ` (${maxDailyCite})` : ''}.`,
                     blocking: true,
                 }] : fptBelowMin && candidateScores.length > 0 ? [{
                     type: 'MIN_ENGAGEMENT',
                     ruleName: (shift as any).is_training
-                        ? 'Training Minimum Engagement (cl 12.4(c)(i) / cl 35.3(f)(i))'
+                        ? `Training Minimum Engagement${minEngCite ? ` (${minEngCite})` : ''}`
                         : (shiftDayType.isSunday || shiftDayType.isPublicHoliday)
-                            ? 'Sunday/PH Minimum Engagement (cl 12.4(c)(iii) / cl 35.3(f)(iii))'
-                            : 'Flexible Part-Time Minimum Engagement (cl 12.4(c)(iv) / cl 35.3(f)(iv))',
+                            ? `Sunday/PH Minimum Engagement${(shiftDayType.isPublicHoliday ? phCite : minEngCite) ? ` (${shiftDayType.isPublicHoliday ? phCite : minEngCite})` : ''}`
+                            : `Flexible Part-Time Minimum Engagement${minEngCite ? ` (${minEngCite})` : ''}`,
                     description: (shift as any).is_training
-                        ? `Flexible Part-Time training shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the 2.0h minimum (ICC EBA cl 12.4(c)(i)).`
+                        ? `Flexible Part-Time training shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the ${trainMinHours}h minimum${minEngCite ? ` (${minEngCite})` : ''}.`
                         : (shiftDayType.isSunday || shiftDayType.isPublicHoliday)
-                            ? `Flexible Part-Time Sunday/PH shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the 4.0h minimum (ICC EBA cl 12.4(c)(iii)).`
-                            : `Flexible Part-Time shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the 3.0h standard minimum (ICC EBA cl 12.4(c)(iv)).`,
+                            ? `Flexible Part-Time Sunday/PH shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the ${shiftDayType.isPublicHoliday ? phMinHours : sunMinHours}h minimum${(shiftDayType.isPublicHoliday ? phCite : minEngCite) ? ` (${shiftDayType.isPublicHoliday ? phCite : minEngCite})` : ''}.`
+                            : `Flexible Part-Time shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the ${stdMinHours}h standard minimum${minEngCite ? ` (${minEngCite})` : ''}.`,
                     blocking: true,
                 }] : fptAboveMax && candidateScores.length > 0 ? [{
                     type: 'MAX_DAILY_HOURS',
-                    ruleName: 'Flexible Part-Time Maximum Daily Hours (cl 35.3(d))',
-                    description: `Flexible Part-Time shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) exceeds the 12.0h daily ceiling (ICC EBA cl 35.3(d)).`,
+                    ruleName: `Flexible Part-Time Maximum Daily Hours${maxDailyCite ? ` (${maxDailyCite})` : ''}`,
+                    description: `Flexible Part-Time shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) exceeds the ${dailyCapHours}h daily ceiling${maxDailyCite ? ` (${maxDailyCite})` : ''}.`,
                     blocking: true,
                 }] : casualBelowMin && candidateScores.length > 0 ? [{
                     type: 'MIN_ENGAGEMENT',
                     ruleName: (shift as any).is_training
-                        ? 'Training Minimum Engagement (cl 12.5(c)(i))'
+                        ? `Training Minimum Engagement${minEngCite ? ` (${minEngCite})` : ''}`
                         : (shiftDayType.isSunday || shiftDayType.isPublicHoliday)
-                            ? 'Sunday/PH Minimum Engagement (cl 12.5(c)(ii) / cl 56.2)'
-                            : 'Casual Minimum Engagement (cl 12.5(c)(iii) / Sch 3 §5.3(e))',
+                            ? `Sunday/PH Minimum Engagement${(shiftDayType.isPublicHoliday ? phCite : minEngCite) ? ` (${shiftDayType.isPublicHoliday ? phCite : minEngCite})` : ''}`
+                            : `Casual Minimum Engagement${minEngCite ? ` (${minEngCite})` : ''}`,
                     description: (shift as any).is_training
-                        ? `Casual training shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the 2.0h minimum (ICC EBA cl 12.5(c)(i)).`
+                        ? `Casual training shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the ${trainMinHours}h minimum${minEngCite ? ` (${minEngCite})` : ''}.`
                         : (shiftDayType.isSunday || shiftDayType.isPublicHoliday)
-                            ? `Casual Sunday/PH shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the 4.0h minimum (ICC EBA cl 12.5(c)(ii) / cl 56.2).`
-                            : `Casual shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the minimum engagement.`,
+                            ? `Casual Sunday/PH shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the ${shiftDayType.isPublicHoliday ? phMinHours : sunMinHours}h minimum${(shiftDayType.isPublicHoliday ? phCite : minEngCite) ? ` (${shiftDayType.isPublicHoliday ? phCite : minEngCite})` : ''}.`
+                            : `Casual shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the minimum engagement${minEngCite ? ` (${minEngCite})` : ''}.`,
                     blocking: true,
                 }] : casualAboveMax && candidateScores.length > 0 ? [{
                     type: 'MAX_DAILY_HOURS',
-                    ruleName: 'Casual Maximum Daily Hours (cl 35.4(c))',
-                    description: `Casual shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) exceeds the 12.0h daily ceiling (ICC EBA cl 35.4(c)).`,
+                    ruleName: `Casual Maximum Daily Hours${maxDailyCite ? ` (${maxDailyCite})` : ''}`,
+                    description: `Casual shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) exceeds the ${dailyCapHours}h daily ceiling${maxDailyCite ? ` (${maxDailyCite})` : ''}.`,
                     blocking: true,
                 }] : [{
                     type: 'NO_ELIGIBLE_EMPLOYEE', ruleName: 'No Eligible Employee',

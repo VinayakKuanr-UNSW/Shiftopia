@@ -108,7 +108,7 @@ export class V8Engine {
                     status = 'BLOCKING';
                     blocking = true;
                 }
-                const citation = this.config.citations[h.rule_id];
+                const citation = h.citation ?? this.config.citations[h.rule_id];
                 const meta = this.config.ruleMeta?.[h.rule_id];
                 return {
                     ...h,

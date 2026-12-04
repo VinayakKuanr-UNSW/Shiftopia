@@ -53,7 +53,7 @@ const SplitShiftBadge: React.FC<{ alsoOnThisDay: readonly Shift[] }> = ({ alsoOn
             <TooltipContent side="top" className="max-w-xs">
                 <p>
                     This employee holds {alsoOnThisDay.length + 1} shifts on this day.
-                    A full-time split shift is not permitted (ICC EBA cl 39.1).
+                    A full-time split shift is not permitted.
                 </p>
                 <ul className="mt-1.5 space-y-0.5">
                     {alsoOnThisDay.map(s => (

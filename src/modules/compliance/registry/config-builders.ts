@@ -33,6 +33,26 @@ function checkedRuleSet(ruleSet: ComplianceRuleSet | null | undefined, engine: s
     return ruleSet;
 }
 
+/**
+ * Resolve the effective citation for a rule, preferring a branch-specific
+ * variant (`citationVariants[ruleId][variant]`) when present and falling back
+ * to the rule's base `citations[ruleId]`.
+ */
+export function resolveRuleCitation(
+    config: {
+        citations?: Readonly<Record<string, string>>;
+        citationVariants?: Readonly<Partial<Record<string, Readonly<Record<string, string>>>>>;
+    },
+    ruleId: string,
+    variant?: string | null,
+): string {
+    if (variant) {
+        const branch = config.citationVariants?.[ruleId]?.[variant];
+        if (branch) return branch;
+    }
+    return config.citations?.[ruleId] ?? '';
+}
+
 function citationsOf(ruleSet: ComplianceRuleSet): Readonly<Record<string, string>> {
     const citations: Record<string, string> = {};
     for (const [id, entry] of Object.entries(ruleSet.rules)) {

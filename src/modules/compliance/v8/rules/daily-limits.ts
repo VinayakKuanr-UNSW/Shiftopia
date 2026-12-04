@@ -1,4 +1,5 @@
 import { V8Hit, V8RuleEvaluator } from '../types';
+import { resolveRuleCitation } from '../../registry/config-builders';
 import { shiftDurationMinutes } from '../utils/time';
 
 /**
@@ -39,6 +40,11 @@ export const maxDailyHoursRule: V8RuleEvaluator = (ctx) => {
         : config.max_daily_hours;
     const limitMins = limitHours * 60;
     
+    const dailyCite = resolveRuleCitation(
+        config,
+        'V8_MAX_DAILY_HOURS',
+        employee.is_security_role ? 'security' : null,
+    );
     for (const [date, mins] of dailyMinutes.entries()) {
         if (mins > limitMins) {
             violations.push({
@@ -46,9 +52,10 @@ export const maxDailyHoursRule: V8RuleEvaluator = (ctx) => {
                 rule_name: 'Maximum Daily Hours',
                 status: 'BLOCKING',
                 summary: `Exceeds ${limitHours}h daily limit`,
-                details: `Employee worked ${(mins / 60).toFixed(1)}h on ${date}, exceeding the ${limitHours}h cap.`,
+                details: `Employee worked ${(mins / 60).toFixed(1)}h on ${date}, exceeding the ${limitHours}h cap${dailyCite ? ` (${dailyCite})` : ''}.`,
                 affected_shifts: shifts.filter(s => (s.date || s.shift_date) === date).map(s => s.id),
                 blocking: true,
+                ...(dailyCite ? { citation: dailyCite } : {}),
                 calculation: {
                     total_minutes: mins,
                     limit_minutes: limitMins,
