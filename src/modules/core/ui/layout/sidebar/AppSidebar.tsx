@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useLocation, NavLink } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { biddingApi, swapsApi } from '@/modules/planning';
+import { biddingApi } from '@/modules/planning';
 import { prefetchRouteChunk } from '@/router/routePrefetch';
 import {
   BellRing,
@@ -440,14 +440,6 @@ const AppSidebar: React.FC = () => {
           queryKey: ['bids'],
           queryFn: biddingApi.getAllBids,
         });
-        break;
-      case '/my-swaps':
-        if (user?.id) {
-          queryClient.prefetchQuery({
-            queryKey: ['swapRequests', 'my', user.id],
-            queryFn: () => swapsApi.getMySwaps(user.id),
-          });
-        }
         break;
       default:
         break;

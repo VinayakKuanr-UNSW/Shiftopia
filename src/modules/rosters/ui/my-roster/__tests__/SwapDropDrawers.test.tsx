@@ -220,7 +220,6 @@ describe('Swap and Drop Bottom Sheet Drawers', () => {
       expect(mockCreateSwap).toHaveBeenCalledWith(
         expect.objectContaining({
           requesterV8ShiftId: 'shift-101',
-          requestedByEmployeeId: 'test-user-1',
           reason: 'Need to swap for morning appointment',
         }),
         expect.any(Object)

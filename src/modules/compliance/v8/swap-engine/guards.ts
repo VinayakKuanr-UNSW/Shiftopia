@@ -7,20 +7,23 @@
  *
  * Addressed edge cases:
  *   #1  Concurrent race conditions  — concurrent swap lock check
- *   #2  Schedule drift              — shift state snapshot comparison
  *   #16 Cancelled shifts            — shift validity check
- *   #20 Locked roster shifts        — shift lock status check
  *   #21 Employee termination        — employee active status check
  *   #25 Deleted users/roles         — entity existence check
  *
+ * Not checked here, on purpose:
+ *   - Start-time lock: a trade is open until the shift starts. The API's
+ *     assertNotTimeLocked gives the friendly error and the RPCs enforce it.
+ *     (The old 4-hour lockout was removed on 2026-11-04, 20261104034958.)
+ *   - Schedule drift: both shifts in a trade are Published, and
+ *     trg_shift_published_frozen refuses any edit to a Published shift.
+ *
  * Usage in the swap API:
- *   const guard = await runSwapGuards(supabase, { shiftIds, employeeIds, swapId });
+ *   const guard = await runSwapGuards({ shiftIds, employeeIds, currentSwapId });
  *   if (!guard.passed) throw new SwapGuardError(guard);
  */
 
 import { supabase } from '@/platform/supabase/client';
-import { formatInTimezone } from '@/modules/core/lib/date.utils';
-import { shiftZone } from '@/modules/core/lib/venue';
 import { isValidUuid } from '@/modules/rosters/domain/shift.entity';
 
 // =============================================================================
@@ -38,11 +41,9 @@ interface GuardViolation {
 type GuardViolationCode =
     | 'SHIFT_NOT_FOUND'          // #16, #25
     | 'SHIFT_CANCELLED'          // #16
-    | 'SHIFT_LOCKED'             // #20
     | 'SHIFT_ALREADY_IN_SWAP'   // #1  — another active swap holds this shift
     | 'EMPLOYEE_INACTIVE'        // #21
-    | 'EMPLOYEE_NOT_FOUND'       // #25
-    | 'SCHEDULE_DRIFTED';        // #2  — shift changed since snapshot
+    | 'EMPLOYEE_NOT_FOUND';      // #25
 
 interface GuardResult {
     passed: boolean;
@@ -56,16 +57,6 @@ interface SwapGuardInput {
     employeeIds: string[];
     /** Current swap request ID — used to exclude it from concurrent-swap check. */
     currentSwapId?: string;
-    /**
-     * Optional snapshot of shift times recorded when the swap was created.
-     * If provided, the guard verifies the shifts haven't changed (drift check #2).
-     */
-    shiftSnapshot?: Array<{
-        id: string;
-        shift_date: string;
-        start_time: string;
-        end_time: string;
-    }>;
 }
 
 export class SwapGuardError extends Error {
@@ -86,7 +77,7 @@ async function checkShiftsValid(shiftIds: string[]): Promise<GuardViolation[]> {
 
     const { data, error } = await (supabase as any)
         .from('shifts')
-        .select('id, is_cancelled, lifecycle_status')
+        .select('id, is_cancelled')
         .in('id', shiftIds);
 
     if (error) return violations; // Fail open — let solver catch it
@@ -101,41 +92,6 @@ async function checkShiftsValid(shiftIds: string[]): Promise<GuardViolation[]> {
         const row = (data || []).find((s: any) => s.id === id);
         if (row?.is_cancelled) {
             violations.push({ code: 'SHIFT_CANCELLED', message: `Shift ${id} has been cancelled.`, entity_id: id });
-        }
-    }
-
-    return violations;
-}
-
-/**
- * #20 — Verify shifts are not in a locked state (time-locked or manager-locked).
- * Checks both the 4-hour time lock rule AND any manual lock flags on the shift.
- */
-async function checkShiftsNotLocked(shiftIds: string[]): Promise<GuardViolation[]> {
-    const violations: GuardViolation[] = [];
-
-    const { data, error } = await (supabase as any)
-        .from('shifts')
-        .select('id, trading_status, start_at, timezone')
-        .in('id', shiftIds);
-
-    if (error || !data) return violations;
-
-    const now = new Date();
-
-    for (const row of data) {
-
-        // 4-hour time lock (#9 from spec)
-        if (row.start_at) {
-            const shiftStart = new Date(row.start_at);
-            const hoursUntil = (shiftStart.getTime() - now.getTime()) / 36e5;
-            if (hoursUntil >= 0 && hoursUntil < 4) {
-                violations.push({
-                    code: 'SHIFT_LOCKED',
-                    message: `Shift starting at ${formatInTimezone(shiftStart, shiftZone(row), 'd MMM yyyy, HH:mm')} (${shiftZone(row)}) starts in less than 4 hours and is time-locked.`,
-                    entity_id: row.id,
-                });
-            }
         }
     }
 
@@ -225,83 +181,33 @@ async function checkEmployeesActive(employeeIds: string[]): Promise<GuardViolati
     return violations;
 }
 
-/**
- * #2 — Schedule drift detection.
- * Compares current shift data against a snapshot taken at offer creation time.
- * If a shift has been rescheduled, the original compliance check is stale.
- */
-async function checkScheduleNotDrifted(
-    snapshot: NonNullable<SwapGuardInput['shiftSnapshot']>,
-): Promise<GuardViolation[]> {
-    const violations: GuardViolation[] = [];
-    const ids = snapshot.map(s => s.id);
-
-    const { data, error } = await (supabase as any)
-        .from('shifts')
-        .select('id, shift_date, start_time, end_time')
-        .in('id', ids);
-
-    if (error || !data) return violations;
-
-    for (const snap of snapshot) {
-        const current = (data || []).find((s: any) => s.id === snap.id);
-        if (!current) continue; // Already caught by checkShiftsValid
-
-        if (
-            current.shift_date !== snap.shift_date ||
-            current.start_time.slice(0, 5) !== snap.start_time.slice(0, 5) ||
-            current.end_time.slice(0, 5) !== snap.end_time.slice(0, 5)
-        ) {
-            violations.push({
-                code: 'SCHEDULE_DRIFTED',
-                message: `Shift ${snap.id} was rescheduled since the swap was created. Compliance check is stale — please re-evaluate.`,
-                entity_id: snap.id,
-            });
-        }
-    }
-
-    return violations;
-}
-
 // =============================================================================
 // COMPOSITE GUARD
 // =============================================================================
 
 /**
- * Run all pre-flight guards for a swap action.
- * Returns immediately if any critical guard fails — cheaper guards run first.
- *
- * Execution order (cheapest → most expensive):
- *   1. checkShiftsValid         (small DB query, no join)
- *   2. checkEmployeesActive     (small DB query, no join)
- *   3. checkShiftsNotLocked     (small DB query, checks time calc)
- *   4. checkNoConcurrentSwap    (slightly larger query)
- *   5. checkScheduleNotDrifted  (only when snapshot provided)
+ * Run all pre-flight guards for a swap action. The three checks are
+ * independent single-table reads and run in parallel:
+ *   1. checkShiftsValid         (shifts)
+ *   2. checkEmployeesActive     (profiles)
+ *   3. checkNoConcurrentSwap    (shift_swaps)
  */
 export async function runSwapGuards(input: SwapGuardInput): Promise<GuardResult> {
     const allViolations: GuardViolation[] = [];
 
     // Run independent guards in parallel
-    const [shiftViolations, employeeViolations, lockViolations, concurrentViolations] =
+    const [shiftViolations, employeeViolations, concurrentViolations] =
         await Promise.all([
             checkShiftsValid(input.shiftIds),
             checkEmployeesActive(input.employeeIds),
-            checkShiftsNotLocked(input.shiftIds),
             checkNoConcurrentSwap(input.shiftIds, input.currentSwapId),
         ]);
 
     allViolations.push(
         ...shiftViolations,
         ...employeeViolations,
-        ...lockViolations,
         ...concurrentViolations,
     );
-
-    // Drift check only when a snapshot is available (#2 — manager approval path)
-    if (input.shiftSnapshot && input.shiftSnapshot.length > 0) {
-        const driftViolations = await checkScheduleNotDrifted(input.shiftSnapshot);
-        allViolations.push(...driftViolations);
-    }
 
     return {
         passed: allViolations.length === 0,

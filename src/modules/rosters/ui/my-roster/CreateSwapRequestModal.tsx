@@ -70,7 +70,6 @@ export const CreateSwapRequestModal: React.FC<CreateSwapRequestModalProps> = ({
       createSwap(
         {
           requesterV8ShiftId: shift.id,
-          requestedByEmployeeId: user.id || shift.assigned_employee_id!,
           swapWithEmployeeId: null, // Open to all qualified peers
           reason: reason.trim(),
         },

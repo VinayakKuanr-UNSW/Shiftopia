@@ -1,5 +1,7 @@
 import { Dialog, DialogContent, DialogTitle } from '@/modules/core/ui/primitives/dialog';
 import React, { useState, useEffect, useMemo } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRealtimeInvalidate } from '@/platform/supabase/hooks/useRealtimeInvalidate';
 import { Check, X, ArrowLeftRight, CheckCircle, XCircle, Gavel, ShieldCheck, ShieldAlert, ShieldX, ScanSearch, Circle, Layers } from 'lucide-react';
 import { ManagerComplianceApprovalModal } from '../components/ManagerComplianceApprovalModal';
 
@@ -480,9 +482,6 @@ const ManagerSwapsPage: React.FC = () => {
     } | null>(null);
     // Single-item compliance approval modal (replaces simple confirm for single approvals)
     const [complianceApprovalTarget, setComplianceApprovalTarget] = useState<SwapRequestManagement | null>(null);
-    const [swapRequests, setSwapRequests] = useState<SwapRequestManagement[]>([]);
-
-    const [isLoading, setIsLoading] = useState(true);
     const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
     const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
     const [viewType, setViewType] = useState<ViewType>('month');
@@ -490,43 +489,51 @@ const ManagerSwapsPage: React.FC = () => {
     const [groupBy, setGroupBy] = useState<RowGroupBy>('none');
 
     // ==================== DATA FETCHING ====================
-    const fetchData = async () => {
-        if (!currentOrgId) return;
+    // One query per org / scope / visible date range; the server bounds the
+    // requester shift's date. Live updates replace the old 30-second poll,
+    // which re-downloaded every swap the org ever had.
+    const queryClient = useQueryClient();
+    const rangeFrom = format(range.start, 'yyyy-MM-dd');
+    const rangeTo = format(range.end, 'yyyy-MM-dd');
+    const swapsQueryKey = ['managerSwaps', currentOrgId, scopeKey, rangeFrom, rangeTo] as const;
 
-        setIsLoading(true);
-        try {
-            const apiData = await swapsApi.fetchSwapRequests({
-                organizationId: currentOrgId,
-                departmentId: currentDeptId,
-                subDepartmentId: currentSubDeptId
-            });
-            const uiData = apiData.map(mapToUIModel);
-            setSwapRequests(uiData);
+    const { data: swapRequests = [], isLoading, error: swapsError } = useQuery({
+        queryKey: swapsQueryKey,
+        queryFn: async () => (await swapsApi.fetchSwapRequests({
+            organizationId: currentOrgId!,
+            departmentId: currentDeptId,
+            subDepartmentId: currentSubDeptId,
+            from: rangeFrom,
+            to: rangeTo,
+        })).map(mapToUIModel),
+        enabled: !!currentOrgId,
+        placeholderData: keepPreviousData,
+    });
 
-
-        } catch (error) {
-            console.error(error);
-            toast({
-                title: 'Error fetching requests',
-                description: 'Failed to load swap requests.',
-                variant: 'destructive',
-            });
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    // Use scopeKey to stabilize deps and prevent infinite re-fetching
     useEffect(() => {
-        if (currentOrgId) {
-            fetchData();
-        }
-        const interval = setInterval(() => {
-            if (currentOrgId) fetchData();
-        }, 30000);
-        return () => clearInterval(interval);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [statusFilter, scopeKey]);
+        if (!swapsError) return;
+        toast({
+            title: 'Error fetching requests',
+            description: 'Failed to load swap requests.',
+            variant: 'destructive',
+        });
+    }, [swapsError, toast]);
+
+    useRealtimeInvalidate(
+        `manager-swaps-${currentOrgId ?? 'none'}`,
+        ['shift_swaps', 'swap_offers'],
+        () => queryClient.invalidateQueries({ queryKey: ['managerSwaps'] }),
+        !!currentOrgId,
+    );
+
+    /** Optimistic edit of the visible list; a refetch replaces it. */
+    const setSwapRequests = (
+        next: SwapRequestManagement[] | ((prev: SwapRequestManagement[]) => SwapRequestManagement[]),
+    ) => queryClient.setQueryData<SwapRequestManagement[]>(
+        swapsQueryKey,
+        prev => (typeof next === 'function' ? next(prev ?? []) : next),
+    );
+    const refetchSwaps = () => queryClient.invalidateQueries({ queryKey: ['managerSwaps'] });
 
     const handleDateChange = (date: Date, newRange?: DateRange) => {
         setSelectedDate(date);
@@ -604,7 +611,7 @@ const ManagerSwapsPage: React.FC = () => {
                 await Promise.all(ids.map(id => swapsApi.rejectSwapRequest(id, actionConfirm.reason || 'Manager Action')));
             }
             toast({ title: 'Success', description: `Request(s) ${status} successfully` });
-            fetchData();
+            refetchSwaps();
         } catch (error) {
             console.error('Failed to process swap:', error);
             setSwapRequests(previousState);
@@ -663,7 +670,7 @@ const ManagerSwapsPage: React.FC = () => {
                         statusFilter={statusFilter}
                         onStatusFilterChange={setStatusFilter}
                         statusCounts={statusCounts}
-                        onRefresh={fetchData}
+                        onRefresh={refetchSwaps}
                         isLoading={isLoading}
                         compactOnMobile
                     />
@@ -1148,7 +1155,7 @@ const ManagerSwapsPage: React.FC = () => {
                             try {
                                 await swapsApi.approveSwapRequest(id);
                                 toast({ title: 'Approved', description: 'Swap request approved successfully.' });
-                                fetchData();
+                                refetchSwaps();
                             } catch (error) {
                                 setSwapRequests(previousState);
                                 toast({
