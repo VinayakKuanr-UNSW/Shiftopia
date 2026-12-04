@@ -14,11 +14,7 @@ from datetime import date, timedelta
 from .conftest import make_employee, make_shift, solve
 from model_builder import (
     ExistingShiftInput,
-    ORD_AVG_CYCLE_DAYS,
-    ORD_AVG_CYCLE_MINUTES,
-    ORD_AVG_SECURITY_CYCLE_DAYS,
-    ORD_AVG_SECURITY_CYCLE_MINUTES,
-    SPLIT_SHIFT_SPREAD_MINUTES,
+    ICC_COMPLIANCE,
 )
 
 # 2026-05-18 OPENS a four-week ordinary-hours cycle against the shared
@@ -60,7 +56,7 @@ def test_general_full_timer_is_held_to_the_38h_four_week_cycle():
     out = solve(shifts, [make_employee("e1", employment_type="FT", max_weekly_minutes=100_000)])
 
     total = sum(s.duration_minutes for s in shifts)
-    assert total > ORD_AVG_CYCLE_MINUTES, "fixture no longer exceeds the general cycle"
+    assert total > ICC_COMPLIANCE.ord_avg_cycle(False, None)[1], "fixture no longer exceeds the general cycle"
 
     # Coverage sits BELOW legal in the lexicographic objective, so the solver
     # would rather leave a shift uncovered than breach the cap. Either outcome
@@ -101,8 +97,8 @@ def test_part_time_security_keeps_the_general_cycle():
 
 
 def test_the_two_cycles_are_the_documented_numbers():
-    assert (ORD_AVG_CYCLE_DAYS, ORD_AVG_CYCLE_MINUTES) == (28, 9120)          # 38h x 4wk
-    assert (ORD_AVG_SECURITY_CYCLE_DAYS, ORD_AVG_SECURITY_CYCLE_MINUTES) == (56, 20160)  # 42h x 8wk
+    assert ICC_COMPLIANCE.ord_avg_cycle(False, None) == (4, 9120)    # 38h x 4wk
+    assert ICC_COMPLIANCE.ord_avg_cycle(True, None) == (8, 20160)    # 42h x 8wk
 
 
 # ---------------------------------------------------------------------------
@@ -155,7 +151,7 @@ def test_spread_is_measured_net_of_unpaid_breaks():
     out = solve(_two_engagements(unpaid=60), [make_employee("e1", employment_type="PT")])
     assert legal_penalty(out) == 0
     assert out.unassigned_shift_ids == []
-    assert SPLIT_SHIFT_SPREAD_MINUTES == 720
+    assert ICC_COMPLIANCE.split_shift_spread_minutes == 720
 
 
 # ---------------------------------------------------------------------------

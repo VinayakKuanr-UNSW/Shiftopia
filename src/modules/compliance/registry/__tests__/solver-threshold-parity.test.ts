@@ -1,10 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ICC_DEFAULT_THRESHOLDS } from '../../api/types';
-import { assignmentEvaluator } from '../../v8/swap-engine/assignment-evaluator';
-import { v8ConfigFromLoadings } from '../../v8/swap-engine/constraint-engine';
-import { evaluateShiftShape, shapeConfigFromLoadings } from '../../shape/evaluate';
-import { ICC_SHAPE_CONFIG, ICC_V8_CONFIG, iccShapeConfig } from '@/modules/compliance/testing';
+import { ICC_SEED, ICC_SHAPE_CONFIG, ICC_V8_CONFIG } from '@/modules/compliance/testing';
+import { solverCompliancePolicy } from '@/modules/scheduling/auto-scheduler.controller';
 
 /**
  * The CP-SAT model and the labour layer must agree on every number.
@@ -16,120 +13,72 @@ import { ICC_SHAPE_CONFIG, ICC_V8_CONFIG, iccShapeConfig } from '@/modules/compl
  * exactly that — the solver had no security discriminator at all, so it sized
  * every full-time Security roster against the general 38h/4-week envelope while
  * `ordinaryHoursAvgRule` measured them against Schedule 3's 42h/8-week cycle.
- * Four hours a week, every week, invisible.
  *
- * A shared constants file is not available across the language boundary, so the
- * next best thing is a test that reads the other side's source. This mirrors
- * `test_schema_contract.py`, which pins the same two codebases together on field
- * NAMES; this pins them on VALUES.
+ * Since compliance Phase 2 the solver reads its numbers from the organization's
+ * rule set, sent as `compliance_policy` (`solverCompliancePolicy`). Its own
+ * defaults — `CompliancePolicy` and `CompliancePolicyReq` — are the one ICC
+ * default left outside the seed, used only when a caller sends no policy. This
+ * pins those defaults to the seed field by field, and pins the model to READ the
+ * policy rather than a literal of its own: a default nothing reads is worse than
+ * none, because every ICC test passes while the model keeps its own number.
  *
- * When this fails: change both sides, or record the divergence as a `knownGap`
- * on the registry rule and pin it in `registry-parity.test.ts`. Do not change
- * the expectation alone.
+ * `test_schema_contract.py` and `schema-contract.test.ts` pin the field NAMES;
+ * `test_compliance_policy.py` proves every field changes a decision. This pins
+ * the VALUES.
  */
 
 const MODEL_BUILDER = 'optimizer-service/model_builder.py';
+const RUNNER = 'optimizer-service/ortools_runner.py';
 
-/** Read a module-level `NAME = 123` integer constant out of the solver source. */
-function solverConstant(name: string): number {
-    const src = readFileSync(MODEL_BUILDER, 'utf8');
-    const m = new RegExp(`^${name}\\s*=\\s*(\\d+)`, 'm').exec(src);
-    expect(m, `${name} is not defined at module level in ${MODEL_BUILDER}`).not.toBeNull();
-    return Number(m![1]);
+/** The body of a top-level Python class: from its header to the next top-level statement. */
+function classBody(src: string, name: string): string {
+    const start = src.search(new RegExp(`^class ${name}\\b`, 'm'));
+    expect(start, `class ${name} is not defined`).toBeGreaterThanOrEqual(0);
+    const rest = src.slice(start).replace(/^.*\n/, '');
+    const end = rest.search(/^\S/m);
+    return end < 0 ? rest : rest.slice(0, end);
 }
 
-describe('ordinary-hours cycles', () => {
-    it('agrees on the general cycle — cl 35.1(a), 38h over 4 weeks', () => {
-        expect(solverConstant('ORD_AVG_CYCLE_DAYS'))
-            .toBe(ICC_V8_CONFIG.ord_avg_cycle_weeks * 7);
-        expect(solverConstant('ORD_AVG_CYCLE_MINUTES'))
-            .toBe(ICC_V8_CONFIG.ord_avg_cycle_weeks * ICC_V8_CONFIG.ord_avg_weekly_limit * 60);
+/** `field: int|float = <n>` defaults of the CompliancePolicy dataclass. */
+function dataclassDefaults(): Record<string, number> {
+    const body = classBody(readFileSync(MODEL_BUILDER, 'utf8'), 'CompliancePolicy');
+    return Object.fromEntries(
+        [...body.matchAll(/^ {4}(\w+): (?:int|float) = ([\d.]+)\s*$/gm)].map(([, f, v]) => [f, Number(v)]),
+    );
+}
+
+/** `field: int|float = Field(<n>, …)` defaults of CompliancePolicyReq. */
+function wireDefaults(): Record<string, number> {
+    const body = classBody(readFileSync(RUNNER, 'utf8'), 'CompliancePolicyReq');
+    return Object.fromEntries(
+        [...body.matchAll(/^ {4}(\w+): (?:int|float) = Field\(([\d.]+)/gm)].map(([, f, v]) => [f, Number(v)]),
+    );
+}
+
+/** Solver-only: no rule carries Sch 3 §5.3(e), so no rule set can (things-we-flag). */
+const SOLVER_ONLY = ['casual_event_security_min_engagement_minutes'];
+
+const FROM_SEED: Record<string, number> = { ...solverCompliancePolicy(ICC_SEED) };
+
+describe('the solver\'s defaults are ICC\'s rule set', () => {
+    it('the dataclass and the wire model declare the same fields with the same defaults', () => {
+        expect(Object.keys(dataclassDefaults()).length).toBeGreaterThan(20);
+        expect(wireDefaults()).toEqual(dataclassDefaults());
     });
 
-    it('agrees on the Schedule 3 security cycle — 42h over 8 weeks', () => {
-        // The gap this whole test file exists for. Until Phase 5 the solver had
-        // no security branch and no `is_security_role` field to branch on.
-        expect(solverConstant('ORD_AVG_SECURITY_CYCLE_DAYS'))
-            .toBe(ICC_V8_CONFIG.security_ord_avg_cycle_weeks * 7);
-        expect(solverConstant('ORD_AVG_SECURITY_CYCLE_MINUTES'))
-            .toBe(
-                ICC_V8_CONFIG.security_ord_avg_cycle_weeks *
-                ICC_V8_CONFIG.security_ord_avg_weekly_limit * 60,
-            );
+    it('every field the AutoScheduler sends has a solver default, and nothing else does', () => {
+        expect(Object.keys(dataclassDefaults()).sort())
+            .toEqual([...Object.keys(FROM_SEED), ...SOLVER_ONLY].sort());
+    });
+
+    it.each(Object.keys(FROM_SEED))('%s: the solver default equals the ICC seed', (field) => {
+        expect(dataclassDefaults()[field]).toBe(FROM_SEED[field]);
     });
 
     it('keeps the security cycle strictly more generous than the general one', () => {
         // Sch 3 §1.1 makes the schedule prevail; §3.1 is an uplift, not a
         // restriction. If this ever inverts, one of the four numbers is wrong.
-        const general = solverConstant('ORD_AVG_CYCLE_MINUTES') / solverConstant('ORD_AVG_CYCLE_DAYS');
-        const security =
-            solverConstant('ORD_AVG_SECURITY_CYCLE_MINUTES') / solverConstant('ORD_AVG_SECURITY_CYCLE_DAYS');
-        expect(security).toBeGreaterThan(general);
-    });
-});
-
-describe('daily and weekly caps', () => {
-    it('agrees on the 12h daily ordinary ceiling', () => {
-        expect(solverConstant('MAX_DAILY_MINUTES')).toBe(ICC_V8_CONFIG.max_daily_hours * 60);
-    });
-
-    it('agrees on the cl 39.2 split-shift spread ceiling', () => {
-        expect(solverConstant('SPLIT_SHIFT_SPREAD_MINUTES')).toBe(ICC_V8_CONFIG.split_shift_spread_limit_minutes);
-    });
-
-    it('agrees on the Sch 3 §5.3(g) casual security spread ceiling', () => {
-        // Same twelve hours, different MEASURE — gross rather than net. The
-        // number matching is necessary but not sufficient, so the source
-        // assertions below pin the measure too.
-        expect(solverConstant('CASUAL_SECURITY_SPREAD_MINUTES')).toBe(ICC_V8_CONFIG.casual_security_spread_limit_minutes);
-        expect(ICC_V8_CONFIG.casual_security_min_engagement_minutes).toBe(180);
-    });
-
-    it('agrees on 20 worked days in any 28', () => {
-        expect(solverConstant('MAX_WORKDAYS_PER_28')).toBe(ICC_V8_CONFIG.max_workdays_in_window);
-    });
-
-    it('agrees on the flexible part-time streak cap', () => {
-        expect(solverConstant('MAX_CONSECUTIVE_DAYS_FLEXI_PT')).toBe(ICC_V8_CONFIG.max_consecutive_days_flexi_pt);
-    });
-
-    it('agrees on the casual daily-engagement cap', () => {
-        expect(solverConstant('MAX_CASUAL_DAILY_ENGAGEMENTS')).toBe(ICC_V8_CONFIG.casual_max_daily_engagements);
-    });
-
-    it('agrees on the Sch 3 §5.3(g) three-hour engagement floor', () => {
-        expect(solverConstant('CASUAL_SECURITY_MIN_ENGAGEMENT_MINUTES'))
-            .toBe(ICC_V8_CONFIG.casual_security_min_engagement_minutes);
-    });
-
-    it('agrees on both cl 36.1 numbers', () => {
-        // Threshold and minimum are separate numbers and drift independently:
-        // "more than five (5) hours" is when the entitlement arises, "thirty
-        // (30) minutes" is what discharges it.
-        expect(solverConstant('DAILY_MEAL_BREAK_THRESHOLD_MINUTES'))
-            .toBe(ICC_V8_CONFIG.daily_meal_break_threshold_minutes);
-        expect(solverConstant('DAILY_MEAL_BREAK_MIN_MINUTES'))
-            .toBe(ICC_V8_CONFIG.daily_meal_break_min_minutes);
-    });
-
-    it('agrees on cl 39.4’s three-hour split-shift gap', () => {
-        // The gap decides whether the cl 28.4 allowance ATTACHES. Three
-        // implementations now key off it — the solver's SC-12 objective, the
-        // roster/payroll pricing in `split-shift-eligibility.ts` (pinned in
-        // rosters' compliance-threshold-parity.test.ts), and the labour layer's
-        // V8_SPLIT_SHIFT warning.
-        expect(solverConstant('MAX_SPLIT_SHIFT_GAP_MINUTES')).toBe(ICC_V8_CONFIG.split_shift_max_gap_minutes);
-    });
-
-    it('never lets the allowance amount be defined solver-side', () => {
-        // It is effective-dated ($11.13 under EA 2025, $11.70 from 6 Jul 2026,
-        // CPI-indexed after). A constant in the Python module would be the
-        // stale copy that disagrees with the grid the following July.
-        // `src` belongs to the source-reading describe below; read it here.
-        const model = readFileSync(MODEL_BUILDER, 'utf8');
-        expect(model).not.toMatch(/^SPLIT_SHIFT_ALLOWANCE\w*\s*=\s*\d/m);
-        // Sourced from the caller's constraints, never a literal.
-        expect(model).toMatch(/self\.data\.constraints\.split_shift_allowance_cents/);
+        expect(ICC_V8_CONFIG.security_ord_avg_weekly_limit).toBeGreaterThan(ICC_V8_CONFIG.ord_avg_weekly_limit);
     });
 
     it('keeps the shape layer and the labour layer on one cl 36.1 threshold', () => {
@@ -138,36 +87,78 @@ describe('daily and weekly caps', () => {
         // lawful alone and a day lawful in parts disagreeing about the same
         // five hours.
         expect(ICC_V8_CONFIG.daily_meal_break_threshold_minutes).toBe(ICC_SHAPE_CONFIG.meal_break_threshold_minutes);
-        expect(ICC_V8_CONFIG.daily_meal_break_threshold_minutes).toBe(300);
-        expect(ICC_V8_CONFIG.daily_meal_break_min_minutes).toBe(30);
     });
 });
 
-describe('the solver actually uses the constants it declares', () => {
-    // A constant nothing reads is worse than no constant: this test would pass
-    // while the model kept its own inline literal. Assert the magic numbers are
-    // gone from the constraint bodies.
-    const src = readFileSync(MODEL_BUILDER, 'utf8');
+describe('the card prices; it binds no compliance number', () => {
+    it('the solver\'s pricing policy declares no threshold the rule set owns', () => {
+        const body = classBody(readFileSync(RUNNER, 'utf8'), 'PricingPolicyReq');
+        const pricing = [...body.matchAll(/^ {4}(\w+):/gm)].map(([, f]) => f);
+        expect(pricing).toContain('casual_loading');
+        for (const field of Object.keys(FROM_SEED)) {
+            expect(pricing).not.toContain(field);
+        }
+        for (const old of ['ordinary_daily_cap_hours', 'security_ordinary_cap_hours']) {
+            expect(pricing).not.toContain(old);
+        }
+    });
+});
 
+describe('the solver reads the policy, not a number of its own', () => {
     /**
      * Comment-stripped, because a source-reading test that matches a COMMENT
      * proves nothing about the code. One of these once passed against the very
      * comment describing the bug it existed to catch.
      */
-    const code = src.replace(/#.*$/gm, '');
+    const code = readFileSync(MODEL_BUILDER, 'utf8').replace(/#.*$/gm, '');
+    const runner = readFileSync(RUNNER, 'utf8').replace(/#.*$/gm, '');
 
-    it('no longer hardcodes the 9120-minute general cycle', () => {
+    it('declares no module-level compliance constant', () => {
+        for (const prefix of [
+            'ORD_AVG', 'MAX_DAILY', 'SPLIT_SHIFT_SPREAD', 'CASUAL_SECURITY', 'MAX_WORKDAYS', 'MAX_CONSECUTIVE',
+            'MAX_CASUAL_DAILY', 'MAX_SPLIT_SHIFT_GAP', 'DAILY_MEAL_BREAK', 'FT_MIN_ORDINARY', 'PUBLIC_HOLIDAY_MIN',
+            'PT_MIN_ENGAGEMENT', 'FPT_', 'CASUAL_MIN', 'CASUAL_TRAINING', 'CASUAL_SUNDAY', 'CASUAL_EVENT',
+        ]) {
+            expect(code, `${prefix}* is a module-level constant again`).not.toMatch(new RegExp(`^${prefix}\\w*\\s*=\\s*\\d`, 'm'));
+        }
+    });
+
+    it('carries none of the old inline literals', () => {
         expect(code).not.toMatch(/limit_mins\s*=\s*9120/);
-        // Both constants are still what the branch is built from — the shape of
-        // the expression changed when the general side became a function of the
-        // DECLARED cycle length, but neither side may go back to a literal.
-        expect(code).toMatch(/ORD_AVG_SECURITY_CYCLE_MINUTES if is_ft_security else/);
-        expect(code).toMatch(/ORD_AVG_CYCLE_MINUTES/);
+        expect(code).not.toMatch(/max_streak\s*=\s*\d/);
+        expect(code).not.toMatch(/-\s*wd_over\s*<=\s*\d/);
+        expect(code).not.toMatch(/start_idx = max\(0, i - \d+\)/);
+        expect(code).not.toMatch(/visa_limit:\s*int\s*=\s*\d/);
+        expect(runner).not.toMatch(/visa_limit:\s*int\s*=\s*\d/);
+    });
+
+    it('reads each rule of the set it is sent', () => {
+        for (const read of [
+            /compliance_policy\.ord_avg_cycle\(/,
+            /compliance_policy\.daily_cap_minutes\(/,
+            /compliance_policy\.multi_hire_min_rest_minutes/,
+            /compliance_policy\.split_shift_spread_minutes/,
+            /compliance_policy\.casual_security_spread_minutes/,
+            /compliance_policy\.casual_security_min_engagement_minutes/,
+            /compliance_policy\.daily_meal_break_threshold_minutes/,
+            /compliance_policy\.daily_meal_break_min_minutes/,
+            /compliance_policy\.split_shift_max_gap_minutes/,
+            /policy\.max_consecutive_days_flexi_pt/,
+            /policy\.max_workdays_in_window, policy\.workdays_window_days/,
+            /policy\.student_visa_window_days/,
+            /policy\.student_visa_max_minutes/,
+            /policy\.min_engagement_for\(/,
+        ]) {
+            expect(code).toMatch(read);
+        }
+        expect(runner).toMatch(/policy\.shift_ceiling_minutes\(/);
+        expect(runner).toMatch(/policy\.min_engagement_for\(/);
+        expect(runner).toMatch(/policy\.ft_min_day_minutes/);
     });
 
     it('derives the general ceiling from the DECLARED cycle, not a fixed four weeks', () => {
         // cl 35.x(a) is a disjunction over the cycle cl 12.2(b) declares. A
-        // solver that reads its own constant here instead of the employee's
+        // solver that reads its own default here instead of the employee's
         // field is back to enforcing one rung of the ladder for everybody.
         expect(code).toMatch(/emp\.ordinary_hours_cycle_weeks/);
         expect(code).toMatch(/emp\.ordinary_hours_cycle_anchor/);
@@ -178,129 +169,37 @@ describe('the solver actually uses the constants it declares', () => {
     });
 
     it('branches the cycle on full-time security, matching isFtSecurity', () => {
-        expect(src).toMatch(/is_ft_security\s*=\s*emp\.is_security_role and emp\.employment_type == 'FT'/);
+        expect(code).toMatch(/is_ft_security\s*=\s*emp\.is_security_role and emp\.employment_type == 'FT'/);
     });
 
     it('scopes the cl 39.2 spread to part-time and casual security to Sch 3', () => {
-        expect(src).toMatch(/is_split_shift_population = emp\.employment_type == 'PT'/);
-        expect(src).toMatch(/emp\.employment_type == 'Casual' and emp\.is_security_role/);
+        expect(code).toMatch(/is_split_shift_population = emp\.employment_type == 'PT'/);
+        expect(code).toMatch(/emp\.employment_type == 'Casual' and emp\.is_security_role/);
     });
 
     it('reads the PAID allotment for security in HC-13, as the labour layer does', () => {
         // Sch 3 §3.2(a)/§5.3(a) make the security meal break paid, so the
-        // qualifying in-shift interval is the paid one. Reading the unpaid
-        // field for them would find no break on a lawful security day.
-        expect(src).toMatch(/if emp\.is_security_role:\s*\n\s*return min\(/);
+        // qualifying in-shift interval is the paid one.
+        expect(code).toMatch(/if emp\.is_security_role:\s*\n\s*return min\(/);
     });
 
     it('measures the gap BETWEEN engagements as a meal break, as cl 39 requires', () => {
-        // The interpretive choice has to be the same on both sides or the two
-        // engines disagree about every split shift.
-        expect(src).toMatch(/gap = max\(0, b_start - a_end\)/);
-        expect(src).toMatch(/longest_break = max\(/);
+        expect(code).toMatch(/gap = max\(0, b_start - a_end\)/);
+        expect(code).toMatch(/longest_break = max\(/);
     });
 
     it('deducts BOTH break fields for cl 39.2 and neither for Sch 3 §5.3(g)', () => {
         // "excluding meal AND rest breaks" — reading only the unpaid half
         // measured a longer spread than the agreement allows.
-        expect(src).toMatch(/unpaid_break_minutes', 0\) or 0\)\s*\n\s*\+ \(getattr\(s, 'paid_break_minutes'/);
-        expect(src).toMatch(/break_expr = 0\s*\n\s*limit = CASUAL_SECURITY_SPREAD_MINUTES/);
+        expect(code).toMatch(/unpaid_break_minutes', 0\) or 0\)\s*\n\s*\+ \(getattr\(s, 'paid_break_minutes'/);
+        expect(code).toMatch(/break_expr = 0\s*\n\s*limit = self\.data\.constraints\.compliance_policy\.casual_security_spread_minutes/);
     });
 
-    it('reads daily caps and min engagements from pricing_policy in both solver and /audit', () => {
-        const runner = readFileSync('optimizer-service/ortools_runner.py', 'utf8').replace(/#.*$/gm, '');
-        expect(code).toMatch(/policy\.daily_cap_minutes\(/);
-        expect(code).toMatch(/policy\.min_engagement_for\(/);
-        expect(code).toMatch(/self\.data\.constraints\.pricing_policy\.daily_cap_minutes\(/);
-        expect(runner).toMatch(/policy\.daily_cap_minutes\(/);
-        expect(runner).toMatch(/policy\.min_engagement_for\(/);
-    });
-});
-
-describe('rate-card thresholds — V8, Shape, and Python PricingPolicy agree', () => {
-    it('ICC default thresholds reproduce ICC_V8_CONFIG and ICC_SHAPE_CONFIG exactly', () => {
-        expect(v8ConfigFromLoadings(ICC_DEFAULT_THRESHOLDS)).toEqual({
-            max_daily_hours: ICC_V8_CONFIG.max_daily_hours,
-            security_max_daily_hours: ICC_V8_CONFIG.security_max_daily_hours,
-        });
-        expect(shapeConfigFromLoadings(ICC_DEFAULT_THRESHOLDS)).toEqual({
-            max_shift_minutes: ICC_SHAPE_CONFIG.max_shift_minutes,
-            security_max_shift_minutes: ICC_SHAPE_CONFIG.security_max_shift_minutes,
-            min_engagement_minutes: ICC_SHAPE_CONFIG.min_engagement_minutes,
-            min_engagement_sunday_minutes: ICC_SHAPE_CONFIG.min_engagement_sunday_minutes,
-            public_holiday_min_engagement_minutes: ICC_SHAPE_CONFIG.public_holiday_min_engagement_minutes,
-            min_engagement_training_minutes: ICC_SHAPE_CONFIG.min_engagement_training_minutes,
-        });
-    });
-
-    it('custom card daily caps (10h general, 8h security) bind V8 and Shape in lockstep', () => {
-        const custom = {
-            ...ICC_DEFAULT_THRESHOLDS,
-            ordinaryDailyCapHours: 10,
-            securityOrdinaryCapHours: 8,
-        };
-        const v8Cfg = v8ConfigFromLoadings(custom);
-        const shapeCfg = shapeConfigFromLoadings(custom);
-
-        // 11h general shift: passes default 12h, blocked under 10h card by both V8 and Shape.
-        const gen11h = {
-            id: 's11', date: '2027-07-06', shift_date: '2027-07-06',
-            start_time: '07:00', end_time: '18:30', unpaid_break_minutes: 30,
-        };
-        expect(assignmentEvaluator.evaluate({
-            employee_id: 'e1', name: 'Gen', current_shifts: [], candidate_shift: gen11h,
-            action_type: 'assign', config: { v8Config: ICC_V8_CONFIG, ...v8Cfg }, employee_context: { contract_type: 'FT', is_security_role: false },
-        }).violations.map(v => v.constraint_id)).toContain('V8_MAX_DAILY_HOURS');
-        expect(evaluateShiftShape({
-            shift_date: '2027-07-06', start_time: '07:00', end_time: '18:30',
-            unpaid_break_minutes: 30, break_start: '12:00', break_end: '12:30',
-            target_employment_type: 'FT', is_security: false,
-        }, iccShapeConfig(shapeCfg)).hits.map(h => h.rule_id)).toContain('SHAPE_MAX_DURATION');
-
-        // 9h Security shift: passes 10h general cap, blocked under 8h security cap by both V8 and Shape.
-        const sec9h = {
-            id: 's9s', date: '2027-07-06', shift_date: '2027-07-06',
-            start_time: '07:00', end_time: '16:00', unpaid_break_minutes: 0,
-        };
-        expect(assignmentEvaluator.evaluate({
-            employee_id: 'e2', name: 'Sec', current_shifts: [], candidate_shift: sec9h,
-            action_type: 'assign', config: { v8Config: ICC_V8_CONFIG, ...v8Cfg }, employee_context: { contract_type: 'FT', is_security_role: true },
-        }).violations.map(v => v.constraint_id)).toContain('V8_MAX_DAILY_HOURS');
-        expect(evaluateShiftShape({
-            shift_date: '2027-07-06', start_time: '07:00', end_time: '16:00',
-            unpaid_break_minutes: 0, break_start: '11:00', break_end: '11:30',
-            target_employment_type: 'FT', is_security: true,
-        }, iccShapeConfig(shapeCfg)).hits.map(h => h.rule_id)).toContain('SHAPE_MAX_DURATION');
-    });
-
-    it('custom card min-engagement floors bind Shape across standard, Sunday, PH, and training', () => {
-        const custom = {
-            ...ICC_DEFAULT_THRESHOLDS,
-            minEngagementMinutes: 240,
-            minEngagementSundayMinutes: 300,
-            minEngagementPublicHolidayMinutes: 360,
-            minEngagementTrainingMinutes: 90,
-        };
-        const shapeCfg = shapeConfigFromLoadings(custom);
-
-        expect(evaluateShiftShape({
-            shift_date: '2027-07-05', start_time: '09:00', end_time: '12:00',
-            target_employment_type: 'Casual',
-        }, iccShapeConfig(shapeCfg)).hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT');
-
-        expect(evaluateShiftShape({
-            shift_date: '2027-07-11', start_time: '09:00', end_time: '13:00',
-            target_employment_type: 'Casual', is_sunday: true,
-        }, iccShapeConfig(shapeCfg)).hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT');
-
-        expect(evaluateShiftShape({
-            shift_date: '2027-07-05', start_time: '09:00', end_time: '14:00',
-            target_employment_type: 'Casual', is_public_holiday: true,
-        }, iccShapeConfig(shapeCfg)).hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT_PH');
-
-        expect(evaluateShiftShape({
-            shift_date: '2027-07-05', start_time: '09:00', end_time: '10:30',
-            target_employment_type: 'Casual', is_training: true,
-        }, iccShapeConfig(shapeCfg)).passed).toBe(true);
+    it('never lets the split-shift allowance amount be defined solver-side', () => {
+        // It is effective-dated ($11.13 under EA 2025, $11.70 from 6 Jul 2026,
+        // CPI-indexed after). A constant in the Python module would be the
+        // stale copy that disagrees with the grid the following July.
+        expect(code).not.toMatch(/^SPLIT_SHIFT_ALLOWANCE\w*\s*=\s*\d/m);
+        expect(code).toMatch(/self\.data\.constraints\.split_shift_allowance_cents/);
     });
 });

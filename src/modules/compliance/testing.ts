@@ -11,13 +11,13 @@
  * migration and `supabase/seeds/reference.sql` are generated from.
  */
 
-import { ICC_ORG_MAPPINGS, ICC_SEED } from './registry/icc-seed';
+import { ICC_ORG_MAPPINGS, ICC_SEED, makeSyntheticRuleSet } from './registry/icc-seed';
 import { shapeConfigFromRuleSet, v8ConfigFromRuleSet } from './registry/config-builders';
 import { seedComplianceRuleSetCache } from './context/rule-set';
 import type { ShapeConfig } from './shape/types';
 import type { V8Config } from './v8/types';
 
-export { ICC_SEED };
+export { ICC_SEED, makeSyntheticRuleSet };
 
 export const ICC_SHAPE_CONFIG: ShapeConfig = shapeConfigFromRuleSet(ICC_SEED);
 export const ICC_V8_CONFIG: V8Config = v8ConfigFromRuleSet(ICC_SEED);

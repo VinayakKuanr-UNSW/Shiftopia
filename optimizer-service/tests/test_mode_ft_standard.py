@@ -37,8 +37,7 @@ from fastapi.testclient import TestClient
 
 from model_builder import (
     ExistingShiftInput,
-    FT_MIN_ORDINARY_DAY_MINUTES,
-    MAX_DAILY_MINUTES,
+    ICC_COMPLIANCE,
     OptimizerConstraints,
     SCHEDULER_MODES,
     AvailabilitySlotInput,
@@ -245,8 +244,8 @@ def test_eba_cl_35_1_c_minimum_7_6h_net_floor_and_cl_35_1_d_12h_net_ceiling():
     """EBA cl 35.1(c): FT minimum daily ordinary hours is 7.6h (456 net min).
     EBA cl 35.1(d): FT maximum daily ordinary hours is 12.0h (720 net min).
     Unpaid meal breaks (cl 36.1) do not count toward worked hours."""
-    assert FT_MIN_ORDINARY_DAY_MINUTES == 456
-    assert MAX_DAILY_MINUTES == 720
+    assert ICC_COMPLIANCE.ft_min_day_minutes == 456
+    assert ICC_COMPLIANCE.max_daily_minutes == 720
 
     # 8h gross (09:00-17:00) with 30m unpaid break = 450m net (7.5h) -> REJECTED (< 456m)
     s_too_short = make_ft_shift("s_short", "2026-06-01", "09:00", "17:00", unpaid_break_minutes=30)

@@ -47,13 +47,7 @@ from fastapi.testclient import TestClient
 from model_builder import (
     AvailabilityOverrideInput,
     AvailabilitySlotInput,
-    CASUAL_EVENT_SECURITY_MIN_ENGAGEMENT_MINUTES,
-    CASUAL_MIN_ENGAGEMENT_MINUTES,
-    CASUAL_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES,
-    CASUAL_TRAINING_MIN_ENGAGEMENT_MINUTES,
     ExistingShiftInput,
-    MAX_CASUAL_DAILY_ENGAGEMENTS,
-    MAX_DAILY_MINUTES,
     OptimizerConstraints,
     OptimizerInput,
     ScheduleModelBuilder,

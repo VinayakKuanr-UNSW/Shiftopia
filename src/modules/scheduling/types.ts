@@ -288,7 +288,7 @@ export interface OptimizerStrategy {
 }
 
 export interface OptimizerConstraints {
-    min_rest_minutes?: number;       // Default 600 (10h)
+    min_rest_minutes?: number;       // V8_MIN_REST_GAP.min_minutes of the organization's rule set
     enforce_role_match?: boolean;    // Default true
     enforce_skill_match?: boolean;   // Default true
     allow_partial?: boolean;         // Default true — allow uncovered shifts
@@ -320,9 +320,15 @@ export interface OptimizerConstraints {
      * optimizer image newer than this frontend still prices as before.
      */
     pricing_policy?: SolverPricingPolicy | null;
+    /**
+     * The organization's compliance rule set as the solver reads it
+     * (CompliancePolicyReq). Omitted ⇒ the solver's ICC Sydney EA 2025 defaults,
+     * the one ICC default left outside the seed; the AutoScheduler always sends it.
+     */
+    compliance_policy?: SolverCompliancePolicy | null;
 }
 
-/** Numeric loadings and thresholds the solver reads (mirrors PricingPolicyReq in ortools_runner.py). */
+/** Numeric loadings the solver prices with (mirrors PricingPolicyReq in ortools_runner.py). Pay only. */
 export interface SolverPricingPolicy {
     casual_loading: number;
     saturday_loading: number;
@@ -334,12 +340,46 @@ export interface SolverPricingPolicy {
     overtime_first_hours: number;
     overtime_first_multiplier: number;
     overtime_after_multiplier: number;
-    ordinary_daily_cap_hours: number;
-    security_ordinary_cap_hours: number;
+}
+
+/**
+ * The compliance thresholds the solver enforces (mirrors CompliancePolicyReq in
+ * ortools_runner.py), each from a rule in the organization's rule set.
+ */
+export interface SolverCompliancePolicy {
+    multi_hire_min_rest_minutes: number;
+    ord_avg_cycle_weeks: number;
+    ord_avg_weekly_limit_hours: number;
+    security_ord_avg_cycle_weeks: number;
+    security_ord_avg_weekly_limit_hours: number;
+    max_daily_minutes: number;
+    security_max_daily_minutes: number;
+    max_shift_minutes: number;
+    security_max_shift_minutes: number;
+    split_shift_spread_minutes: number;
+    casual_security_spread_minutes: number;
+    casual_security_min_engagement_minutes: number;
+    casual_max_daily_engagements: number;
+    split_shift_max_gap_minutes: number;
+    daily_meal_break_threshold_minutes: number;
+    daily_meal_break_min_minutes: number;
+    ft_min_day_minutes: number;
     min_engagement_minutes: number;
     min_engagement_sunday_minutes: number;
-    min_engagement_public_holiday_minutes: number;
     min_engagement_training_minutes: number;
+    min_engagement_public_holiday_minutes: number;
+    max_workdays_in_window: number;
+    workdays_window_days: number;
+    max_consecutive_days_flexi_pt: number;
+    /** Condition 8105. An employee's own `visa_limit` overrides it. */
+    student_visa_max_minutes: number;
+    student_visa_window_days: number;
+    /**
+     * Sch 3 §5.3(e) casual EVENT security floor. No rule carries it, so no rule
+     * set can: the controller never sends it and the solver keeps its own
+     * default (things-we-flag). Declared so the wire contract stays one list.
+     */
+    casual_event_security_min_engagement_minutes?: number;
 }
 
 export interface OptimizeRequest {

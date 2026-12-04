@@ -6,7 +6,7 @@
  * is refused, never priced at ICC Sydney's rates.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ICC_SEED } from '@/modules/compliance/testing';
+import { ICC_SEED, makeSyntheticRuleSet } from '@/modules/compliance/testing';
 
 const h = vi.hoisted(() => ({ fetchCards: vi.fn() }));
 
@@ -39,7 +39,7 @@ vi.mock('@/modules/rosters/services/fairnessLedger.service', () => ({
     fairnessLedgerService: { getStandingsWithStatus: vi.fn() },
 }));
 
-import { AutoSchedulerController, solverPricingPolicy } from '../auto-scheduler.controller';
+import { AutoSchedulerController, solverCompliancePolicy, solverPricingPolicy } from '../auto-scheduler.controller';
 import type { EmployeeMeta, ShiftMeta } from '../optimizer/solution-parser';
 import { optimizerClient } from '@/modules/scheduling/optimizer/optimizer.client';
 import { ICC_SYDNEY_EA_LOADINGS } from '@/modules/rosters/domain/projections/utils/cost/loadings';
@@ -107,9 +107,6 @@ describe('the solver prices from the organization\'s card', () => {
             casual_loading: 0.25, saturday_loading: 0.25, sunday_loading: 0.5, public_holiday_loading: 1.5,
             night_loading_mon_thu: 0.2, night_loading_fri: 0.25, night_loading_sat_sun: 0.5,
             overtime_first_hours: 3, overtime_first_multiplier: 1.5, overtime_after_multiplier: 2,
-            ordinary_daily_cap_hours: 12, security_ordinary_cap_hours: 12,
-            min_engagement_minutes: 180, min_engagement_sunday_minutes: 240,
-            min_engagement_public_holiday_minutes: 240, min_engagement_training_minutes: 120,
         });
     });
 
@@ -156,62 +153,99 @@ describe('a card without the employee\'s level', () => {
     });
 });
 
-describe('operational thresholds and holiday jurisdiction flow end-to-end', () => {
-    it('a card\'s 10h daily cap blocks an 11h shift in V8 validation and greedy fallback', async () => {
-        const cap10: PricedCard = {
-            ...CUSTOM,
-            loadings: { ...CUSTOM.loadings, ordinaryDailyCapHours: 10 },
-        };
-        const shift11h: ShiftMeta = {
-            ...shift('s11', '2027-05-03'),
-            start_time: '07:00', end_time: '18:30', unpaid_break_minutes: 30,
-        };
-        const proposed11h = {
-            status: 'OPTIMAL',
-            assignments: [{ shift_id: 's11', employee_id: 'emp-ft', cost: 440, employment_type: 'FT' }],
-            unassigned_shift_ids: [], solve_time_ms: 1, objective_value: 0, metrics: {},
-        };
-
-        // Under the 12h card, the 11h proposal passes V8 validation.
-        h.fetchCards.mockResolvedValue(new Map([['org-b', [CUSTOM]]]));
-        mockOptimize.mockResolvedValueOnce(proposed11h);
-        const passRes = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
-            shifts: [shift11h], employees: [emp], mode: 'FT_STANDARD', organizationId: 'org-b',
+describe('compliance bounds come from the rule set, never the card', () => {
+    it('the solver is sent the rule set\'s rest gap and compliance policy, whatever the card says', async () => {
+        const strict = makeSyntheticRuleSet({
+            V8_MIN_REST_GAP: { params: { min_minutes: 720 } },
+            V8_MAX_DAILY_HOURS: { params: { max_minutes: 600 } },
         });
-        expect(passRes.passing).toBe(1);
-        expect(passRes.proposals).toHaveLength(1);
+        h.fetchCards.mockResolvedValue(new Map([['org-b', [CUSTOM]]]));
+        await new AutoSchedulerController().run({ ruleSet: strict,
+            shifts: [shift('s0', '2027-05-03')], employees: [emp], mode: 'FT_STANDARD', organizationId: 'org-b',
+        });
+        const req = mockOptimize.mock.calls[0][0];
+        expect(req.constraints.min_rest_minutes).toBe(720);
+        expect(req.constraints.compliance_policy).toEqual(solverCompliancePolicy(strict));
+        expect(req.constraints.compliance_policy.max_daily_minutes).toBe(600);
+        // Pay only: no compliance threshold rides on the card's policy any more.
+        expect(Object.keys(req.constraints.pricing_policy)).not.toContain('ordinary_daily_cap_hours');
+        expect(Object.keys(req.constraints.pricing_policy)).not.toContain('min_engagement_minutes');
+    });
 
-        // Under the 10h card, V8 blocks the 11h proposal and the hard gate moves it to uncovered.
+    it('ICC\'s set sends ICC\'s figures — the solver\'s old defaults', async () => {
+        await run(undefined);
+        const req = mockOptimize.mock.calls[0][0];
+        expect(req.constraints.min_rest_minutes).toBe(600);
+        expect(req.constraints.compliance_policy).toEqual({
+            multi_hire_min_rest_minutes: 480,
+            ord_avg_cycle_weeks: 4, ord_avg_weekly_limit_hours: 38,
+            security_ord_avg_cycle_weeks: 8, security_ord_avg_weekly_limit_hours: 42,
+            max_daily_minutes: 720, security_max_daily_minutes: 720,
+            max_shift_minutes: 720, security_max_shift_minutes: 720,
+            split_shift_spread_minutes: 720, casual_security_spread_minutes: 720,
+            casual_security_min_engagement_minutes: 180, casual_max_daily_engagements: 2,
+            split_shift_max_gap_minutes: 180,
+            daily_meal_break_threshold_minutes: 300, daily_meal_break_min_minutes: 30,
+            ft_min_day_minutes: 456,
+            min_engagement_minutes: 180, min_engagement_sunday_minutes: 240,
+            min_engagement_training_minutes: 120, min_engagement_public_holiday_minutes: 240,
+            max_workdays_in_window: 20, workdays_window_days: 28, max_consecutive_days_flexi_pt: 10,
+            student_visa_max_minutes: 2880, student_visa_window_days: 14,
+        });
+    });
+
+    const shift11h: ShiftMeta = {
+        ...shift('s11', '2027-05-03'),
+        start_time: '07:00', end_time: '18:30', unpaid_break_minutes: 30,
+    };
+    const proposed11h = {
+        status: 'OPTIMAL',
+        assignments: [{ shift_id: 's11', employee_id: 'emp-ft', cost: 440, employment_type: 'FT' }],
+        unassigned_shift_ids: [], solve_time_ms: 1, objective_value: 0, metrics: {},
+    };
+    const infeasible = {
+        status: 'INFEASIBLE', assignments: [], unassigned_shift_ids: ['s11'], solve_time_ms: 1, objective_value: 0, metrics: {},
+    };
+    const run11h = (ruleSet: typeof ICC_SEED) => new AutoSchedulerController().run({ ruleSet,
+        shifts: [shift11h], employees: [emp], mode: 'FT_STANDARD', organizationId: 'org-b',
+    });
+
+    it('a card\'s 10h overtime threshold does not block an 11h shift', async () => {
+        // The card says where overtime starts. It used to be read as the most
+        // anyone may work, so an organization's pay terms vetoed lawful shifts.
+        const cap10: PricedCard = { ...CUSTOM, loadings: { ...CUSTOM.loadings, ordinaryDailyCapHours: 10 } };
         h.fetchCards.mockResolvedValue(new Map([['org-b', [cap10]]]));
+
+        mockOptimize.mockResolvedValueOnce(proposed11h);
+        const validated = await run11h(ICC_SEED);
+        expect(validated.passing).toBe(1);
+
+        mockOptimize.mockResolvedValue(infeasible);
+        const fallback = await run11h(ICC_SEED);
+        expect(fallback.usedFallback).toBe(true);
+        expect(fallback.passing).toBe(1);
+    });
+
+    it('a rule set\'s 10h daily maximum blocks an 11h shift in V8 validation and greedy fallback', async () => {
+        const max10 = makeSyntheticRuleSet({ V8_MAX_DAILY_HOURS: { params: { max_minutes: 600 } } });
+        h.fetchCards.mockResolvedValue(new Map([['org-b', [CUSTOM]]]));
+
         mockOptimize
             .mockResolvedValueOnce(proposed11h)
             .mockResolvedValueOnce({ status: 'OPTIMAL', assignments: [], unassigned_shift_ids: ['s11'], solve_time_ms: 1, objective_value: 0, metrics: {} });
-        const failRes = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
-            shifts: [shift11h], employees: [emp], mode: 'FT_STANDARD', organizationId: 'org-b',
-        });
-        expect(failRes.passing).toBe(0);
-        expect(failRes.proposals).toHaveLength(0);
-        expect(failRes.uncoveredV8ShiftIds).toContain('s11');
+        const validated = await run11h(max10);
+        expect(validated.passing).toBe(0);
+        expect(validated.uncoveredV8ShiftIds).toContain('s11');
 
-        // Greedy fallback (INFEASIBLE) also rejects the 11h shift under the 10h card (and accepts under 12h).
-        mockOptimize.mockResolvedValue({
-            status: 'INFEASIBLE', assignments: [], unassigned_shift_ids: ['s11'], solve_time_ms: 1, objective_value: 0, metrics: {},
-        });
-        const fbFail = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
-            shifts: [shift11h], employees: [emp], mode: 'FT_STANDARD', organizationId: 'org-b',
-        });
-        expect(fbFail.usedFallback).toBe(true);
-        expect(fbFail.passing).toBe(0);
-        expect(fbFail.uncoveredV8ShiftIds).toContain('s11');
-
-        h.fetchCards.mockResolvedValue(new Map([['org-b', [CUSTOM]]]));
-        const fbPass = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
-            shifts: [shift11h], employees: [emp], mode: 'FT_STANDARD', organizationId: 'org-b',
-        });
-        expect(fbPass.usedFallback).toBe(true);
-        expect(fbPass.passing).toBe(1);
+        mockOptimize.mockResolvedValue(infeasible);
+        const fallback = await run11h(max10);
+        expect(fallback.usedFallback).toBe(true);
+        expect(fallback.passing).toBe(0);
+        expect(fallback.uncoveredV8ShiftIds).toContain('s11');
     });
+});
 
+describe('holiday jurisdiction flows end-to-end', () => {
     it('optimizer shift holiday flags follow the organization\'s jurisdiction (Ekka in Brisbane, not Sydney)', async () => {
         vi.setSystemTime(new Date('2026-08-01T00:00:00Z'));
         const bneCard: PricedCard = { ...CUSTOM, validFrom: '2026-01-01', jurisdiction: 'AU-QLD-BNE' };
