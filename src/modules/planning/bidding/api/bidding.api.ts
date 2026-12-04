@@ -23,33 +23,6 @@ const SELECT_WINNER_REFUSALS: Record<string, string> = {
 
 export const biddingApi = {
     /**
-     * Fetch all bids (MANAGER VIEW dashboard)
-     */
-    async getAllBids(): Promise<Bid[]> {
-        const { data, error } = await supabase
-            .from('shift_bids')
-            .select(`
-                *,
-                shift:shifts(
-                    *,
-                    shift_subgroup:shift_subgroups(id, name, group_id, shift_groups(id, name, color))
-                ),
-                employee:profiles!shift_bids_employee_id_fkey(id, first_name, last_name, email)
-            `)
-            .order('created_at', { ascending: false });
-
-        if (error) {
-            console.error('Error fetching all bids:', error);
-            throw error;
-        }
-
-        return (data || []).map((row: any) => ({
-            ...row,
-            employee_name: row.employee ? `${row.employee.first_name} ${row.employee.last_name}` : 'Unknown'
-        })) as Bid[];
-    },
-
-    /**
      * Fetch all shifts that are currently open for bidding (EMPLOYEE VIEW)
      * Enforces Access Control: Org -> Dept -> SubDept
      */

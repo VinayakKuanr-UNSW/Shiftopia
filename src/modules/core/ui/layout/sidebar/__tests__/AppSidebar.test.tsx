@@ -1,11 +1,21 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AppSidebar from '../AppSidebar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+const planningMocks = vi.hoisted(() => ({
+  getMyBids: vi.fn(),
+}));
+
+vi.mock('@/modules/planning', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/modules/planning')>();
+  return { ...actual, biddingApi: { ...actual.biddingApi, getMyBids: planningMocks.getMyBids } };
+});
+
 const authMocks = vi.hoisted(() => ({
   user: {
+    id: 'emp-1',
     fullName: 'Jane Doe',
     avatar: null,
     systemRole: 'Team Member',
@@ -157,6 +167,26 @@ describe('AppSidebar', () => {
     // Collapsed search icon button is present
     const searchBtn = screen.getByRole('button', { name: /search navigation/i });
     expect(searchBtn).toBeInTheDocument();
+  });
+
+  it('prefetches My Bids under the query key the My Bids page reads', async () => {
+    // EmployeeBids.page reads ['myBids', userId]; a prefetch under any other
+    // key is a wasted request the page never uses.
+    const bids = [{ id: 'bid-1', shift_id: 'shift-1', employee_id: 'emp-1', status: 'pending', created_at: '' }];
+    planningMocks.getMyBids.mockResolvedValue(bids);
+    const queryClient = createTestQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/my-roster']}>
+          <AppSidebar />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    fireEvent.mouseEnter(screen.getByText('My Bids').closest('a')!);
+
+    await waitFor(() => expect(queryClient.getQueryData(['myBids', 'emp-1'])).toEqual(bids));
+    expect(planningMocks.getMyBids).toHaveBeenCalledWith('emp-1');
   });
 
   it('opens quick search dialog when clicking search button', () => {

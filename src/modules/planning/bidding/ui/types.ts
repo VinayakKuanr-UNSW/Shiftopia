@@ -61,7 +61,7 @@ export interface BidData {
     unpaidBreak: number;
     netLength: number;
     remunerationLevel: string;
-    status: 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'expired' | 'cancelled' | 'selected';
+    status: 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'expired' | 'cancelled';
     bidTime: string;
     notes: string | null;
     groupId?: string | null;

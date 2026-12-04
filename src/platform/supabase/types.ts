@@ -2327,48 +2327,6 @@ export type Database = {
           },
         ]
       }
-      employee_suitability_scores: {
-        Row: {
-          attendance_score: number | null
-          availability_adherence: number | null
-          cancellation_penalty: number | null
-          created_at: string | null
-          employee_id: string
-          id: string
-          last_calculated_at: string | null
-          overall_score: number | null
-          skill_match_score: number | null
-          swap_reliability: number | null
-          updated_at: string | null
-        }
-        Insert: {
-          attendance_score?: number | null
-          availability_adherence?: number | null
-          cancellation_penalty?: number | null
-          created_at?: string | null
-          employee_id: string
-          id?: string
-          last_calculated_at?: string | null
-          overall_score?: number | null
-          skill_match_score?: number | null
-          swap_reliability?: number | null
-          updated_at?: string | null
-        }
-        Update: {
-          attendance_score?: number | null
-          availability_adherence?: number | null
-          cancellation_penalty?: number | null
-          created_at?: string | null
-          employee_id?: string
-          id?: string
-          last_calculated_at?: string | null
-          overall_score?: number | null
-          skill_match_score?: number | null
-          swap_reliability?: number | null
-          updated_at?: string | null
-        }
-        Relationships: []
-      }
       event_tags: {
         Row: {
           category: string | null
@@ -3778,70 +3736,36 @@ export type Database = {
       }
       shift_bids: {
         Row: {
-          allocation_reason: string | null
-          bid_priority: number | null
-          bid_rank: number | null
           created_at: string
           employee_id: string
-          hours_limit_valid: boolean | null
           id: string
           notes: string | null
-          rest_period_valid: boolean | null
-          reviewed_at: string | null
-          reviewed_by: string | null
           shift_id: string
-          skill_match_percentage: number | null
           status: string
-          suitability_score: number | null
           updated_at: string
         }
         Insert: {
-          allocation_reason?: string | null
-          bid_priority?: number | null
-          bid_rank?: number | null
           created_at?: string
           employee_id: string
-          hours_limit_valid?: boolean | null
           id?: string
           notes?: string | null
-          rest_period_valid?: boolean | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
           shift_id: string
-          skill_match_percentage?: number | null
           status?: string
-          suitability_score?: number | null
           updated_at?: string
         }
         Update: {
-          allocation_reason?: string | null
-          bid_priority?: number | null
-          bid_rank?: number | null
           created_at?: string
           employee_id?: string
-          hours_limit_valid?: boolean | null
           id?: string
           notes?: string | null
-          rest_period_valid?: boolean | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
           shift_id?: string
-          skill_match_percentage?: number | null
           status?: string
-          suitability_score?: number | null
           updated_at?: string
         }
         Relationships: [
           {
             foreignKeyName: "shift_bids_employee_id_fkey"
             columns: ["employee_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shift_bids_reviewed_by_fkey"
-            columns: ["reviewed_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -7947,8 +7871,6 @@ export type Database = {
         | "late_out"
         | "missing"
       availability_type: "available" | "unavailable" | "preferred" | "limited"
-      bid_status: "pending" | "accepted" | "rejected" | "withdrawn"
-      bidding_priority: "normal" | "urgent" | "critical"
       broadcast_priority: "low" | "normal" | "high" | "urgent"
       broadcast_status: "draft" | "scheduled" | "sent" | "cancelled"
       bulk_operation_status: "running" | "completed" | "failed"
@@ -8245,8 +8167,6 @@ export const Constants = {
         "missing",
       ],
       availability_type: ["available", "unavailable", "preferred", "limited"],
-      bid_status: ["pending", "accepted", "rejected", "withdrawn"],
-      bidding_priority: ["normal", "urgent", "critical"],
       broadcast_priority: ["low", "normal", "high", "urgent"],
       broadcast_status: ["draft", "scheduled", "sent", "cancelled"],
       bulk_operation_status: ["running", "completed", "failed"],
