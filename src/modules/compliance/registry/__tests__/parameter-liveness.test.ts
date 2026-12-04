@@ -265,7 +265,9 @@ const CASES: LivenessCase[] = [
 
 /** Parameters no TS engine reads, and why. */
 const NOT_IN_TS: Record<string, string> = {
-    'FT_ONE_SHIFT_PER_DAY.max_shifts': 'enforced by the database only (plan, step 7)',
+    // trg_shift_ft_one_per_day reads it (20261204180000); its dry run is the liveness proof
+    // (max_shifts 2 accepts a second same-day shift ICC refuses), pinned in db-only-rules.test.ts.
+    'FT_ONE_SHIFT_PER_DAY.max_shifts': 'enforced by the database only',
 };
 
 /** Parameters applied by a caller rather than a rule; each has its own test below. */
