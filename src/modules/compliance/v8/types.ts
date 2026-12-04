@@ -244,6 +244,8 @@ export interface V8Config {
      */
     min_rest_gap_minutes:   number;
     standard_rest_gap_minutes: number;
+    /** V8_MIN_REST_GAP — the reduced break an employee may agree to in writing (ICC cl 40.2). */
+    agreement_rest_gap_minutes: number;
     /** V8_MIN_REST_GAP — the reduced break that applies to multi-hire engagements (ICC cl 40.3). */
     multi_hire_min_rest_minutes: number;
     /**

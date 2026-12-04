@@ -642,7 +642,7 @@ export function useShiftFormOrchestrator({
         candidate_is_training: watchIsTraining || false,
         student_visa_enforcement: studentVisaEnforcement,
         // ICC EBA cl. 40.2: 8h cross-day break by written agreement, else 10h.
-        rest_gap_hours: restGapAgreement8h ? 8 : 10,
+        rest_gap_agreement: restGapAgreement8h,
         // Contract type hydrates split-shift (PT/flexi) + ord-hours rules.
         employee_context: { contract_type: contractType },
     }), [watchEmployeeId, watchStart, watchEnd, watchShiftDate, unpaidBreak, watchPaidBreak, resolvedBreaks, isTemplateMode, employeeExistingShifts, watchTimezone, existingShift?.id, watchV8RoleId, watchSkills, watchLicenses, watchIsTraining, studentVisaEnforcement, restGapAgreement8h, contractType, shiftOrgId]);

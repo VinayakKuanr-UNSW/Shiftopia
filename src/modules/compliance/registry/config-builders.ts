@@ -108,6 +108,7 @@ export function v8ConfigFromRuleSet(input: ComplianceRuleSet | null | undefined)
         // rest rule reads the difference as "relaxed".
         min_rest_gap_minutes: restGap.min_minutes,
         standard_rest_gap_minutes: restGap.min_minutes,
+        agreement_rest_gap_minutes: restGap.agreement_min_minutes,
         multi_hire_min_rest_minutes: restGap.multi_hire_min_minutes,
         max_workdays_in_window: workdays.max_workdays,
         workdays_window_days: workdays.window_days,

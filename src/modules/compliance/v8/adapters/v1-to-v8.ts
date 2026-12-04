@@ -77,10 +77,10 @@ export async function runV8Compliance(
         });
     }
 
-    // 3. Run V8 — honour the configurable cross-day rest gap (clause 40.2:
-    // 8h by written agreement). Absent → the rule set's gap.
+    // 3. Run V8 — an employee with a written rest-gap agreement gets the rule
+    // set's reduced break between days; everyone else the set's standard one.
     const engine = new V8Engine(
-        input.rest_gap_hours ? { ...config, min_rest_gap_minutes: input.rest_gap_hours * 60 } : config,
+        input.rest_gap_agreement ? { ...config, min_rest_gap_minutes: config.agreement_rest_gap_minutes } : config,
     );
     const v8Result = engine.evaluate(employee, v8Shifts);
 

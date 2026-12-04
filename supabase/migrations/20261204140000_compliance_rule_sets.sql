@@ -492,7 +492,7 @@ VALUES
     ('10000000-0000-4000-8000-000000000001'::uuid, 'V8_QUALIFICATIONS', true, 'BLOCKING', '{}'::jsonb, 'ICC EBA cl 66 / cl 67'),
     ('10000000-0000-4000-8000-000000000001'::uuid, 'V8_QUALIFICATION_EXPIRED', true, 'BLOCKING', '{}'::jsonb, 'ICC EBA cl 66 / cl 67'),
     ('10000000-0000-4000-8000-000000000001'::uuid, 'V8_EMPLOYMENT_TARGET', true, 'BLOCKING', '{}'::jsonb, ''),
-    ('10000000-0000-4000-8000-000000000001'::uuid, 'V8_MIN_REST_GAP', true, 'BLOCKING', '{"min_minutes":600,"multi_hire_min_minutes":480}'::jsonb, 'ICC EBA cl 40.1'),
+    ('10000000-0000-4000-8000-000000000001'::uuid, 'V8_MIN_REST_GAP', true, 'BLOCKING', '{"agreement_min_minutes":480,"min_minutes":600,"multi_hire_min_minutes":480}'::jsonb, 'ICC EBA cl 40.1'),
     ('10000000-0000-4000-8000-000000000001'::uuid, 'V8_MAX_DAILY_HOURS', true, 'BLOCKING', '{"max_minutes":720,"security_max_minutes":720}'::jsonb, 'ICC EBA cl 35.1(d)'),
     ('10000000-0000-4000-8000-000000000001'::uuid, 'V8_SPLIT_SHIFT_SPREAD', true, 'BLOCKING', '{"max_spread_minutes":720}'::jsonb, 'ICC EBA cl 39.2'),
     ('10000000-0000-4000-8000-000000000001'::uuid, 'V8_CASUAL_SECURITY_SPREAD', true, 'BLOCKING', '{"max_spread_minutes":720}'::jsonb, 'ICC EBA Sch 3 §5.3(g)'),

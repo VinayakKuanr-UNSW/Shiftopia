@@ -59,6 +59,8 @@ export interface ComplianceThresholds {
     minEngagementPublicHolidayMinutes?: number;
     minEngagementTrainingMinutes?: number;
     restGapHours?: number;
+    /** The employee's written rest-gap agreement: use the rule set's reduced break. */
+    restGapAgreement?: boolean;
     averagingCycleWeeks?: number;
     studentVisaEnforcement?: boolean;
     publicHolidayDates?: string[];

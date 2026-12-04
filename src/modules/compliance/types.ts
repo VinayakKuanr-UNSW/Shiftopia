@@ -71,9 +71,9 @@ export interface ComplianceCheckInput {
         contracted_weekly_hours?: number;
     };
 
-    // Rule 10 – Rest Gap configuration
-    // Minimum rest hours between shifts (default 10; relaxed mode allows 8)
-    rest_gap_hours?: number;
+    // Rule 10 – Rest Gap: the employee has agreed in writing to the rule set's
+    // reduced break between days (V8_MIN_REST_GAP.agreement_min_minutes).
+    rest_gap_agreement?: boolean;
 
     // Rule 9 – Ordinary Hours Averaging cycle length (default 4 weeks)
     averaging_cycle_weeks?: 1 | 2 | 3 | 4;

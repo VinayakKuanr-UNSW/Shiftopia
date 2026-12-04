@@ -232,6 +232,7 @@ function thresholdsToSolverConfig(
     if (thresholds?.ordinaryDailyCapHours != null) cfg.max_daily_hours = thresholds.ordinaryDailyCapHours;
     if (thresholds?.securityOrdinaryCapHours != null) cfg.security_max_daily_hours = thresholds.securityOrdinaryCapHours;
     if (thresholds?.restGapHours != null) cfg.rest_gap_hours = thresholds.restGapHours;
+    else if (thresholds?.restGapAgreement) cfg.rest_gap_hours = v8Config.agreement_rest_gap_minutes / 60;
     if (thresholds?.averagingCycleWeeks != null) cfg.averaging_cycle_weeks = thresholds.averagingCycleWeeks;
     if (thresholds?.studentVisaEnforcement != null) cfg.student_visa_enforcement = thresholds.studentVisaEnforcement;
     if (thresholds?.publicHolidayDates != null) cfg.public_holiday_dates = thresholds.publicHolidayDates;

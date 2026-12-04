@@ -51,7 +51,7 @@ export function useComplianceRunner({
                 engineOverride: 'swap-engine',
                 actionTypeOverride: (input.action_type as 'add' | 'assign' | 'bid') ?? 'assign',
                 thresholds: {
-                    restGapHours: input.rest_gap_hours,
+                    restGapAgreement: input.rest_gap_agreement,
                     averagingCycleWeeks: input.averaging_cycle_weeks,
                     studentVisaEnforcement: input.student_visa_enforcement,
                     publicHolidayDates: input.public_holiday_dates,

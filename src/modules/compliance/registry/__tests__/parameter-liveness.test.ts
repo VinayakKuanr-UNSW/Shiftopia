@@ -28,6 +28,7 @@ import { studentVisaRule } from '../../v8/rules/student-visa';
 import { ordinaryHoursAvgRule } from '../../v8/rules/ordinary-hours-avg';
 import { ftDaysOffRule } from '../../v8/rules/ft-days-off';
 import { checkCompliance } from '../../api/checkCompliance';
+import { runV8Compliance } from '../../v8/adapters/v1-to-v8';
 
 type Overrides = Parameters<typeof makeSyntheticRuleSet>[0];
 
@@ -267,6 +268,9 @@ const NOT_IN_TS: Record<string, string> = {
     'FT_ONE_SHIFT_PER_DAY.max_shifts': 'enforced by the database only (plan, step 7)',
 };
 
+/** Parameters applied by a caller rather than a rule; each has its own test below. */
+const OWN_TEST = ['V8_MIN_REST_GAP.agreement_min_minutes'];
+
 const verdict = (hits: ReadonlyArray<{ rule_id: string; status: string }>) =>
     [...new Set(hits.map(h => `${h.rule_id}:${h.status}`))].sort();
 
@@ -274,7 +278,7 @@ describe('every rule-set parameter is live in the TS engines', () => {
     it('has a case for every seeded parameter', () => {
         const seeded = Object.entries(ICC_SEED.rules).flatMap(([id, entry]) =>
             Object.keys(entry.params).map(p => `${id}.${p}`));
-        const covered = new Set([...CASES.map(c => c.param), ...Object.keys(NOT_IN_TS)]);
+        const covered = new Set([...CASES.map(c => c.param), ...Object.keys(NOT_IN_TS), ...OWN_TEST]);
         expect(seeded.filter(p => !covered.has(p))).toEqual([]);
         expect([...covered].filter(p => !seeded.includes(p))).toEqual([]);
     });
@@ -289,6 +293,29 @@ describe('every rule-set parameter is live in the TS engines', () => {
         expect(after).not.toEqual(before);
         const onlyOne = [...before, ...after].filter(v => before.includes(v) !== after.includes(v));
         expect(onlyOne.some(v => v.startsWith(`${c.ruleId}:`))).toBe(true);
+    });
+});
+
+describe('V8_MIN_REST_GAP.agreement_min_minutes', () => {
+    // 9h between days: under ICC's 10h standard, within its 8h agreed break.
+    const restGap = (ruleSet: ComplianceRuleSet, agreement: boolean) => runV8Compliance(
+        {
+            employee_id: 'emp-1',
+            action_type: 'assign',
+            existing_shifts: [{ shift_date: MON, start_time: '09:00', end_time: '17:00' }],
+            candidate_shift: { shift_date: TUE, start_time: '02:00', end_time: '08:00' },
+            rest_gap_agreement: agreement,
+        },
+        v8ConfigFromRuleSet(ruleSet),
+        employee(),
+    ).then(r => r.results.some(h => h.rule_id === 'V8_MIN_REST_GAP'));
+
+    it('a written agreement applies the set\'s reduced break, and changing it changes the verdict', async () => {
+        const longerAgreed = makeSyntheticRuleSet({ V8_MIN_REST_GAP: { params: { agreement_min_minutes: 570 } } });
+
+        expect(await restGap(ICC_SEED, false)).toBe(true);
+        expect(await restGap(ICC_SEED, true)).toBe(false);
+        expect(await restGap(longerAgreed, true)).toBe(true);
     });
 });
 

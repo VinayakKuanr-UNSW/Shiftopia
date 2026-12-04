@@ -229,6 +229,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         tier: ruleTier('V8_MIN_REST_GAP'),
         params: {
             min_minutes: 600,
+            agreement_min_minutes: 480, // cl 40.2, by written agreement
             multi_hire_min_minutes: 480, // cl 40.3
         },
         citation: 'ICC EBA cl 40.1',

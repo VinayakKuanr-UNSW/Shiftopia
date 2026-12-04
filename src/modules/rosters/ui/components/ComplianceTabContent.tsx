@@ -126,12 +126,12 @@ export function ComplianceTabContent({
     // ICC EBA cl. 40.2 — 8h cross-day break by written agreement. DB-driven
     // (per-employee) and read-only here, mirroring student-visa enforcement.
     const restGapAgreement8h = useMemo(
-        () => (buildComplianceInput().rest_gap_hours ?? 10) === 8,
+        () => buildComplianceInput().rest_gap_agreement ?? false,
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [buildComplianceInput]
     );
 
-    // Compliance input already carries rest_gap_hours (from the DB-driven
+    // Compliance input already carries rest_gap_agreement (from the DB-driven
     // agreement flag) and student_visa_enforcement — pass it through as-is.
     const buildInput = useCallback((): ComplianceCheckInput => ({
         ...buildComplianceInput(),
