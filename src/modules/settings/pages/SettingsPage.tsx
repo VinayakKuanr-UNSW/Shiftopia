@@ -22,6 +22,7 @@ import i18n from '@/platform/i18n';
 import { BiometricToggle } from '@/modules/settings/ui/components/BiometricToggle';
 import { NotificationToggle } from '@/modules/settings/ui/components/NotificationToggle';
 import { GroupsSettings } from '@/modules/shift-groups/ui/GroupsSettings';
+import { ComplianceRuleSetsSettings } from '@/modules/compliance/ui';
 
 
 /* ============================================================
@@ -589,6 +590,9 @@ const SettingsPage: React.FC = () => {
             </TabsContent>
             <TabsContent value="groups">
               <GroupsSettings />
+            </TabsContent>
+            <TabsContent value="compliance">
+              <ComplianceRuleSetsSettings />
             </TabsContent>
 
             {/* Static placeholders for pending features */}
