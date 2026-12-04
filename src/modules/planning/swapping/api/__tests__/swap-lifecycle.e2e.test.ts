@@ -108,9 +108,9 @@ const SHIFT_B = '22222222-2222-4222-8222-222222222222'; // peer's offered shift
 const SWAP_ID = '33333333-3333-4333-8333-333333333333';
 const OFFER_ID = '44444444-4444-4444-8444-444444444444';
 
-// §9 time lock is 4h — a shift a week out is safely unlocked; yesterday is locked.
+// §9 time lock is the shift's start — a shift a week out is safely unlocked.
 const FUTURE_DATE = format(addDays(new Date(), 7), 'yyyy-MM-dd');
-const PAST_DATE   = format(addDays(new Date(), -1), 'yyyy-MM-dd');
+const ORG_ID = '55555555-5555-4555-8555-555555555555';
 
 const futureShiftA = { id: SHIFT_A, shift_date: FUTURE_DATE, start_time: '09:00', end_time: '17:00', unpaid_break_minutes: 0, version: 7 };
 const futureShiftB = { id: SHIFT_B, shift_date: FUTURE_DATE, start_time: '10:00', end_time: '18:00', unpaid_break_minutes: 0 };
@@ -135,16 +135,14 @@ beforeEach(() => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe('initiate swap — createSwapRequest', () => {
-    it('creates an OPEN request atomically via sm_create_swap_request and returns the row', async () => {
-        const swapRow = { id: SWAP_ID, status: 'OPEN', requester_shift_id: SHIFT_A, requester_id: EMP_A };
+    it('creates an OPEN request atomically via sm_create_swap_request — one round trip', async () => {
         h.rpc.fn = vi.fn(async () => ({ data: { success: true, swap_id: SWAP_ID }, error: null }));
-        h.enqueue(
-            { data: { shift_date: FUTURE_DATE, start_time: '09:00' }, error: null }, // client time-lock fetch
-            { data: swapRow, error: null },                                          // shift_swaps select → single
-        );
 
-        const result = await swapsApi.createSwapRequest(SHIFT_A, EMP_A, null, 'family thing');
-        expect(result.status).toBe('OPEN');
+        const result = await swapsApi.createSwapRequest(SHIFT_A, null, 'family thing');
+        expect(result).toEqual({ id: SWAP_ID });
+        // No client pre-read of the shift and no re-read of the new row: the RPC
+        // checks the start lock and nothing reads the created row.
+        expect(h.ops).toHaveLength(0);
 
         // The insert (shift_swaps OPEN + expires_at trigger) and the shift flip to
         // TradeRequested (S4 → S6) now happen server-side in ONE transaction — the
@@ -156,11 +154,12 @@ describe('initiate swap — createSwapRequest', () => {
         }));
     });
 
-    it('§9 time lock: refuses to initiate on a shift starting < 4h away', async () => {
-        h.enqueue({ data: { shift_date: PAST_DATE, start_time: '09:00' }, error: null });
+    it('§9 time lock: surfaces the server refusal for a shift that has started', async () => {
+        h.rpc.fn = vi.fn(async () => ({
+            data: { success: false, code: 'TIME_LOCKED', error: 'Time locked: shift has already started' }, error: null,
+        }));
 
-        await expect(swapsApi.createSwapRequest(SHIFT_A, EMP_A)).rejects.toThrow(/Time locked/);
-        expect(h.rpc.fn).not.toHaveBeenCalled(); // client pre-check fails — RPC never reached
+        await expect(swapsApi.createSwapRequest(SHIFT_A)).rejects.toThrow(/Time locked/);
     });
 });
 
@@ -309,27 +308,27 @@ describe('manager approves — approveSwapRequest', () => {
         created_at: '2026-07-01T00:00:00Z',
         updated_at: '2026-07-01T01:00:00Z',
         requester_shift: { ...futureShiftA },
-        target_shift: null,
+        target_shift: { ...futureShiftB },
         requested_by: { id: EMP_A, first_name: 'Req', last_name: 'User' },
         swap_with: { id: EMP_B, first_name: 'Peer', last_name: 'User' },
         swap_offers: [],
     };
-    const selectedOfferRow = {
-        id: OFFER_ID, swap_request_id: SWAP_ID, offerer_id: EMP_B,
-        offered_shift_id: SHIFT_B, status: 'SELECTED',
-        offered_shift: { ...futureShiftB },
-    };
 
     it('re-verifies compliance then routes through gateway op approve_trade (version-CAS)', async () => {
-        h.enqueue(
-            { data: managerPendingRow, error: null }, // getSwapById
-            { data: selectedOfferRow, error: null },  // best-effort offer fetch (maybeSingle)
-        );
+        h.enqueue({ data: managerPendingRow, error: null }); // getSwapById — the only read
 
         await swapsApi.approveSwapRequest(SWAP_ID);
 
-        // Compliance re-verified at approval time (not just at accept time)
+        // Compliance re-verified at approval time (not just at accept time),
+        // with the offered shift taken from the swap row's own target_shift.
         expect(h.evaluate.fn).toHaveBeenCalledTimes(1);
+        expect(h.evaluate.fn).toHaveBeenCalledWith(expect.objectContaining({
+            partyB: expect.objectContaining({ shift_to_give: expect.objectContaining({ id: SHIFT_B }) }),
+        }));
+        expect(opsFor('swap_offers', 'select')).toHaveLength(0);
+        expect(opsFor('shifts', 'select')).toHaveLength(0);
+        // No drift snapshot: Published shifts cannot be edited (trg_shift_published_frozen).
+        expect(h.runSwapGuards.fn).toHaveBeenCalledWith(expect.not.objectContaining({ shiftSnapshot: expect.anything() }));
 
         // Gateway invocation: S7-guarded approve_trade on the requester shift,
         // version-chained off the fetched row.
@@ -355,7 +354,6 @@ describe('manager approves — approveSwapRequest', () => {
         }));
         h.enqueue(
             { data: managerPendingRow, error: null },
-            { data: selectedOfferRow, error: null },
         );
 
         await expect(swapsApi.approveSwapRequest(SWAP_ID))
@@ -369,7 +367,6 @@ describe('manager approves — approveSwapRequest', () => {
         }));
         h.enqueue(
             { data: managerPendingRow, error: null },
-            { data: selectedOfferRow, error: null },
         );
 
         await expect(swapsApi.approveSwapRequest(SWAP_ID))
@@ -436,5 +433,55 @@ describe('requester declines an offer — declineOffer', () => {
 
         expect(h.rpc.fn).toHaveBeenCalledWith('sm_decline_swap_offer', { p_offer_id: OFFER_ID });
         expect(opsFor('swap_offers', 'update')).toHaveLength(0);
+    });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 6. READ PAYLOADS — what the swap reads ask PostgREST for
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('swap reads — shift embeds', () => {
+    const selects = () => h.ops
+        .filter(o => (o.table === 'shift_swaps' || o.table === 'swap_offers') && o.method === 'select')
+        .map(o => String(o.args[0]));
+
+    it('never embed shifts(*) or a column shifts no longer has', async () => {
+        // sub_group_name was dropped from shifts on 2026-11-02 (20261102103000);
+        // naming it made PostgREST answer 400 for every read that embedded offers.
+        await swapsApi.getMySwaps(EMP_A);
+        await swapsApi.getAvailableSwaps(EMP_A, { organizationId: ORG_ID });
+        await swapsApi.getSwapById(SWAP_ID);
+        await swapsApi.fetchSwapRequests({ organizationId: ORG_ID });
+        await swapsApi.getSwapOffers(SWAP_ID);
+
+        expect(selects()).toHaveLength(6);
+        for (const s of selects()) {
+            expect(s).not.toMatch(/shifts![a-z_]+(?:!inner)?\(\s*\*/);
+            expect(s).not.toMatch(/\bsub_group_name\b/);
+        }
+    });
+
+    it('getMySwaps narrows BOTH halves to the organisation with inner joins', async () => {
+        // A filter on a non-inner embed only blanks the embed; the row still comes back.
+        await swapsApi.getMySwaps(EMP_A, { organizationId: ORG_ID });
+
+        const [requests, offers] = selects();
+        expect(requests).toContain('requester_shift:shifts!requester_shift_id!inner(');
+        expect(offers).toContain('swap_request:shift_swaps!swap_request_id!inner(');
+        expect(offers).toContain('requester_shift:shifts!requester_shift_id!inner(');
+        expect(opsFor('shift_swaps', 'eq').map(o => o.args)).toContainEqual(['requester_shift.organization_id', ORG_ID]);
+        expect(opsFor('swap_offers', 'eq').map(o => o.args)).toContainEqual(['swap_request.requester_shift.organization_id', ORG_ID]);
+    });
+
+    it('maps break minutes onto the fields the manager view reads', async () => {
+        h.enqueue({
+            data: { id: SWAP_ID, requester_shift: { ...futureShiftA, paid_break_minutes: 15, unpaid_break_minutes: 30 } },
+            error: null,
+        });
+
+        const swap: any = await swapsApi.getSwapById(SWAP_ID);
+
+        expect(swap.originalShift.paidBreakDuration).toBe(15);
+        expect(swap.originalShift.unpaidBreakDuration).toBe(30);
     });
 });

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as React from 'react';
 
 /**
- * `useSwaps` hangs FOUR read queries off one call (it was five). `ShiftDetailsDialog` is
+ * `useSwaps` hangs THREE read queries off one call (it was five). `ShiftDetailsDialog` is
  * mounted unconditionally by every My Roster calendar view (so Radix can animate
  * it open), and `CreateSwapRequestModal` calls the hook purely to get the
  * `createSwap` mutation — so simply opening My Roster fired all five, including
@@ -18,7 +18,7 @@ import * as React from 'react';
 const getMySwaps = vi.fn(async () => []);
 const getAvailableSwaps = vi.fn(async () => []);
 const fetchSwapRequests = vi.fn(async () => []);
-const getMyActiveOfferDetails = vi.fn(async () => []);
+const getMyActiveOfferDetails = vi.fn(async (): Promise<{ swap_request_id: string; offered_shift_id: string | null }[]> => []);
 const getMyActiveOffers = vi.fn(async () => []);
 
 vi.mock('../../api/swaps.api', () => ({
@@ -82,5 +82,17 @@ describe('useSwaps read-query gating', () => {
     for (const spy of allSpies) {
       expect(spy, `${spy.getMockName() || 'query'} must be gated`).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('useSwaps active offers', () => {
+  it('derives the "Already Offered" set from the offer-details query — one read, not two', async () => {
+    getMyActiveOfferDetails.mockResolvedValueOnce([{ swap_request_id: 'swap-1', offered_shift_id: 'shift-9' }]);
+
+    const { result } = renderHook(() => useSwaps(), { wrapper });
+
+    await waitFor(() => expect(result.current.myActiveOfferSwapIds.has('swap-1')).toBe(true));
+    // Both reads used the same filters; the duplicate is gone.
+    expect(getMyActiveOffers).not.toHaveBeenCalled();
   });
 });

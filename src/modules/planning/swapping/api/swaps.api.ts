@@ -8,6 +8,7 @@ import { ShiftTimeRange, swapEvaluator, runSwapGuards, SwapGuardError } from '@/
 import { fetchV8EmployeeContext, fetchEmployeeShiftsV2 } from '@/modules/compliance/employee-context';
 import type { V8ContractType } from '@/modules/compliance/v8/types';
 import type { V8OrchestratorShift } from '@/modules/compliance/v8/orchestrator/types';
+import type { Tables } from '@/platform/supabase/types';
 
 // Embedded profile columns for swap participants. Never `*`: contact and
 // personal columns (phone, date of birth, emergency contacts) are not
@@ -16,6 +17,39 @@ import type { V8OrchestratorShift } from '@/modules/compliance/v8/orchestrator/t
 const SWAP_HISTORY_WINDOW_DAYS = 30;
 const SWAP_PROFILE_COLUMNS = 'id, first_name, last_name, full_name, email, avatar_url, employment_type';
 const SWAP_SHIFT_GROUP_EMBED = 'shift_subgroup:shift_subgroups(id, name, group_id, shift_groups(id, name, color))';
+
+/**
+ * The shift columns the swap screens, the swap compliance check and the
+ * approval gateway read. Never `*` (57 columns, twice per swap plus once per
+ * offer). Typed against the generated `shifts` row, so a column the database
+ * drops is a compile error here instead of a PostgREST 400 at runtime:
+ * `sub_group_name` was dropped on 2026-11-02 and, named here as a string, it
+ * failed every swap read that embedded offers.
+ */
+const SWAP_SHIFT_FIELDS = [
+    'id', 'version', 'shift_date', 'start_time', 'end_time', 'start_at', 'end_at', 'timezone',
+    'paid_break_minutes', 'unpaid_break_minutes', 'net_length_minutes', 'scheduled_length_minutes',
+    'is_training', 'notes', 'lifecycle_status', 'subgroup_id', 'target_employment_type',
+    'organization_id', 'department_id', 'sub_department_id', 'role_id',
+    'assigned_employee_id', 'user_contract_id',
+] as const satisfies readonly (keyof Tables<'shifts'>)[];
+const SWAP_SHIFT_COLUMNS = SWAP_SHIFT_FIELDS.join(', ');
+
+/** `alias:shifts!fk(columns + relations)`; `inner` when a filter targets this embed. */
+const swapShiftEmbed = (alias: string, fk: string, inner = false): string =>
+    `${alias}:shifts!${fk}${inner ? '!inner' : ''}(${SWAP_SHIFT_COLUMNS}, roles(name, remuneration_level), ` +
+    `departments(name), sub_departments(name), organizations(name), ${SWAP_SHIFT_GROUP_EMBED})`;
+
+/**
+ * A shift_swaps row with both shifts and both people. `innerRequesterShift`
+ * when the caller filters on the requester shift: a filter on a non-inner
+ * embed only blanks the embed, and the row still comes back.
+ */
+const swapRequestSelect = (innerRequesterShift = false): string => `*,
+    ${swapShiftEmbed('requester_shift', 'requester_shift_id', innerRequesterShift)},
+    ${swapShiftEmbed('target_shift', 'target_shift_id')},
+    requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
+    swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS})`;
 
 // Audit C-4: the swap engine's SwapPartyInput.contract_type uses the
 // shorthand 'FT' | 'PT' | 'CASUAL' union; fetchV8EmployeeContext (the
@@ -84,7 +118,7 @@ const validateSwapCompliance = async (
     requesterShift: any,
     offererId: string,
     offeredShift: any,
-    options: { swapId?: string; shiftSnapshot?: Array<{ id: string; shift_date: string; start_time: string; end_time: string }> } = {}
+    options: { swapId?: string } = {}
 ) => {
     // Fetch rosters AND real employment context for BOTH parties. Audit C-4:
     // this compliance check previously never fetched contract_type/
@@ -104,12 +138,11 @@ const validateSwapCompliance = async (
         fetchV8EmployeeContext(offererId),
     ]);
 
-    // Pre-flight guards: entity validity, concurrency, locks, drift (#1, #2, #16, #20, #21)
+    // Pre-flight guards: entity validity, concurrency, active employees (#1, #16, #21, #25)
     const guardResult = await runSwapGuards({
         shiftIds: [requesterShift.id, offeredShift?.id].filter(Boolean),
         employeeIds: [requesterId, offererId],
         currentSwapId: options.swapId,
-        shiftSnapshot: options.shiftSnapshot,
     });
 
     if (!guardResult.passed) throw new SwapGuardError(guardResult);
@@ -177,7 +210,6 @@ export interface ShiftSwap {
     target_shift_id: string | null;
     reason: string | null;
     status: 'OPEN' | 'MANAGER_PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'EXPIRED';
-    priority?: 'NORMAL' | 'URGENT' | 'EMERGENT' | null;
     created_at: string;
     updated_at: string;
 }
@@ -185,7 +217,6 @@ export interface ShiftSwap {
 // Type for creating swap requests
 export interface CreateSwapData {
     requesterV8ShiftId: string;
-    requestedByEmployeeId: string;
     swapWithEmployeeId?: string | null;
     reason?: string | null;
 }
@@ -217,47 +248,26 @@ export const swapsApi = {
     // ----------------------------------------------------------------
 
     /**
-     * Create a new swap request.
+     * Create a new swap request. One round trip: the definer RPC inserts the
+     * OPEN request (trg_set_swap_expires_at stamps expires_at), flips the shift
+     * to TradeRequested (S4 → S6), derives the requester from auth.uid(),
+     * checks ownership, and refuses a shift that has started (TIME_LOCKED).
      */
     async createSwapRequest(
         requesterV8ShiftId: string,
-        requestedByEmployeeId: string,
         swapWithEmployeeId: string | null = null,
         reason: string | null = null
-    ): Promise<ShiftSwap> {
-        console.log('[API] Creating swap request:', { requesterV8ShiftId, requestedByEmployeeId, swapWithEmployeeId });
-
-        // §9 Time Lock Check (client-side fast-path for a friendly error). The
-        // RPC below re-checks the lock atomically on the server.
-        const { data: shift, error: shiftErr } = await supabase
-            .from('shifts').select('shift_date, start_time').eq('id', requesterV8ShiftId).single();
-        if (shiftErr || !shift) throw shiftErr || new Error('Shift not found');
-        assertNotTimeLocked(shift.shift_date, shift.start_time);
-
-        // Atomic create via the definer RPC: inserts the OPEN request (the
-        // trg_set_swap_expires_at trigger stamps expires_at) AND flips the shift
-        // to TradeRequested (S4 → S6) in a single transaction — closing the
-        // orphaned-state hole the old two-step client write had. The server
-        // derives the requester from auth.uid() and verifies shift ownership,
-        // so requestedByEmployeeId is no longer trusted from the client.
-        void requestedByEmployeeId;
+    ): Promise<{ id: string }> {
         const { data: rpcResult, error: rpcError } = await db.rpc('sm_create_swap_request', {
             p_requester_shift_id: requesterV8ShiftId,
             p_target_id: swapWithEmployeeId,
             p_reason: reason,
         });
-        if (rpcError) {
-            console.error('[API] Error creating swap request:', rpcError);
-            throw rpcError;
-        }
+        if (rpcError) throw rpcError;
         if (!rpcResult?.success) {
             throw new Error(rpcResult?.error ?? 'Failed to create swap request');
         }
-
-        const { data: created, error: fetchErr } = await db
-            .from('shift_swaps').select('*').eq('id', rpcResult.swap_id).single();
-        if (fetchErr) throw fetchErr;
-        return created;
+        return { id: rpcResult.swap_id };
     },
 
     // ----------------------------------------------------------------
@@ -265,84 +275,28 @@ export const swapsApi = {
     // ----------------------------------------------------------------
 
     /**
-     * Get all swap requests for a specific employee.
-     */
-    /**
-     * Get all swap requests for a specific employee.
-     * Optionally filtered by Organization (for Header context awareness)
+     * Swap requests I posted, plus the requests I have offered on (each
+     * carrying my offer). Optionally narrowed to one organisation.
      */
     async getMySwaps(employeeId: string, filters?: { organizationId?: string }): Promise<ShiftSwapRelations[]> {
-        // 1. Fetch Request where I am the requester
+        const orgId = filters?.organizationId;
+        const inner = !!orgId;
+
         let requestsQuery = db
             .from('shift_swaps')
-            .select(`
-                *,
-                requester_shift:shifts!requester_shift_id(
-                    *,
-                    roles(name),
-                    departments(name),
-                    sub_departments(name),
-                    organizations(name),
-                    ${SWAP_SHIFT_GROUP_EMBED}
-                ),
-                target_shift:shifts!target_shift_id(
-                    *,
-                    roles(name),
-                    departments(name),
-                    sub_departments(name),
-                    organizations(name),
-                    ${SWAP_SHIFT_GROUP_EMBED}
-                ),
-                requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
-                swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS})
-            `)
+            .select(swapRequestSelect(inner))
             .eq('requester_id', employeeId);
 
-        // 2. Fetch Offers I made (from swap_offers table)
-        // We need the PARENT swap request details for these.
-        const offersQuery = db
+        let offersQuery = db
             .from('swap_offers')
-            .select(`
-                *,
-                swap_request:shift_swaps!swap_request_id(
-                    *,
-                    requester_shift:shifts!requester_shift_id(
-                        *,
-                        roles(name),
-                        departments(name),
-                        sub_departments(name),
-                        organizations(name),
-                        ${SWAP_SHIFT_GROUP_EMBED}
-                    ),
-                    target_shift:shifts!target_shift_id(
-                        *,
-                        roles(name),
-                        departments(name),
-                        sub_departments(name),
-                        organizations(name),
-                        ${SWAP_SHIFT_GROUP_EMBED}
-                    ),
-                    requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
-                    swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS})
-                ),
-                offered_shift:shifts!offered_shift_id(
-                    id, shift_date, start_time, end_time, paid_break_minutes, unpaid_break_minutes, net_length_minutes,
-                    scheduled_length_minutes, is_training, sub_group_name, lifecycle_status, subgroup_id,
-                    target_employment_type,
-                    roles(name, remuneration_level),
-                    departments(name),
-                    sub_departments(name),
-                    organizations(name),
-                    ${SWAP_SHIFT_GROUP_EMBED}
-                )
-            `)
+            .select(`*,
+                swap_request:shift_swaps!swap_request_id${inner ? '!inner' : ''}(${swapRequestSelect(inner)}),
+                ${swapShiftEmbed('offered_shift', 'offered_shift_id')}`)
             .eq('offerer_id', employeeId);
 
-        if (filters?.organizationId) {
-            requestsQuery = requestsQuery.eq('requester_shift.organization_id', filters.organizationId);
-            // For offers, we filter on the parent swap's shift org
-            // Note: nested filtering in PostgREST is tricky.
-            // We'll filter in memory for simplicity or rely on the primary query structure.
+        if (orgId) {
+            requestsQuery = requestsQuery.eq('requester_shift.organization_id', orgId);
+            offersQuery = offersQuery.eq('swap_request.requester_shift.organization_id', orgId);
         }
 
         const [requestsResult, offersResult] = await Promise.all([requestsQuery, offersQuery]);
@@ -352,38 +306,29 @@ export const swapsApi = {
 
         const myRequests = requestsResult.data || [];
 
-        // Extract swap requests from my offers
+        // The parent request of each of my offers, carrying that offer so the
+        // UI can read myOffer?.status.
         const myOffersAsSwaps = (offersResult.data || [])
-            .map((o: any) => {
-                const swapReq = o.swap_request;
-                if (!swapReq) return null;
-                
-                // Attach the offer details to the parent swap request so the UI can read myOffer?.status
-                swapReq.swap_offers = swapReq.swap_offers || [];
-                swapReq.swap_offers.push({
+            .filter((o: any) => o.swap_request)
+            .map((o: any) => ({
+                ...o.swap_request,
+                swap_offers: [{
                     id: o.id,
                     swap_request_id: o.swap_request_id,
                     offerer_id: o.offerer_id,
                     offered_shift_id: o.offered_shift_id,
                     offered_shift: o.offered_shift,
                     status: o.status,
-                    created_at: o.created_at
-                });
+                    created_at: o.created_at,
+                }],
+            }));
 
-                return swapReq;
-            })
-            .filter((s: any) => s !== null);
-
-        // Deduplicate (unlikely to overlap unless I offered on my own request?)
         const allSwaps = [...myRequests, ...myOffersAsSwaps];
         const uniqueSwaps = Array.from(new Map(allSwaps.map(item => [item.id, item])).values());
 
         return (uniqueSwaps.map(mapDbToSwapRequest) as unknown) as ShiftSwapRelations[];
     },
 
-    /**
-     * Get available swap requests (Marketplace).
-     */
     /**
      * Get available swap requests (Marketplace).
      */
@@ -396,31 +341,11 @@ export const swapsApi = {
         }
     ): Promise<ShiftSwapRelations[]> {
         const { organizationId, departmentId, subDepartmentId } = filters;
-        const shiftJoinType = '!inner'; // Mandatory to filter by org
 
+        // Inner join on the requester shift: the org/hierarchy filters target it.
         let query = db
             .from('shift_swaps')
-            .select(`
-                *,
-                requester_shift:shifts!requester_shift_id${shiftJoinType}(
-                    *,
-                    roles(name),
-                    departments(name),
-                    sub_departments(name),
-                    organizations(name),
-                    ${SWAP_SHIFT_GROUP_EMBED}
-                ),
-                target_shift:shifts!target_shift_id(
-                    *,
-                    roles(name),
-                    departments(name),
-                    sub_departments(name),
-                    organizations(name),
-                    ${SWAP_SHIFT_GROUP_EMBED}
-                ),
-                requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
-                swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS})
-            `)
+            .select(swapRequestSelect(true))
             .eq('status', 'OPEN')
             .is('target_id', null)
             .neq('requester_id', currentEmployeeId)
@@ -442,13 +367,8 @@ export const swapsApi = {
         }
 
         const { data, error } = await query;
+        if (error) throw error;
 
-        if (error) {
-            console.error('[API] Error fetching available swaps:', error);
-            throw error;
-        }
-
-        console.log('[API LOG] Fetched swaps count:', data?.length || 0);
         return (data || []).map(mapDbToSwapRequest);
     },
 
@@ -458,27 +378,7 @@ export const swapsApi = {
     async getSwapById(swapId: string): Promise<SwapRequestWithDetails | null> {
         const { data, error } = await db
             .from('shift_swaps')
-            .select(`
-                *,
-                requester_shift:shifts!requester_shift_id(
-                    *,
-                    roles(name),
-                    departments(name),
-                    sub_departments(name),
-                    organizations(name),
-                    ${SWAP_SHIFT_GROUP_EMBED}
-                ),
-                target_shift:shifts!target_shift_id(
-                    *,
-                    roles(name),
-                    departments(name),
-                    sub_departments(name),
-                    organizations(name),
-                    ${SWAP_SHIFT_GROUP_EMBED}
-                ),
-                requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
-                swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS})
-            `)
+            .select(swapRequestSelect())
             .eq('id', swapId)
             .single();
 
@@ -486,10 +386,6 @@ export const swapsApi = {
         return data ? mapDbToSwapRequest(data) : null;
     },
 
-    /**
-     * Get offers for a specific swap request.
-     * TODO: Implement actual DB fetch when swap_offers table exists.
-     */
     /**
      * Offer one of my shifts on a swap request. The server owns every rule:
      * one active offer per peer, the offered shift held to one trade, both
@@ -505,30 +401,10 @@ export const swapsApi = {
     },
 
     /**
-     * Get swap request IDs where the current user has an active (SUBMITTED) offer.
-     * Used to show "Already Offered" state on Available Swaps cards.
-     * Only considers offers on swaps that are still active (OPEN or MANAGER_PENDING).
-     */
-    async getMyActiveOffers(employeeId: string): Promise<Set<string>> {
-        const { data, error } = await db
-            .from('swap_offers')
-            .select('swap_request_id, active_swap:shift_swaps!inner(status)')
-            .eq('offerer_id', employeeId)
-            .eq('status', 'SUBMITTED')
-            .in('active_swap.status', ['OPEN', 'MANAGER_PENDING']);
-
-        if (error) {
-            console.error('[API] Error fetching my active offers:', error);
-            return new Set();
-        }
-
-        return new Set((data || []).map((o: any) => o.swap_request_id));
-    },
-
-    /**
-     * Get full offer details for the current user's active offers.
-     * Used by OfferSwapModal to determine which shifts are already offered elsewhere.
-     * Only considers offers on swaps that are still active (OPEN or MANAGER_PENDING).
+     * The current user's active (SUBMITTED) offers on swaps that are still
+     * live (OPEN or MANAGER_PENDING). The offer modal reads which shifts are
+     * already offered; the marketplace derives its "Already Offered" set from
+     * the same rows (useSwaps), so this is the one query for both.
      */
     async getMyActiveOfferDetails(employeeId: string): Promise<{ swap_request_id: string; offered_shift_id: string | null }[]> {
         const { data, error } = await db
@@ -538,10 +414,7 @@ export const swapsApi = {
             .eq('status', 'SUBMITTED')
             .in('active_swap.status', ['OPEN', 'MANAGER_PENDING']);
 
-        if (error) {
-            console.error('[API] Error fetching my active offer details:', error);
-            return [];
-        }
+        if (error) throw error;
 
         return data || [];
     },
@@ -551,31 +424,17 @@ export const swapsApi = {
      * Fetches from swap_offers table.
      */
     async getSwapOffers(swapId: string): Promise<SwapOffer[]> {
-        console.log('[API] Fetching offers for swap:', swapId);
-
         const { data, error } = await db
             .from('swap_offers')
-            .select(`
-                *,
+            .select(`*,
                 offerer:profiles!offerer_id(${SWAP_PROFILE_COLUMNS}),
-                offered_shift:shifts!offered_shift_id(
-                    id, shift_date, start_time, end_time, paid_break_minutes, unpaid_break_minutes, net_length_minutes,
-                    scheduled_length_minutes, is_training, sub_group_name, lifecycle_status, subgroup_id,
-                    target_employment_type,
-                    roles(name, remuneration_level),
-                    departments(name),
-                    sub_departments(name),
-                    organizations(name),
-                    ${SWAP_SHIFT_GROUP_EMBED}
-                )
-            `)
+                ${swapShiftEmbed('offered_shift', 'offered_shift_id')}`)
             .eq('swap_request_id', swapId)
             .order('created_at', { ascending: false });
 
-        if (error) {
-            console.error('[API] Error fetching swap offers:', error);
-            return [];
-        }
+        // Throw, never []: an empty list reads as "no offers yet", which is how
+        // a failing select hid every offer from requesters for a month.
+        if (error) throw error;
 
         return (data || []).map(offer => ({
             ...offer,
@@ -585,72 +444,40 @@ export const swapsApi = {
     },
 
     /**
-     * Fetch all swap requests (MANAGER VIEW)
+     * Swap requests in the manager's scope, newest first, each with its offers.
+     * `from`/`to` (yyyy-MM-dd) bound the requester shift's date on the server.
      */
     async fetchSwapRequests(filters: {
         status?: string;
         organizationId: string; // Mandatory for managers
         departmentId?: string | string[];
         subDepartmentId?: string | string[];
+        from?: string;
+        to?: string;
     }): Promise<SwapRequestWithDetails[]> {
-        console.log('[API] Fetching all swap requests with filters:', filters);
+        const { organizationId, departmentId, subDepartmentId, from, to } = filters;
 
-        const { organizationId, departmentId, subDepartmentId } = filters;
-
-        // Conditional inner join usage for filtering
-        // If filtering by subDepartmnent, ensure inner join on that.
-        // Organization is mandatory base filter.
-        const shiftJoinType = '!inner';
-
+        // Inner join on the requester shift: org, hierarchy and date filters target it.
         let query = db
             .from('shift_swaps')
-            .select(`
-                *,
-                requester_shift:shifts!requester_shift_id${shiftJoinType}(
-                    *,
-                    roles(name, remuneration_level),
-                    departments(name),
-                    sub_departments(name),
-                    organizations(name),
-                    ${SWAP_SHIFT_GROUP_EMBED}
-                ),
-                target_shift:shifts!target_shift_id(
-                    *,
-                    roles(name, remuneration_level),
-                    departments(name),
-                    sub_departments(name),
-                    organizations(name),
-                    ${SWAP_SHIFT_GROUP_EMBED}
-                ),
-                requested_by:profiles!requester_id(${SWAP_PROFILE_COLUMNS}),
-                swap_with:profiles!target_id(${SWAP_PROFILE_COLUMNS}),
+            .select(`${swapRequestSelect(true)},
                 swap_offers (
                     id,
                     status,
                     compliance_snapshot,
                     offered_shift_id,
                     offerer_id,
-                    offered_shift:shifts!offered_shift_id(
-                        id, shift_date, start_time, end_time, paid_break_minutes, unpaid_break_minutes,
-                        net_length_minutes, scheduled_length_minutes, is_training, sub_group_name,
-                        lifecycle_status, subgroup_id,
-                        target_employment_type,
-                        user_contract_id, assigned_employee_id,
-                        roles(name, remuneration_level),
-                        departments(name),
-                        sub_departments(name),
-                        organizations(name),
-                        ${SWAP_SHIFT_GROUP_EMBED}
-                    ),
+                    ${swapShiftEmbed('offered_shift', 'offered_shift_id')},
                     offerer:profiles!offerer_id(id, first_name, last_name, avatar_url)
-                )
-            `)
+                )`)
             .eq('requester_shift.organization_id', organizationId)
             .order('created_at', { ascending: false });
 
-        if (filters?.status && filters.status !== 'all') {
+        if (filters.status && filters.status !== 'all') {
             query = query.eq('status', filters.status);
         }
+        if (from) query = query.gte('requester_shift.shift_date', from);
+        if (to) query = query.lte('requester_shift.shift_date', to);
 
         // Hierarchy Filters
         if (subDepartmentId) {
@@ -668,13 +495,8 @@ export const swapsApi = {
         }
 
         const { data, error } = await query;
+        if (error) throw error;
 
-        if (error) {
-            console.error('[API] Error fetching swap requests:', error);
-            throw error;
-        }
-
-        console.log('[API LOG] Fetched manager swaps count:', data?.length || 0);
         return (data || []).map(mapDbToSwapRequest);
     },
 
@@ -698,59 +520,26 @@ export const swapsApi = {
             throw new Error("No target employee on this swap request. Was an offer selected?");
         }
 
-        // 3. Resolve offered shift — shift_swaps.target_shift_id is authoritative, offer is fallback
-        let offeredV8ShiftId = swap.offered_shift_id;
-        let offeredShiftData: any = null;
-
-        // Best-effort: try to find the offer for compliance snapshot
-        const { data: offerData } = await db
-            .from('swap_offers')
-            .select('*, offered_shift:shifts!offered_shift_id(*)')
-            .eq('swap_request_id', requestId)
-            .eq('offerer_id', effectiveTargetId)
-            .order('updated_at', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-        if (offerData) {
-            offeredShiftData = offerData.offered_shift;
-            if (!offeredV8ShiftId) offeredV8ShiftId = offerData.offered_shift_id;
-        }
-
-        // If still no offered shift data, fetch directly from shifts table
-        if (!offeredShiftData && offeredV8ShiftId) {
-            const { data: shiftRow } = await db.from('shifts').select('*').eq('id', offeredV8ShiftId).single();
-            offeredShiftData = shiftRow;
+        // 3. The offered shift is the swap row's own target_shift (sm_accept_trade
+        //    sets target_shift_id from the selected offer; an offer always has a shift).
+        const offeredShiftData: any = swap.requestedShift ?? null;
+        if (!offeredShiftData) {
+            throw new Error('Could not load the offered shift for this swap. Please refresh and try again.');
         }
 
         // §9 Time Lock: also guard the offered shift — neither shift may have started
-        if (offeredShiftData?.shift_date && offeredShiftData?.start_time) {
+        if (offeredShiftData.shift_date && offeredShiftData.start_time) {
             assertNotTimeLocked(offeredShiftData.shift_date, offeredShiftData.start_time);
         }
 
-        // 4. Re-Verify Compliance at approval time with drift check (#2, #22)
-        // Snapshot the original shift times so the drift guard can detect schedule changes
-        const shiftSnapshot = [
-            swap.originalShift && {
-                id: swap.original_shift_id,
-                shift_date: swap.originalShift.shift_date ?? swap.originalShift.shiftDate,
-                start_time: swap.originalShift.start_time ?? swap.originalShift.startTime,
-                end_time: swap.originalShift.end_time ?? swap.originalShift.endTime,
-            },
-            offeredShiftData && {
-                id: offeredV8ShiftId,
-                shift_date: offeredShiftData.shift_date,
-                start_time: offeredShiftData.start_time,
-                end_time: offeredShiftData.end_time,
-            },
-        ].filter(Boolean) as Array<{ id: string; shift_date: string; start_time: string; end_time: string }>;
-
+        // 4. Re-verify compliance at approval time. No drift snapshot: both shifts
+        //    are Published, and trg_shift_published_frozen refuses edits to them.
         const complianceCheck = await validateSwapCompliance(
             swap.requested_by_employee_id,
             swap.originalShift,
             effectiveTargetId,
             offeredShiftData,
-            { swapId: requestId, shiftSnapshot }
+            { swapId: requestId }
         );
 
         if (!complianceCheck.feasible) {
@@ -783,7 +572,6 @@ export const swapsApi = {
         });
 
         if (!approveResult.ok) {
-            console.error('[API] approve_trade gateway rejected:', approveResult);
             throw new Error(mapShiftOpResultToUx(approveResult).toast ?? 'Could not approve swap.');
         }
     },
@@ -823,8 +611,6 @@ export const swapsApi = {
     },
 
     async cancelSwapRequest(swapId: string): Promise<void> {
-        console.log('[API] Cancelling swap:', swapId);
-
         // §4 T7: atomic cancel via the definer RPC — flips the swap to CANCELLED
         // and reverts every shift in the trade to NoTrade (S6/S7 → S4) in one
         // transaction; state guard and requester/manager authorization are
@@ -839,15 +625,17 @@ export const swapsApi = {
     },
 
     async acceptTrade(swapId: string, offerId: string, offererId: string, offerV8ShiftId?: string): Promise<void> {
-        console.log('[API] Accepting trade:', { swapId, offerId, offererId, offerV8ShiftId });
-
-        // 1. Fetch Swap Request to check status (Optimistic Locking)
-        const { data: swapRequest, error: fetchError } = await db
-            .from('shift_swaps')
-            .select('*, requester_shift:shifts!requester_shift_id(*)')
-            .eq('id', swapId)
-            .single();
-
+        // 1. The swap (status guard + requester shift) and the offered shift, in parallel.
+        const [swapResult, offeredResult] = await Promise.all([
+            db.from('shift_swaps')
+                .select(`id, status, requester_id, requester_shift:shifts!requester_shift_id(${SWAP_SHIFT_COLUMNS})`)
+                .eq('id', swapId)
+                .single(),
+            offerV8ShiftId
+                ? db.from('shifts').select(SWAP_SHIFT_COLUMNS).eq('id', offerV8ShiftId).single()
+                : Promise.resolve({ data: null, error: null }),
+        ]);
+        const { data: swapRequest, error: fetchError } = swapResult;
         if (fetchError || !swapRequest) throw fetchError || new Error("Swap request not found");
 
         if (swapRequest.status !== 'OPEN') {
@@ -861,11 +649,7 @@ export const swapsApi = {
             swapRequest.requester_shift.start_time
         );
 
-        let offeredShift: any = null;
-        if (offerV8ShiftId) {
-            const { data: shift } = await supabase.from('shifts').select('*').eq('id', offerV8ShiftId).single();
-            offeredShift = shift;
-        }
+        const offeredShift: any = offeredResult.data ?? null;
 
         const complianceSnapshot = await validateSwapCompliance(
             swapRequest.requester_id,
@@ -929,7 +713,6 @@ function mapDbToSwapRequest(row: any): SwapRequestWithDetails {
         offered_shift_id: row.target_shift_id,
         // Metadata
         status: row.status,
-        swap_type: row.swap_type,
         reason: row.reason,
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -945,21 +728,12 @@ function mapDbToSwapRequest(row: any): SwapRequestWithDetails {
             offerer: mapDbEmployee(offer.offerer)
         })),
 
-        // Legacy / Compatibility Names (snake_case)
+        // snake_case names the employee pages still read
         requester_shift: originalShift,
-        target_shift: requestedShift,
         requested_by: requestorEmployee,
-        swap_with: targetEmployee,
-
-        // Back-compat / Required by ShiftSwap interface
         requester_shift_id: row.requester_shift_id,
         requester_id: row.requester_id,
-        target_id: row.target_id,
         target_shift_id: row.target_shift_id,
-
-        // Metadata
-        managerApprovedAt: row.updated_at,
-        createdAt: row.created_at,
     } as any; // Cast to any to satisfy multiple conflicting interfaces
 }
 
@@ -983,13 +757,16 @@ function mapDbShift(shift: any): any {
         endTime: shift.end_time,
         roleId: shift.role_id,
         netLength: shift.net_length_minutes,
+        paidBreakDuration: shift.paid_break_minutes ?? 0,
+        unpaidBreakDuration: shift.unpaid_break_minutes ?? 0,
         lifecycleStatus: shift.lifecycle_status,
         stateId: undefined,
         subgroup_id: shift.subgroup_id ?? sub?.id ?? null,
-        group_id: sg?.id ?? sub?.group_id ?? shift.group_id ?? null,
-        group_name: sg?.name ?? shift.group_name ?? null,
-        group_color: sg?.color ?? shift.group_color ?? null,
-        sub_group_name: sub?.name ?? shift.sub_group_name ?? null,
+        // Group fields come only from the subgroup embed; shifts has no such columns.
+        group_id: sg?.id ?? sub?.group_id ?? null,
+        group_name: sg?.name ?? null,
+        group_color: sg?.color ?? null,
+        sub_group_name: sub?.name ?? null,
         shift_subgroup: sub ?? null,
 
         // Relations explicitly requested in SwapRequestWithDetails
@@ -997,7 +774,6 @@ function mapDbShift(shift: any): any {
         departments: shift.departments,
         sub_departments: shift.sub_departments,
         organizations: shift.organizations,
-        tz_identifier: shift.tz_identifier // Keep raw for utils if needed
     };
 }
 

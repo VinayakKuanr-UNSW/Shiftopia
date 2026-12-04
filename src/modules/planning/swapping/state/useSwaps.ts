@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { swapsApi, CreateSwapData } from '../api/swaps.api';
 import { useToast } from '@/modules/core/hooks/use-toast';
@@ -10,7 +11,7 @@ import { useRealtimeInvalidate } from '@/platform/supabase/hooks/useRealtimeInva
  * Hook for managing shift swaps with real database data
  *
  * `options.enabled` gates the READ queries only; the mutations are always
- * returned. Five queries hang off this hook, and a caller that wants one
+ * returned. Three queries hang off this hook (it was five), and a caller that wants one
  * mutation — or a dialog that is currently closed — used to pay for all five.
  * `ShiftDetailsDialog` is mounted unconditionally by every My Roster calendar
  * view, so simply opening My Roster fired `mySwapRequests`, `availableSwaps`,
@@ -62,9 +63,8 @@ export const useSwaps = (
         staleTime: 60_000, // 1 minute staleTime
     });
 
-    // Query: Get pending manager approvals (locked to org hierarchy)
-
-    // Query: Get full offer details for the current user's active offers (locked shifts)
+    // Query: my active offers. The offer modal reads which shifts are already
+    // offered; the marketplace's "Already Offered" set is derived from the same rows.
     const myActiveOfferDetailsQuery = useQuery({
         queryKey: ['myActiveOfferDetails', userId],
         queryFn: () => userId ? swapsApi.getMyActiveOfferDetails(userId) : Promise.resolve([]),
@@ -72,19 +72,15 @@ export const useSwaps = (
         staleTime: 2 * 60_000, // 2 minutes staleTime (surgically invalidated on mutation)
     });
 
-    // Query: Get swap IDs where I have an active offer (for "Already Offered" badge)
-    const myActiveOffersQuery = useQuery({
-        queryKey: ['myActiveOffers', userId],
-        queryFn: () => userId ? swapsApi.getMyActiveOffers(userId) : Promise.resolve(new Set<string>()),
-        enabled: queriesEnabled && !!userId,
-        staleTime: 2 * 60_000, // 2 minutes staleTime (surgically invalidated on mutation)
-    });
+    const myActiveOfferSwapIds = useMemo(
+        () => new Set((myActiveOfferDetailsQuery.data ?? []).map(o => o.swap_request_id)),
+        [myActiveOfferDetailsQuery.data],
+    );
 
     // Mutation: Create a swap request
     const createSwapMutation = useMutation({
         mutationFn: (data: CreateSwapData) => swapsApi.createSwapRequest(
             data.requesterV8ShiftId,
-            data.requestedByEmployeeId,
             data.swapWithEmployeeId ?? null,
             data.reason ?? null
         ),
@@ -110,8 +106,6 @@ export const useSwaps = (
         },
     });
 
-    // Query key factory for offers to manual invalidation
-
     // Mutation: Make an offer on a swap
     const makeOfferMutation = useMutation({
         mutationFn: ({ swapId, offeredShiftId }: { swapId: string; offeredShiftId: string }) =>
@@ -120,7 +114,6 @@ export const useSwaps = (
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ['availableSwaps'] }),
                 queryClient.invalidateQueries({ queryKey: ['mySwapRequests'] }),
-                queryClient.invalidateQueries({ queryKey: ['myActiveOffers'] }),
                 queryClient.invalidateQueries({ queryKey: ['myActiveOfferDetails'] }),
                 queryClient.invalidateQueries({ queryKey: ['swapOffers', variables.swapId] }),
                 queryClient.invalidateQueries({ queryKey: shiftKeys.all }),
@@ -147,7 +140,6 @@ export const useSwaps = (
         onSuccess: async () => {
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ['mySwapRequests'] }),
-                queryClient.invalidateQueries({ queryKey: ['pendingSwapApprovals'] }),
                 queryClient.invalidateQueries({ queryKey: ['swapOffers'] }),
                 queryClient.invalidateQueries({ queryKey: shiftKeys.all })
             ]);
@@ -193,7 +185,6 @@ export const useSwaps = (
         onSuccess: async () => {
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ['mySwapRequests'] }),
-                queryClient.invalidateQueries({ queryKey: ['myActiveOffers'] }),
                 queryClient.invalidateQueries({ queryKey: ['myActiveOfferDetails'] }),
                 queryClient.invalidateQueries({ queryKey: ['swapOffers'] }),
             ]);
@@ -235,10 +226,6 @@ export const useSwaps = (
         },
     });
 
-    // Mutation: Manager approves swap
-
-    // Mutation: Manager rejects swap
-
     // Realtime: refresh swap lists live when shift_swaps / swap_offers change
     // (RLS-scoped, so only rows this user may read trigger an invalidation).
     useRealtimeInvalidate(
@@ -247,8 +234,6 @@ export const useSwaps = (
         () => {
             queryClient.invalidateQueries({ queryKey: ['mySwapRequests'] });
             queryClient.invalidateQueries({ queryKey: ['availableSwaps'] });
-            queryClient.invalidateQueries({ queryKey: ['pendingSwapApprovals'] });
-            queryClient.invalidateQueries({ queryKey: ['myActiveOffers'] });
             queryClient.invalidateQueries({ queryKey: ['myActiveOfferDetails'] });
             queryClient.invalidateQueries({ queryKey: ['swapOffers'] });
         },
@@ -259,7 +244,7 @@ export const useSwaps = (
         // Queries
         mySwapRequests: mySwapRequestsQuery.data || [],
         availableSwaps: availableSwapsQuery.data || [],
-        myActiveOfferSwapIds: myActiveOffersQuery.data || new Set<string>(),
+        myActiveOfferSwapIds,
         myActiveOfferDetails: myActiveOfferDetailsQuery.data || [],
         isLoadingOfferDetails: myActiveOfferDetailsQuery.isLoading,
         isLoading: mySwapRequestsQuery.isLoading || availableSwapsQuery.isLoading,
