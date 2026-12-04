@@ -3,7 +3,7 @@
 --
 -- Three fixture shifts, dated 2019 so no real leave overlaps them:
 --   A ended an hour ago, nobody clocked in           -> is_no_show=true (arrival=missing, departure=missing)
---   B the same, but on the employee's approved leave -> untouched (no timesheets row)
+--   B the same, but on the employee's approved leave -> untouched (no no-show, no tracks)
 --   C clocked in 13h ago and never out               -> departure_track='missing', clock_out IS NULL (no auto-clockout)
 -- Triggers are off only while the fixture is written; the processor runs with
 -- every guard on. Ends by raising, so everything is rolled back.
@@ -60,7 +60,12 @@ BEGIN
   SELECT string_agg(
     chr(64 + i::int) || '=' ||
     CASE
-      WHEN t.id IS NULL THEN 'exempt'
+      -- Exempt = nothing recorded against them. Since 20261102141636 every live
+      -- shift gets an (empty) timesheet row when its lifecycle changes, so the
+      -- row itself is expected; what must not appear is a no-show or a track.
+      WHEN t.id IS NULL
+        OR (NOT coalesce(t.is_no_show, false) AND t.arrival_track IS NULL AND t.departure_track IS NULL)
+        THEN 'exempt'
       WHEN t.is_no_show THEN 'no_show'
       WHEN t.clock_in IS NOT NULL AND t.clock_out IS NULL AND t.departure_track = 'missing' THEN 'missing_out'
       ELSE coalesce(t.arrival_track::text, '?') || '/' || coalesce(t.departure_track::text, '?')

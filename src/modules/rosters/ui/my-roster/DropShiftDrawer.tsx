@@ -105,10 +105,13 @@ export const DropShiftDrawer: React.FC<DropShiftDrawerProps> = ({
               <span>Drop Rules & Guidelines</span>
             </div>
             <ul className="text-[11px] space-y-1 text-amber-700/90 dark:text-amber-300/90 pl-1 list-disc list-inside">
-              <li>Dropped shifts return to the open marketplace pool for replacement.</li>
+              {/* Each line is what the database does (sm_employee_drop_shift,
+                  get_quarterly_performance_report): the shift goes to bidding,
+                  last_dropped_by locks you out of re-bidding, the drop is logged
+                  LATE_CANCELLED inside 24h, and drops feed reliability_score. */}
+              <li>The shift goes straight to open bidding so a teammate can pick it up. You can’t bid on it again.</li>
               <li>Dropping with 24 hours notice or less counts as a <strong>critical</strong> cancellation on your record.</li>
-              <li>Dropped shifts immediately return to open bidding so teammates can pick them up.</li>
-              <li>Repeated unworked drops may impact scheduling reliability scores.</li>
+              <li>Every drop lowers your reliability score, and a late drop lowers it more.</li>
             </ul>
           </div>
 

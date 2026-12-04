@@ -198,13 +198,10 @@ export interface EmployeeUnit {
 // ── What an approval did ─────────────────────────────────────────────────────
 
 interface ApprovalOutcome {
-    /** Full-time shifts the approval deleted. */
+    /** Full-time shifts taken off the roster — drafts deleted, published ones cancelled. */
     removed: number;
-    /** Full-time shifts it could not delete — still rostered under the leave. */
-    removalFailed: number;
-    /** Part-time / casual shifts sent to unassign, and how many actually were. */
-    unassignAttempted: number;
-    unassignSucceeded: number;
+    /** Part-time / casual shifts unassigned, which puts a published one back on bidding. */
+    unassigned: number;
     /** Shifts inside the leave dates that had already started — deliberately left alone. */
     keptWorked?: number;
     /** Shifts kept because TOIL covered only part of the rostered day. */
@@ -212,18 +209,20 @@ interface ApprovalOutcome {
 }
 
 /**
- * The one message an approval ends with. Every shift is accounted for, and a
- * failure is named as needing action — the approval itself cannot be rolled
- * back, so a shift left under approved leave would mark the employee No-Show.
+ * The one message an approval ends with, accounting for every shift.
+ *
+ * There is no partial-failure case: `sm_approve_leave` clears the roster in the
+ * same transaction that approves the leave, so either all of this happened or
+ * the approval did not happen at all and the caller shows its error instead.
+ * Shifts that had already started are the one thing deliberately left behind,
+ * and they still need a manager's eye — a shift under approved leave would
+ * otherwise mark the employee No-Show.
  */
 export function summarizeApproval(o: ApprovalOutcome): { description: string; needsAction: boolean } {
     const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
     const parts: string[] = [];
-    if (o.removed > 0) parts.push(`${n(o.removed, 'full-time shift')} removed`);
-    if (o.unassignSucceeded > 0) parts.push(`${n(o.unassignSucceeded, 'shift')} unassigned — re-offer from the roster`);
-    const unassignFailed = o.unassignAttempted - o.unassignSucceeded;
-    const failed = o.removalFailed + unassignFailed;
-    if (failed > 0) parts.push(`${n(failed, 'shift')} still rostered — clear ${failed === 1 ? 'it' : 'them'} on the roster`);
+    if (o.removed > 0) parts.push(`${n(o.removed, 'shift')} removed`);
+    if (o.unassigned > 0) parts.push(`${n(o.unassigned, 'shift')} unassigned — re-offer from the roster`);
     const kept = o.keptWorked ?? 0;
     if (kept > 0) {
         parts.push(`${n(kept, 'shift')} inside the leave dates had already started, so ${kept === 1 ? 'it was' : 'they were'} kept `
@@ -236,6 +235,6 @@ export function summarizeApproval(o: ApprovalOutcome): { description: string; ne
     }
     return {
         description: parts.length === 0 ? 'Nothing was rostered on those dates.' : `${parts.join('. ')}.`,
-        needsAction: failed > 0 || kept > 0,
+        needsAction: kept > 0,
     };
 }

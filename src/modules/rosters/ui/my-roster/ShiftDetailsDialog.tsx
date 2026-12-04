@@ -31,6 +31,7 @@ import { useClockValue, isShiftPast, type ClockSnapshot } from '@/modules/core/h
 import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
 import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { resolveActionLockReason } from '@/modules/rosters/domain/shift-action-lock';
 import {
     resolveBillableSide,
     calculateNetMinutes,
@@ -124,6 +125,16 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
   // Full-time hours are fixed: an FT shift is never swapped or dropped to
   // Bidding (the database refuses both). Changes go through leave or the manager.
   const isFullTimeShift = (shiftData?.shift as any)?.target_employment_type === 'FT';
+  // Says why Swap/Drop are missing when the card can't show it. Waits out the
+  // offer-details load, which reads as "offered in a swap" until it settles.
+  const lockReason = isLoadingOfferDetails ? null : resolveActionLockReason({
+    isOnline,
+    tradingStatus: shiftData?.shift.trading_status,
+    hasLiveSwapRequest: !!existingSwapRequest,
+    isOfferedInSwap: !!isPendingInOffer,
+    isPendingOffer: !!isS3PendingOffer,
+  });
+  const isSelfEvidentLock = shiftData?.shift.is_cancelled || isShiftStarted || isActiveOrCommenced || hasCheckedIn || isPast;
 
   const paidBreak = (shiftData?.shift as any)?.paid_break_minutes ?? 0;
   const unpaidBreak = (shiftData?.shift as any)?.unpaid_break_minutes ?? shiftData?.shift.break_minutes ?? 0;
@@ -312,6 +323,11 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
               statusIcons={null}
               footerActions={
                 <div className="flex flex-col gap-2 w-full">
+                  {isLockedFromActions && !isSelfEvidentLock && lockReason && (
+                    <p role="status" className={cn(text.caption, 'text-center')}>
+                      {lockReason}
+                    </p>
+                  )}
                   {!isLockedFromActions && isFullTimeShift && (
                     <p className={cn(text.caption, 'text-center')}>
                       Full-time shifts can’t be swapped or dropped. Request leave, or talk to your manager.

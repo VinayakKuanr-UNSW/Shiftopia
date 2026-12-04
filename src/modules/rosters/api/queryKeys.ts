@@ -111,6 +111,10 @@ export const shiftKeys = {
   byEmployee: (empId: string, startDate: string, endDate: string) =>
     ['shifts', 'list', 'byEmployee', empId, startDate, endDate] as const,
 
+  // Under `lists`, so every mutation that refetches shift lists refetches this.
+  cancelledForEmployee: (empId: string, fromDate: string) =>
+    ['shifts', 'list', 'cancelledForEmployee', empId, fromDate] as const,
+
   // Includes Published + InProgress + Completed — used by AttendancePage
   attendance: (empId: string, startDate: string, endDate: string) =>
     ['shifts', 'list', 'attendance', empId, startDate, endDate] as const,
