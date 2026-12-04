@@ -1,8 +1,13 @@
 /**
  * useCompliancePanel — Shared hook for V8 compliance evaluation.
+ *
+ * Accepts either `buildRequest` (the Phase 1 front-door path through
+ * `checkCompliance`) or legacy `buildInputs` (kept during Step 5 migration).
  */
 
 import { useState, useCallback, useRef } from 'react';
+import { checkCompliance } from '../api/checkCompliance';
+import type { CheckRequest } from '../api/types';
 import { runV8Orchestrator } from '@/modules/compliance/v8';
 import type { V8OrchestratorResult } from '@/modules/compliance/v8/orchestrator/types';
 import { classifyBuckets, getV8BucketSummary } from './bucket-map';
@@ -23,10 +28,10 @@ export interface PanelResult {
 }
 
 interface UseCompliancePanelOptions {
-    /**
-     * Async function that returns the V8 compliance input(s).
-     */
-    buildInputs: () => Promise<[any] | [any, any]>;
+    /** Phase 1 front-door builder — preferred. */
+    buildRequest?: () => Promise<CheckRequest>;
+    /** Legacy V8 orchestrator input builder — retired after Step 5 migration. */
+    buildInputs?: () => Promise<[any] | [any, any]>;
     stage?: 'DRAFT' | 'PUBLISH';
 }
 
@@ -40,6 +45,44 @@ export interface UseCompliancePanelReturn {
     acknowledgeWarnings:  (ack: boolean) => void;
     markStale:            () => void;
     reset:                () => void;
+}
+
+function buildPanelResultFromV8(
+    rawResult: V8OrchestratorResult,
+    rawResultB?: V8OrchestratorResult,
+): PanelResult {
+    if (rawResultB) {
+        const bucketsA = classifyBuckets(rawResult.hits);
+        const summaryA = getV8BucketSummary(bucketsA);
+        const bucketsB = classifyBuckets(rawResultB.hits);
+        const summaryB = getV8BucketSummary(bucketsB);
+
+        const combinedSummary: BucketSummary = {
+            blockers:    summaryA.blockers + summaryB.blockers,
+            warnings:    summaryA.warnings + summaryB.warnings,
+            passed:      0,
+            systemFails: summaryA.systemFails + summaryB.systemFails,
+        };
+
+        const mergedBuckets = classifyBuckets([...rawResult.hits, ...rawResultB.hits]);
+        combinedSummary.passed = mergedBuckets.C.length;
+
+        return {
+            buckets: mergedBuckets,
+            summary: combinedSummary,
+            evaluatedAt: new Date(),
+            rawResult,
+            partyB: {
+                buckets: bucketsB,
+                summary: summaryB,
+                rawResult: rawResultB,
+            },
+        };
+    }
+
+    const buckets = classifyBuckets(rawResult.hits);
+    const summary = getV8BucketSummary(buckets);
+    return { buckets, summary, evaluatedAt: new Date(), rawResult };
 }
 
 export function useCompliancePanel(opts: UseCompliancePanelOptions): UseCompliancePanelReturn {
@@ -58,44 +101,32 @@ export function useCompliancePanel(opts: UseCompliancePanelOptions): UseComplian
         setWarningsAcknowledged(false);
 
         try {
-            const inputs = await opts.buildInputs();
-
-            if (inputs.length === 2) {
-                const rawResult  = runV8Orchestrator(inputs[0], { stage });
-                const rawResultB = runV8Orchestrator(inputs[1], { stage });
-                
-                const bucketsA = classifyBuckets(rawResult.hits);
-                const summaryA = getV8BucketSummary(bucketsA);
-                const bucketsB = classifyBuckets(rawResultB.hits);
-                const summaryB = getV8BucketSummary(bucketsB);
-
-                const combinedSummary: BucketSummary = {
-                    blockers:    summaryA.blockers + summaryB.blockers,
-                    warnings:    summaryA.warnings + summaryB.warnings,
-                    passed:      0,
-                    systemFails: summaryA.systemFails + summaryB.systemFails,
-                };
-
-                const mergedBuckets = classifyBuckets([...rawResult.hits, ...rawResultB.hits]);
-                combinedSummary.passed = mergedBuckets.C.length;
-
-                setResult({ 
-                    buckets: mergedBuckets, 
-                    summary: combinedSummary, 
-                    evaluatedAt: new Date(), 
-                    rawResult,
-                    partyB: {
-                        buckets: bucketsB,
-                        summary: summaryB,
-                        rawResult: rawResultB
-                    }
+            if (opts.buildRequest) {
+                const request = await opts.buildRequest();
+                const verdict = await checkCompliance({
+                    ...request,
+                    v8StageOverride: request.v8StageOverride ?? stage,
                 });
+                const v8Map = verdict.raw?.v8 ?? {};
+                const empIds = request.changes.map(c => c.employeeId);
+                const rawResult = v8Map[empIds[0]] ?? Object.values(v8Map)[0];
+                const rawResultB = empIds.length >= 2 ? v8Map[empIds[1]] : undefined;
+                if (!rawResult) {
+                    throw new Error('V8 compliance check returned no result');
+                }
+                setResult(buildPanelResultFromV8(rawResult, rawResultB));
+            } else if (opts.buildInputs) {
+                const inputs = await opts.buildInputs();
+                if (inputs.length === 2) {
+                    const rawResult  = runV8Orchestrator(inputs[0], { stage });
+                    const rawResultB = runV8Orchestrator(inputs[1], { stage });
+                    setResult(buildPanelResultFromV8(rawResult, rawResultB));
+                } else {
+                    const rawResult = runV8Orchestrator(inputs[0], { stage });
+                    setResult(buildPanelResultFromV8(rawResult));
+                }
             } else {
-                const rawResult = runV8Orchestrator(inputs[0], { stage });
-                const buckets = classifyBuckets(rawResult.hits);
-                const summary = getV8BucketSummary(buckets);
-
-                setResult({ buckets, summary, evaluatedAt: new Date(), rawResult });
+                throw new Error('useCompliancePanel requires buildRequest or buildInputs');
             }
             setStatus('results');
         } catch (e: unknown) {
