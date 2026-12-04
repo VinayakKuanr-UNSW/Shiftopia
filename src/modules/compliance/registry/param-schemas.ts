@@ -141,16 +141,196 @@ export type RuleParamsMap = {
     [K in RegisteredRuleId]: z.infer<(typeof RULE_PARAM_SCHEMAS)[K]>;
 };
 
+export type ComplianceRuleSetLayer = 'statute' | 'agreement' | 'policy';
+export type ComplianceDecisionLayer = 'platform' | ComplianceRuleSetLayer;
+export type StrictnessDirection = 'lower' | 'higher';
+
+export interface ParamStrictnessEntry {
+    readonly key: string;
+    readonly stricter: StrictnessDirection;
+}
+
+/**
+ * Single source of truth for strictness direction (M5: stricter value wins).
+ *
+ * Every parameter key in `RULE_PARAM_SCHEMAS` MUST have a direction here.
+ *   - `'lower'`  : smaller numeric value is stricter (e.g. max_minutes, threshold_minutes).
+ *   - `'higher'` : larger numeric value is stricter (e.g. min_minutes, window_days),
+ *                  `true` is stricter than `false` for booleans (`enforce`),
+ *                  and a superset of checked windows is stricter for arrays (`peak_window_days`).
+ *
+ * A parameter with no direction cannot be merged; `strictness-parity.test.ts`
+ * fails the build if any schema key is absent here or out of sync with SQL
+ * `internal.compliance_param_strictness`.
+ */
+export const RULE_PARAM_STRICTNESS: Readonly<Record<RegisteredRuleId, readonly ParamStrictnessEntry[]>> = Object.freeze({
+    // ── Layer 1: SHAPE (15 rules) ───────────────────────────────────────────
+    SHAPE_VALID_RANGE: [],
+    SHAPE_BREAK_EXCEEDS_SHIFT: [],
+    SHAPE_MAX_DURATION: [
+        { key: 'max_minutes', stricter: 'lower' },
+        { key: 'security_max_minutes', stricter: 'lower' },
+    ],
+    SHAPE_SPREAD_GUARDRAIL: [
+        { key: 'max_spread_minutes', stricter: 'lower' },
+    ],
+    SHAPE_FT_MIN_DAY: [
+        { key: 'min_minutes', stricter: 'higher' },
+    ],
+    SHAPE_MIN_ENGAGEMENT: [
+        { key: 'standard_minutes', stricter: 'higher' },
+        { key: 'sunday_minutes', stricter: 'higher' },
+        { key: 'training_minutes', stricter: 'higher' },
+    ],
+    SHAPE_MIN_ENGAGEMENT_PH: [
+        { key: 'min_minutes', stricter: 'higher' },
+    ],
+    SHAPE_BREAK_WINDOW: [
+        { key: 'increment_minutes', stricter: 'higher' },
+    ],
+    SHAPE_MEAL_BREAK: [
+        { key: 'threshold_minutes', stricter: 'lower' },
+        { key: 'min_minutes', stricter: 'higher' },
+    ],
+    SHAPE_MEAL_BREAK_CEILING: [
+        { key: 'max_minutes', stricter: 'lower' },
+        { key: 'ft_security_max_minutes', stricter: 'lower' },
+    ],
+    SHAPE_MEAL_BREAK_TIMING: [
+        { key: 'latest_minutes', stricter: 'lower' },
+    ],
+    SHAPE_SECURITY_PAID_BREAK: [],
+    SHAPE_REST_PAUSE_INCREMENT: [
+        { key: 'increment_minutes', stricter: 'higher' },
+    ],
+    SHAPE_REST_PAUSE_1: [
+        { key: 'threshold_minutes', stricter: 'lower' },
+        { key: 'duration_minutes', stricter: 'higher' },
+    ],
+    SHAPE_REST_PAUSE_2: [
+        { key: 'threshold_minutes', stricter: 'lower' },
+        { key: 'total_duration_minutes', stricter: 'higher' },
+    ],
+
+    // ── Layer 2: LABOUR (23 rules) ──────────────────────────────────────────
+    V8_NO_OVERLAP: [],
+    V8_LEAVE_CONFLICT: [],
+    V8_QUALIFICATIONS: [],
+    V8_QUALIFICATION_EXPIRED: [],
+    V8_EMPLOYMENT_TARGET: [],
+    V8_MIN_REST_GAP: [
+        { key: 'min_minutes', stricter: 'higher' },
+        { key: 'agreement_min_minutes', stricter: 'higher' },
+        { key: 'multi_hire_min_minutes', stricter: 'higher' },
+    ],
+    V8_MAX_DAILY_HOURS: [
+        { key: 'max_minutes', stricter: 'lower' },
+        { key: 'security_max_minutes', stricter: 'lower' },
+    ],
+    V8_SPLIT_SHIFT_SPREAD: [
+        { key: 'max_spread_minutes', stricter: 'lower' },
+    ],
+    V8_CASUAL_SECURITY_SPREAD: [
+        { key: 'max_spread_minutes', stricter: 'lower' },
+    ],
+    V8_CASUAL_SECURITY_ENGAGEMENT: [
+        { key: 'min_minutes', stricter: 'higher' },
+    ],
+    V8_SPLIT_SHIFT: [
+        { key: 'max_gap_minutes', stricter: 'lower' },
+    ],
+    V8_MULTI_HIRE_ELIGIBILITY: [],
+    V8_MAX_DAILY_ENGAGEMENTS: [
+        { key: 'max_engagements', stricter: 'lower' },
+    ],
+    V8_DAILY_MEAL_BREAK: [
+        { key: 'threshold_minutes', stricter: 'lower' },
+        { key: 'min_minutes', stricter: 'higher' },
+    ],
+    V8_20_IN_28: [
+        { key: 'max_workdays', stricter: 'lower' },
+        { key: 'window_days', stricter: 'higher' },
+    ],
+    V8_STREAK_LIMIT: [
+        { key: 'max_consecutive_days', stricter: 'lower' },
+    ],
+    V8_STUDENT_VISA_LIMIT: [
+        { key: 'max_hours', stricter: 'lower' },
+        { key: 'window_days', stricter: 'higher' },
+    ],
+    V8_ORD_HOURS_AVG: [
+        { key: 'cycle_weeks', stricter: 'lower' },
+        { key: 'weekly_limit_hours', stricter: 'lower' },
+        { key: 'security_cycle_weeks', stricter: 'lower' },
+        { key: 'security_weekly_limit_hours', stricter: 'lower' },
+    ],
+    V8_ORD_HOURS_CONTRACTED: [
+        { key: 'window_days', stricter: 'lower' },
+    ],
+    V8_ORD_HOURS_PEAK: [
+        { key: 'peak_window_days', stricter: 'higher' },
+    ],
+    V8_FT_DAYS_OFF: [
+        { key: 'enforce', stricter: 'higher' },
+        { key: 'pair_length_days', stricter: 'higher' },
+        { key: 'min_observable_window_days', stricter: 'lower' },
+    ],
+    V8_AVAILABILITY_CONFLICT: [],
+    FT_ONE_SHIFT_PER_DAY: [
+        { key: 'max_shifts', stricter: 'lower' },
+    ],
+});
+
+/** Platform invariant rules (M4): code-owned, always enabled and BLOCKING. */
+export const PLATFORM_INVARIANT_RULE_IDS: readonly RegisteredRuleId[] = Object.freeze([
+    'SHAPE_VALID_RANGE',
+    'SHAPE_BREAK_EXCEEDS_SHIFT',
+    'V8_NO_OVERLAP',
+    'V8_LEAVE_CONFLICT',
+    'V8_QUALIFICATIONS',
+    'V8_QUALIFICATION_EXPIRED',
+    'V8_EMPLOYMENT_TARGET',
+]);
+
+/** Policy-origin rules (M4, D3): the ONLY rules a tenant admin may disable or retier. */
+export const POLICY_EDITABLE_RULE_IDS: readonly RegisteredRuleId[] = Object.freeze([
+    'SHAPE_SPREAD_GUARDRAIL',
+    'V8_AVAILABILITY_CONFLICT',
+]);
+
+export function getParamStrictness(ruleId: RegisteredRuleId, key: string): StrictnessDirection {
+    const entries = RULE_PARAM_STRICTNESS[ruleId];
+    const hit = entries?.find(e => e.key === key);
+    if (!hit) {
+        throw new RuleSetError(`Parameter ${ruleId}.${key} has no registered strictness direction and cannot be merged`);
+    }
+    return hit.stricter;
+}
+
 export interface ComplianceRuleEntry<K extends RegisteredRuleId = RegisteredRuleId> {
     enabled: boolean;
     tier: RuleTier;
     params: RuleParamsMap[K];
     citation: string;
+    citation_variants?: Readonly<Record<string, string>> | null;
+    layer?: ComplianceDecisionLayer | null;
+    decided_by?: string | null;
 }
 
 export type ComplianceRuleSetRules = {
     [K in RegisteredRuleId]: ComplianceRuleEntry<K>;
 };
+
+export interface ComplianceRuleSetLayerMeta {
+    layer: ComplianceRuleSetLayer;
+    id: string;
+    code: string;
+    name: string;
+    instrument: string;
+    version: number;
+    valid_from?: string | null;
+    valid_to?: string | null;
+}
 
 export interface ComplianceRuleSet {
     id: string;
@@ -158,8 +338,12 @@ export interface ComplianceRuleSet {
     name: string;
     instrument: string;
     jurisdiction: string | null;
+    layer?: ComplianceRuleSetLayer;
+    status?: 'draft' | 'published';
+    version?: number;
     validFrom?: string;
     validTo?: string | null;
+    layers?: readonly ComplianceRuleSetLayerMeta[];
     rules: ComplianceRuleSetRules;
 }
 
@@ -175,6 +359,9 @@ const ruleEntryEnvelope = z.object({
     tier: z.enum(['BLOCKING', 'WARNING']),
     params: z.record(z.unknown()),
     citation: z.string(),
+    citation_variants: z.record(z.string()).nullable().optional(),
+    layer: z.enum(['platform', 'statute', 'agreement', 'policy']).nullable().optional(),
+    decided_by: z.string().nullable().optional(),
 });
 
 /** Validate a single rule's params against its strict zod schema; throws RuleSetError on failure. */
@@ -216,12 +403,17 @@ export function validateRuleSetRules(raw: unknown): ComplianceRuleSetRules {
             const issues = env.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ');
             throw new RuleSetError(`Invalid rule envelope for ${id}: ${issues}`);
         }
-        const params = validateRuleParams(id, env.data.params);
+        const params = env.data.enabled || Object.keys(env.data.params).length > 0
+            ? validateRuleParams(id, env.data.params)
+            : ({} as RuleParamsMap[typeof id]);
         out[id] = {
             enabled: env.data.enabled,
             tier: env.data.tier,
             params,
             citation: env.data.citation,
+            ...(env.data.citation_variants !== undefined ? { citation_variants: env.data.citation_variants } : {}),
+            ...(env.data.layer !== undefined ? { layer: env.data.layer } : {}),
+            ...(env.data.decided_by !== undefined ? { decided_by: env.data.decided_by } : {}),
         };
     }
 
@@ -240,6 +432,8 @@ export function requireRuleEntry<K extends RegisteredRuleId>(
     if (!entry) {
         throw new RuleSetError(`Rule ${ruleId} missing from compliance rule set "${ruleSet.code}"`);
     }
-    validateRuleParams(ruleId, entry.params);
+    if (entry.enabled || Object.keys(entry.params).length > 0) {
+        validateRuleParams(ruleId, entry.params);
+    }
     return entry;
 }
