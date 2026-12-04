@@ -5,10 +5,9 @@
 -- database happens to hold (flag #22: dev had one employee with future shifts, so
 -- every trading test SKIPPED).
 --
---   * Shifts are COPIES of one existing non-full-time shift (new id, each on its
---     own day about 400 days ahead, no template instance), written with triggers
---     off. Full-time shifts are avoided: trg_full_time_shift_rules refuses the
---     bidding, cancel and unassign the tests drive.
+--   * Shifts are COPIES of one existing casual shift (new id, each on its own day
+--     about 400 days ahead, no template instance), written with triggers off.
+--     Only casual shifts trade (20261204130000, CASUAL_ONLY).
 --   * Employees could really hold that shift: an Active contract covering its
 --     sub-department, and every such contract of the shift's employment type —
 --     the rule fn_enforce_shift_employment_target applies when a trade or a fill
@@ -39,7 +38,7 @@ BEGIN
   FOR donor IN
     SELECT DISTINCT ON (sub_department_id, role_id, target_employment_type) *
       FROM public.shifts
-     WHERE target_employment_type IS DISTINCT FROM 'FT' AND organization_id IS NOT NULL
+     WHERE target_employment_type = 'Casual' AND organization_id IS NOT NULL
      ORDER BY sub_department_id, role_id, target_employment_type, id
   LOOP
     emps := '{}';
@@ -62,7 +61,7 @@ BEGIN
   END LOOP;
   PERFORM set_config('request.jwt.claims', '', true);
   IF cardinality(emps) < p_n THEN
-    RAISE EXCEPTION 'SKIPPED: no non-full-time shift has % employees who could hold it and lack swap.approve', p_n;
+    RAISE EXCEPTION 'SKIPPED: no casual shift has % employees who could hold it and lack swap.approve', p_n;
   END IF;
 
   -- Every column but the generated ones (scheduled/net length are computed).

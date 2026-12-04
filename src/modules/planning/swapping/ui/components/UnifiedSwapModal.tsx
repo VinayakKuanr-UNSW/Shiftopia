@@ -206,9 +206,11 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
 
             myShifts.forEach((s, i) => {
                 const result = results[i];
+                // Only casual shifts trade; the database refuses the rest (CASUAL_ONLY).
+                const casualBlock = s.target_employment_type === 'Casual' ? [] : ['Only casual shifts can be traded'];
                 if (result.status === 'fulfilled') {
                     const qv: QualificationViolation[] = result.value.qualificationViolations;
-                    const hardBlocks: string[] = [];
+                    const hardBlocks: string[] = [...casualBlock];
                     const softWarnings: string[] = [];
 
                     // Bucket A: Role + Qualification (HARD BLOCK)
@@ -235,7 +237,7 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                     });
                 } else {
                     // Edge function unreachable → fail-open (optimistic pass)
-                    newMap.set(s.id, { eligible: true, reasons: [], warnings: [] });
+                    newMap.set(s.id, { eligible: casualBlock.length === 0, reasons: casualBlock, warnings: [] });
                 }
             });
 

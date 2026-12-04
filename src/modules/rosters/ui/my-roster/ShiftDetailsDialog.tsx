@@ -125,6 +125,9 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
   // Full-time hours are fixed: an FT shift is never swapped or dropped to
   // Bidding (the database refuses both). Changes go through leave or the manager.
   const isFullTimeShift = (shiftData?.shift as any)?.target_employment_type === 'FT';
+  // Only casual shifts trade (the database refuses the rest: CASUAL_ONLY).
+  // A part-time shift can still be dropped.
+  const isCasualShift = (shiftData?.shift as any)?.target_employment_type === 'Casual';
   // Says why Swap/Drop are missing when the card can't show it. Waits out the
   // offer-details load, which reads as "offered in a swap" until it settles.
   const lockReason = isLoadingOfferDetails ? null : resolveActionLockReason({
@@ -333,13 +336,18 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
                       Full-time shifts can’t be swapped or dropped. Request leave, or talk to your manager.
                     </p>
                   )}
+                  {!isLockedFromActions && !isFullTimeShift && !isCasualShift && (
+                    <p className={cn(text.caption, 'text-center')}>
+                      Only casual shifts can be swapped.
+                    </p>
+                  )}
                   {!isLockedFromActions && !isFullTimeShift && (
                     <div className="flex gap-2">
                       {/* Solid. These were 10%-opacity tints over a coloured
                           card, which left the label near the card's own
                           background and read as disabled. Indigo-600 and
                           rose-600 against white clear 4.5:1 in both themes. */}
-                      <Button
+                      {isCasualShift && <Button
                         onClick={handleSwapShift}
                         aria-label={`Request a swap for ${shift.roles?.name || 'this shift'} on ${format(shiftDate, 'EEEE d MMMM')}`}
                         className={cn(
@@ -351,7 +359,7 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
                       >
                         <ArrowLeftRight size={18} className="mr-2" aria-hidden="true" />
                         {swapLabel}
-                      </Button>
+                      </Button>}
                       <Button
                         onClick={handleDropShift}
                         aria-label={`Drop ${shift.roles?.name || 'this shift'} on ${format(shiftDate, 'EEEE d MMMM')}`}
