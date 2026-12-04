@@ -24,7 +24,7 @@
  */
 
 import { supabase } from '@/platform/supabase/client';
-import { isValidUuid } from '@/modules/rosters/domain/shift.entity';
+import { isValidUuid } from '../../utils';
 
 // =============================================================================
 // TYPES

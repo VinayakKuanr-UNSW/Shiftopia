@@ -14,9 +14,8 @@ import {
     MAX_WORKDAYS_PER_28,
     MAX_CONSECUTIVE_DAYS_FLEXI_PT,
 } from '../../v8/rules/consecutive-days';
-import { MAX_SPLIT_SHIFT_GAP_MINUTES } from '@/modules/rosters/domain/projections/utils/cost/split-shift-eligibility';
-import { resolveRateSet } from '@/modules/rosters/domain/projections/utils/cost/rate-schedule';
-import { ICC_SYDNEY_EA_LOADINGS } from '@/modules/rosters/domain/projections/utils/cost/loadings';
+import { SPLIT_SHIFT_MAX_GAP_MINUTES } from '../../v8/rules/split-shift';
+import { ICC_DEFAULT_THRESHOLDS } from '../../api/types';
 import { assignmentEvaluator } from '../../v8/swap-engine/assignment-evaluator';
 import { v8ConfigFromLoadings } from '../../v8/swap-engine/constraint-engine';
 import { evaluateShiftShape, shapeConfigFromLoadings } from '../../shape/evaluate';
@@ -131,10 +130,10 @@ describe('daily and weekly caps', () => {
     it('agrees on cl 39.4’s three-hour split-shift gap', () => {
         // The gap decides whether the cl 28.4 allowance ATTACHES. Three
         // implementations now key off it — the solver's SC-12 objective, the
-        // roster/payroll pricing in `split-shift-eligibility.ts`, and the
-        // labour layer's V8_SPLIT_SHIFT warning. If they drift, the solver
-        // prices a day the grid does not, on the same roster.
-        expect(solverConstant('MAX_SPLIT_SHIFT_GAP_MINUTES')).toBe(MAX_SPLIT_SHIFT_GAP_MINUTES);
+        // roster/payroll pricing in `split-shift-eligibility.ts` (pinned in
+        // rosters' compliance-threshold-parity.test.ts), and the labour layer's
+        // V8_SPLIT_SHIFT warning.
+        expect(solverConstant('MAX_SPLIT_SHIFT_GAP_MINUTES')).toBe(SPLIT_SHIFT_MAX_GAP_MINUTES);
     });
 
     it('never lets the allowance amount be defined solver-side', () => {
@@ -146,16 +145,6 @@ describe('daily and weekly caps', () => {
         expect(model).not.toMatch(/^SPLIT_SHIFT_ALLOWANCE\w*\s*=\s*\d/m);
         // Sourced from the caller's constraints, never a literal.
         expect(model).toMatch(/self\.data\.constraints\.split_shift_allowance_cents/);
-    });
-
-    it('resolves an allowance that is actually payable', () => {
-        // Guards the wire conversion: dollars here, integer cents on the wire.
-        const cents = Math.round(resolveRateSet('2026-01-01').allowances.splitShift * 100);
-        expect(cents).toBeGreaterThan(0);
-        expect(Number.isInteger(cents)).toBe(true);
-        // And it moves with the schedule — a fixed number would not.
-        expect(Math.round(resolveRateSet('2027-01-01').allowances.splitShift * 100))
-            .toBeGreaterThan(cents);
     });
 
     it('keeps the shape layer and the labour layer on one cl 36.1 threshold', () => {
@@ -243,12 +232,12 @@ describe('the solver actually uses the constants it declares', () => {
 });
 
 describe('rate-card thresholds — V8, Shape, and Python PricingPolicy agree', () => {
-    it('ICC loadings reproduce DEFAULT_V8_CONFIG and DEFAULT_SHAPE_CONFIG exactly', () => {
-        expect(v8ConfigFromLoadings(ICC_SYDNEY_EA_LOADINGS)).toEqual({
+    it('ICC default thresholds reproduce DEFAULT_V8_CONFIG and DEFAULT_SHAPE_CONFIG exactly', () => {
+        expect(v8ConfigFromLoadings(ICC_DEFAULT_THRESHOLDS)).toEqual({
             max_daily_hours: DEFAULT_V8_CONFIG.max_daily_hours,
             security_max_daily_hours: DEFAULT_V8_CONFIG.security_max_daily_hours,
         });
-        expect(shapeConfigFromLoadings(ICC_SYDNEY_EA_LOADINGS)).toEqual({
+        expect(shapeConfigFromLoadings(ICC_DEFAULT_THRESHOLDS)).toEqual({
             max_shift_minutes: DEFAULT_SHAPE_CONFIG.max_shift_minutes,
             security_max_shift_minutes: DEFAULT_SHAPE_CONFIG.security_max_shift_minutes,
             min_engagement_minutes: DEFAULT_SHAPE_CONFIG.min_engagement_minutes,
@@ -260,7 +249,7 @@ describe('rate-card thresholds — V8, Shape, and Python PricingPolicy agree', (
 
     it('custom card daily caps (10h general, 8h security) bind V8 and Shape in lockstep', () => {
         const custom = {
-            ...ICC_SYDNEY_EA_LOADINGS,
+            ...ICC_DEFAULT_THRESHOLDS,
             ordinaryDailyCapHours: 10,
             securityOrdinaryCapHours: 8,
         };
@@ -300,7 +289,7 @@ describe('rate-card thresholds — V8, Shape, and Python PricingPolicy agree', (
 
     it('custom card min-engagement floors bind Shape across standard, Sunday, PH, and training', () => {
         const custom = {
-            ...ICC_SYDNEY_EA_LOADINGS,
+            ...ICC_DEFAULT_THRESHOLDS,
             minEngagementMinutes: 240,
             minEngagementSundayMinutes: 300,
             minEngagementPublicHolidayMinutes: 360,

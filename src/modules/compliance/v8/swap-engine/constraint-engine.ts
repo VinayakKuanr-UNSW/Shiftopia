@@ -6,11 +6,11 @@ import { SwapScenario, SolverResult, ConstraintViolation, SolverConfig } from '.
 import { v8Engine, V8Engine } from '../engine';
 import { V8Config, V8ContractType, V8Employee, V8Shift } from '../types';
 import { normaliseCycleWeeks } from '../../ordinary-hours-cycle';
-import type { RateCardLoadings } from '@/modules/rosters/domain/projections/utils/cost/loadings';
+import type { ComplianceThresholds } from '../../api/types';
 
-/** Map a rate card's daily ordinary caps onto V8's SolverConfig (lockstep with Python PricingPolicy). */
+/** Map operational daily ordinary caps onto V8's SolverConfig (lockstep with Python PricingPolicy). */
 export function v8ConfigFromLoadings(
-    loadings: Pick<RateCardLoadings, 'ordinaryDailyCapHours' | 'securityOrdinaryCapHours'>,
+    loadings: Required<Pick<ComplianceThresholds, 'ordinaryDailyCapHours' | 'securityOrdinaryCapHours'>>,
 ): Pick<SolverConfig, 'max_daily_hours' | 'security_max_daily_hours'> {
     return {
         max_daily_hours: loadings.ordinaryDailyCapHours,

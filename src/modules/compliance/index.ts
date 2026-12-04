@@ -7,6 +7,8 @@
 // Front Door (Phase 1 — single compliance entry point)
 export { checkCompliance, resetComplianceSecurityRoleCache } from './api/checkCompliance';
 export { STAGE_POLICY } from './api/stage-policy';
+export { ICC_DEFAULT_THRESHOLDS } from './api/types';
+export { SPLIT_SHIFT_MAX_GAP_MINUTES } from './v8/rules/split-shift';
 export type {
     Stage,
     ComplianceEngineId,

@@ -17,9 +17,19 @@ import { runHardValidation, type HardValidationResult } from '../prevalidation';
 import { isSecurityRoleName } from '../security-role';
 import { ORD_CYCLE_ANCHOR_DEFAULT, ORD_CYCLE_WEEKS_DEFAULT } from '../ordinary-hours-cycle';
 import {
+    buildAssignInput,
+    buildBidInput,
+    buildSkeletonInput,
+    buildSwapInputs,
+    fetchComplianceAvailability,
     fetchEmployeeShiftsV2,
     fetchV8EmployeeContext,
-} from '../employee-context';
+    resetComplianceSecurityRoleCache,
+    resolveShiftIsSecurity,
+    resolveShiftJurisdiction,
+} from '../context';
+import { REMOTE_ENGINE_SKIPPED, validateCompliance } from '../engines/server';
+import { getOrganizationJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 import {
     assignmentEvaluator,
     runSwapGuards,
@@ -36,18 +46,6 @@ import type {
     V8OrchestratorShift,
 } from '../v8/orchestrator/types';
 import type { RosterShift, SolverConfig, SolverResult } from '../v8/swap-engine/types';
-import { validateCompliance } from '@/modules/rosters/services/compliance.service';
-import {
-    buildAssignInput,
-    buildBidInput,
-    buildSkeletonInput,
-    buildSwapInputs,
-} from '@/modules/planning/unified/compliance/input-builder';
-import { supabase } from '@/platform/supabase/client';
-import { getAvailabilitySlots } from '@/modules/availability/api/availability.api';
-import { getAssignedShiftsForAvailability } from '@/modules/availability/api/availability-view.api';
-import { getOrganizationJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
-import { fetchOrganizationJurisdiction } from '@/modules/core/lib/organizationJurisdiction';
 
 import { STAGE_POLICY } from './stage-policy';
 import type {
@@ -62,39 +60,11 @@ import type {
     VerdictStatus,
 } from './types';
 
-// =============================================================================
-// SECURITY ROLE CACHE (mirrors shift-shape-gate.ts — consolidated in Step 3)
-// =============================================================================
-
-let _securityRoleIdsPromise: Promise<ReadonlySet<string>> | null = null;
-
-async function resolveSecurityRoleIds(): Promise<ReadonlySet<string>> {
-    if (!_securityRoleIdsPromise) {
-        _securityRoleIdsPromise = (async () => {
-            const { data, error } = await supabase.from('roles').select('id, name');
-            if (error) throw error;
-            const ids = new Set<string>();
-            for (const r of data ?? []) {
-                if (r?.id && isSecurityRoleName(r.name)) ids.add(r.id);
-            }
-            return ids;
-        })().catch(() => {
-            _securityRoleIdsPromise = null;
-            return new Set<string>();
-        });
-    }
-    return _securityRoleIdsPromise;
-}
-
-export function resetComplianceSecurityRoleCache(): void {
-    _securityRoleIdsPromise = null;
-}
+export { resetComplianceSecurityRoleCache };
 
 // =============================================================================
 // NORMALISERS & CONVERTERS
 // =============================================================================
-
-const REMOTE_ENGINE_SKIPPED = 'remote_evaluate_compliance';
 
 function normaliseTarget(value: string | null | undefined): ShapeEmploymentTarget {
     return value === 'FT' || value === 'PT' || value === 'Casual' ? value : 'Casual';
@@ -751,23 +721,17 @@ async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
         if (!shift) {
             return { status: 'PASS', hits: [], perEmployee: {}, engine: 'shape' };
         }
-        let isSecurity: boolean;
-        if (shift.isSecurity !== undefined && shift.isSecurity !== null) {
-            isSecurity = shift.isSecurity;
-        } else if (shift.roleName !== undefined && shift.roleName !== null) {
-            isSecurity = isSecurityRoleName(shift.roleName);
-        } else if (shift.roleId) {
-            isSecurity = (await resolveSecurityRoleIds()).has(shift.roleId);
-        } else {
-            isSecurity = false;
-        }
-
-        let jurisdiction: string | undefined = shift.jurisdiction ?? undefined;
-        if (!jurisdiction && shift.organizationId) {
-            jurisdiction =
-                getOrganizationJurisdiction(shift.organizationId) ??
-                (await fetchOrganizationJurisdiction(shift.organizationId));
-        }
+        const [isSecurity, jurisdiction] = await Promise.all([
+            resolveShiftIsSecurity({
+                isSecurity: shift.isSecurity,
+                roleName: shift.roleName,
+                roleId: shift.roleId,
+            }),
+            resolveShiftJurisdiction({
+                jurisdiction: shift.jurisdiction,
+                organizationId: shift.organizationId,
+            }),
+        ]);
 
         return runShapePathSync(request, isSecurity, jurisdiction);
     }
@@ -907,29 +871,12 @@ async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
                 change.prefetched?.availabilityData
                     ? Promise.resolve(change.prefetched.availabilityData)
                     : request.includeAvailability && change.employeeId && centerDate
-                        ? Promise.all([
-                            getAvailabilitySlots(
-                                change.employeeId,
-                                centerDate,
-                                centerDate,
-                                request.availabilitySubDepartmentId,
-                            ),
-                            getAssignedShiftsForAvailability(change.employeeId, centerDate, centerDate),
-                        ]).then(([declared, assigned]): V8AvailabilityData => ({
-                            declared_slots: declared.map(s => ({
-                                slot_date: s.slot_date,
-                                start_time: s.start_time,
-                                end_time: s.end_time,
-                            })),
-                            assigned_shifts: assigned
-                                .filter(s => !candidate?.id || s.id !== candidate.id)
-                                .map(s => ({
-                                    id: s.id,
-                                    date: s.shift_date,
-                                    start_time: s.start_time,
-                                    end_time: s.end_time,
-                                })),
-                        }))
+                        ? fetchComplianceAvailability({
+                            employeeId: change.employeeId,
+                            shiftDate: centerDate,
+                            excludeShiftId: candidate?.id ?? null,
+                            subDepartmentId: request.availabilitySubDepartmentId,
+                        })
                         : Promise.resolve(undefined),
             ]);
 

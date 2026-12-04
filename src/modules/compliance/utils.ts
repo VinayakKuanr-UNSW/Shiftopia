@@ -12,6 +12,16 @@
 import { ShiftTimeRange } from './types';
 
 // =============================================================================
+// UUID VALIDATION
+// =============================================================================
+
+/** Permissive 8-4-4-4-12 UUID format check (mirrors rosters/domain/shift.entity). */
+export function isValidUuid(value: string | null | undefined): boolean {
+    if (!value || typeof value !== 'string') return false;
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+// =============================================================================
 // TIME PARSING
 // =============================================================================
 
