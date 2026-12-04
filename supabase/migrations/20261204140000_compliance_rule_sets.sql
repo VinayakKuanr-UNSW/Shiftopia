@@ -167,11 +167,9 @@ BEGIN
             USING ERRCODE = '22023';
     END IF;
 
-    IF NOT public.sm_request_is_system()
-       AND NOT public.is_org_member(p_organization_id) THEN
-        RAISE EXCEPTION 'Not authorised to read compliance rule set for organization %', p_organization_id
-            USING ERRCODE = '42501';
-    END IF;
+    -- No caller check here, like the other internal.eba_* functions: this runs
+    -- inside shift triggers under the caller's JWT, and a membership check would
+    -- refuse writes by anyone acting on an organization they hold no contract in.
 
     -- Transaction-local cache (same pattern as eba.checked; cleared on any rule-set write).
     v_cached_org := NULLIF(current_setting('compliance.rs_org', true), '');
@@ -398,9 +396,10 @@ BEGIN
             USING ERRCODE = '22023';
     END IF;
 
-    IF NOT public.sm_request_is_system()
-       AND NOT public.is_org_member(p_organization_id) THEN
-        RAISE EXCEPTION 'Not authorised to read compliance rule set for organization %', p_organization_id
+    -- Rule sets are agreement and statute text, not tenant data: any signed-in
+    -- user may read the set governing a shift they are shown.
+    IF NOT public.sm_request_is_system() AND auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Not authorised to read compliance rule sets'
             USING ERRCODE = '42501';
     END IF;
 
