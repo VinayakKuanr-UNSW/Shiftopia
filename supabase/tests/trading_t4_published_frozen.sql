@@ -21,6 +21,8 @@ BEGIN
   SELECT array_agg(id ORDER BY start_at), array_agg(assigned_employee_id ORDER BY start_at) INTO sft, emp
     FROM (SELECT id, assigned_employee_id, start_at FROM public.shifts
            WHERE assigned_employee_id IS NOT NULL AND NOT is_cancelled AND start_at > now() + interval '1 day'
+             -- The probes put a shift on bidding; trg_full_time_shift_rules refuses that for FT.
+             AND target_employment_type <> 'FT'
            ORDER BY start_at LIMIT 2) x;
   IF coalesce(array_length(sft, 1), 0) < 2 OR emp[1] = emp[2] THEN
     RAISE EXCEPTION 'SKIPPED: need two future assigned shifts for two employees';
