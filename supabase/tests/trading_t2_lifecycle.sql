@@ -1,19 +1,22 @@
+-- Run after trading_fixture.sql in the same session (CI: trading.int.test.ts);
+-- everything rolls back.
 -- Trading T2 — trade lifecycle (docs/design/shift-trading/01-trading-fsm.md §5, §6, §10).
 --
 -- Four future assigned shifts become S4 for A, B and C. Then it walks accept,
 -- reject, withdraw-from-S7, retract-from-S7, review expiry, offer lapse and
--- approval. It ends by raising, so the fixture rows are always rolled back.
+-- approval.
 -- Compliance at approval is the deferred trg_shift_eba_compliance (runs at
 -- commit, which this rolled-back test never reaches); covered by the EBA tests.
 --
--- Expected output (as the error text):
---   target-from-offer t; other-offer REJECTED; other-held false; both S7 t; expiry-least t;
+-- Expected output (a NOTICE):
+--   target-from-offer true; other-offer REJECTED; other-held false; both S7 true; expiry-least true;
 --   reject REJECTED/REJECTED; reject-held false; repost ok; withdraw-S7 CANCELLED/WITHDRAWN;
 --   withdraw-states S4/S4; cancel-S7 CANCELLED/CANCELLED; cancel-held false;
---   expire EXPIRED S4/S4; lapse EXPIRED/OPEN; approve APPROVED/ACCEPTED; swapped t; approve-held false
+--   expire EXPIRED S4/S4; lapse EXPIRED/OPEN; approve APPROVED/ACCEPTED; swapped true; approve-held false
 -- Before 20261104072151: the accepted shift came from the client, reject and
 -- approve left the offer holding B's shift, and S7 withdraw/retract were refused.
 
+BEGIN;
 DO $$
 DECLARE
   sft uuid[]; emp uuid[];
@@ -24,22 +27,12 @@ DECLARE
   res text := '';
   claims_a text; claims_b text; claims_c text;
 BEGIN
-  SELECT array_agg(id ORDER BY start_at), array_agg(assigned_employee_id ORDER BY start_at) INTO sft, emp
-    FROM (SELECT id, assigned_employee_id, start_at FROM public.shifts
-           WHERE assigned_employee_id IS NOT NULL AND NOT is_cancelled AND start_at > now() + interval '1 day'
-           ORDER BY start_at LIMIT 3) x;
-  IF coalesce(array_length(sft, 1), 0) < 3 OR (SELECT count(DISTINCT e) FROM unnest(emp) e) < 3 THEN
-    RAISE EXCEPTION 'SKIPPED: need three future assigned shifts across three employees';
-  END IF;
+  SELECT f.emp, f.sft INTO emp, sft FROM pg_temp.trading_fixture(3) f;
   a := emp[1]; b := emp[2]; c := emp[3]; a1 := sft[1]; b1 := sft[2]; c1 := sft[3];
   claims_a := json_build_object('sub', a, 'role', 'authenticated')::text;
   claims_b := json_build_object('sub', b, 'role', 'authenticated')::text;
   claims_c := json_build_object('sub', c, 'role', 'authenticated')::text;
 
-  SET LOCAL session_replication_role = replica;
-  UPDATE public.shifts SET lifecycle_status = 'Published', assignment_status = 'assigned',
-         assignment_outcome = 'confirmed', trading_status = 'NoTrade' WHERE id = ANY (sft);
-  SET LOCAL session_replication_role = origin;
 
   -- accept: B and C offer; A accepts B's but passes C's shift id
   PERFORM set_config('request.jwt.claims', claims_a, true);
@@ -118,5 +111,6 @@ BEGIN
                            AND (SELECT assigned_employee_id FROM public.shifts WHERE id = b1) = a)::text, '; ');
   res := concat(res, 'approve-held ', public.shift_is_held(b1)::text);
 
-  RAISE EXCEPTION '%', res;
+  RAISE NOTICE '%', res;
 END $$;
+ROLLBACK;

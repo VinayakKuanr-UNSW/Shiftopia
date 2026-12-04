@@ -1,16 +1,19 @@
+-- Run after trading_fixture.sql in the same session (CI: trading.int.test.ts);
+-- everything rolls back.
 -- Trading T5 — hardening + the scenario-matrix rows no earlier test exercised
 -- (docs/design/shift-trading/02-scenario-matrix.csv). Four future assigned shifts
--- become S4 for A, B, C and D. Ends by raising, so the fixture always rolls back.
+-- become S4 for A, B, C and D.
 --
--- Expected output (as the error text):
+-- Expected output (a NOTICE):
 --   ST-091 insert REFUSED update REFUSED delete REFUSED; ST-018 TRADE_IN_PROGRESS; ST-014 COMPLIANCE_REQUIRED;
 --   ST-035 FORBIDDEN; ST-034 OFFER_NOT_FOUND; ST-033 FORBIDDEN; ST-019 TRADE_IN_PROGRESS; ST-030 SWAP_NOT_OPEN;
 --   ST-031 OFFER_NOT_SUBMITTED; ST-059 MANAGER_PENDING; ST-100 TIME_LOCKED; ST-102 SWAP_NOT_OPEN;
 --   ST-032 OFFER_NOT_WITHDRAWABLE; ST-090 NoTrade/NoTrade
--- (ST-033/035 need C and D without swap.approve; the fixture picks such employees.)
+-- (ST-033/035 need C and D without swap.approve; trading_fixture picks only such employees.)
 -- Before 20261104081812: the direct writes went through, ST-019 answered
 -- INVALID_STATE, and ST-100's approval swapped a shift that had already started.
 
+BEGIN;
 DO $$
 DECLARE
   sft uuid[]; emp uuid[];
@@ -19,28 +22,13 @@ DECLARE
   res text := '';
   ca text; cb text; cc text; cd text;
 BEGIN
-  SELECT array_agg(id ORDER BY start_at), array_agg(assigned_employee_id ORDER BY start_at) INTO sft, emp
-    FROM (SELECT DISTINCT ON (s.assigned_employee_id) s.id, s.assigned_employee_id, s.start_at
-            FROM public.shifts s
-           WHERE s.assigned_employee_id IS NOT NULL AND NOT s.is_cancelled AND s.start_at > now() + interval '1 day'
-             AND NOT EXISTS (SELECT 1 FROM public.app_access_certificates ac
-                              JOIN public.rbac_permissions rp ON rp.access_level = ac.access_level
-                             WHERE ac.user_id = s.assigned_employee_id AND ac.is_active
-                               AND rp.action_code = 'swap.approve')
-           ORDER BY s.assigned_employee_id, s.start_at) x;
-  IF coalesce(array_length(sft, 1), 0) < 4 THEN
-    RAISE EXCEPTION 'SKIPPED: need four employees without swap.approve, each with a future shift';
-  END IF;
+  SELECT f.emp, f.sft INTO emp, sft FROM pg_temp.trading_fixture(4) f;
   a := emp[1]; b := emp[2]; c := emp[3]; d := emp[4]; a1 := sft[1]; b1 := sft[2]; c1 := sft[3]; d1 := sft[4];
   ca := json_build_object('sub', a, 'role', 'authenticated')::text;
   cb := json_build_object('sub', b, 'role', 'authenticated')::text;
   cc := json_build_object('sub', c, 'role', 'authenticated')::text;
   cd := json_build_object('sub', d, 'role', 'authenticated')::text;
 
-  SET LOCAL session_replication_role = replica;
-  UPDATE public.shifts SET lifecycle_status = 'Published', assignment_status = 'assigned',
-         assignment_outcome = 'confirmed', trading_status = 'NoTrade' WHERE id = ANY (sft[1:4]);
-  SET LOCAL session_replication_role = origin;
 
   PERFORM set_config('request.jwt.claims', ca, true);
   sw := (public.sm_create_swap_request(a1)->>'swap_id')::uuid;
@@ -112,5 +100,6 @@ BEGIN
   res := res || 'ST-090 ' || (SELECT trading_status FROM public.shifts WHERE id = a1) || '/'
                           || (SELECT trading_status FROM public.shifts WHERE id = b1);
 
-  RAISE EXCEPTION '%', res;
+  RAISE NOTICE '%', res;
 END $$;
+ROLLBACK;
