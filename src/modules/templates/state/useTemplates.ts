@@ -5,7 +5,8 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { supabase } from '@/platform/supabase/client';
 import { assertWrote } from '@/platform/supabase/writes';
 import { useToast } from '@/modules/core/hooks/use-toast';
-import { formatInTimezone } from '@/modules/core/lib/date.utils';
+import { formatInTimezone, todayISO } from '@/modules/core/lib/date.utils';
+import { fetchComplianceRuleSet } from '@/modules/compliance';
 import { venueZone } from '@/modules/core/lib/venue';
 import {
   Template,
@@ -616,7 +617,18 @@ export function useTemplates(): UseTemplatesReturn {
     // matching day, so an unlawful template shift becomes an unlawful shift a
     // hundred times over without the client ever holding one. Checking the
     // mould here is what makes that unnecessary to check per casting.
-    const shapeFailures = validateTemplateShapes(localTemplate.groups);
+    let shapeFailures;
+    try {
+      const ruleSet = await fetchComplianceRuleSet(localTemplate.organizationId, todayISO());
+      shapeFailures = validateTemplateShapes(localTemplate.groups, ruleSet);
+    } catch (err) {
+      // Not knowing is not the same as nothing being wrong: no rule set, no save.
+      const reason = err instanceof Error ? err.message : String(err);
+      log('error', `Template shape not checked: ${reason}`);
+      toast({ title: 'Compliance rules could not be loaded', description: reason, variant: 'destructive' });
+      safeSetState(setError, reason);
+      return false;
+    }
     if (shapeFailures.length > 0) {
       const lines = describeTemplateShapeFailures(shapeFailures);
       log('error', `Template shape breaches: ${lines.join(' | ')}`);

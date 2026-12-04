@@ -15,4 +15,3 @@ export type {
     ScheduledBreakItem,
 } from './types';
 
-export { DEFAULT_SHAPE_CONFIG } from './types';

@@ -126,7 +126,12 @@ const validateSwapCompliance = async (
         ],
     });
 
-    const solverResult = verdict.raw!.swap!;
+    // Without a rule set nothing was checked, and an unchecked trade is not a
+    // feasible one.
+    if (!verdict.raw?.swap) {
+        throw new Error(`Swap compliance could not be checked: ${verdict.ruleSetError ?? 'no result'}`);
+    }
+    const solverResult = verdict.raw.swap;
     return {
         solverResult,
         feasible: verdict.status !== 'BLOCKING',

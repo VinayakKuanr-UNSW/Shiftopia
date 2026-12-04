@@ -28,7 +28,15 @@
  * apply mutation runs before it calls the RPC.
  */
 
-import { checkCompliance, isSecurityRoleName, type ShapeHit } from '@/modules/compliance';
+import {
+    checkCompliance,
+    isSecurityRoleName,
+    RuleSetError,
+    type ComplianceRuleSet,
+    type ShapeHit,
+    type ShapeResult,
+    type Verdict,
+} from '@/modules/compliance';
 import { getShiftDayType } from '@/modules/core/lib/holidays';
 import type { Group, TemplateShift } from './templates.types';
 
@@ -49,10 +57,19 @@ interface TemplateShapeFailure {
     hits:         ShapeHit[];
 }
 
+/** The shape verdict, or the reason the rule set could not be used. */
+function shapeOf(verdict: Verdict): ShapeResult {
+    if (!verdict.raw?.shape) {
+        throw new RuleSetError(verdict.ruleSetError ?? 'Template shape was not checked');
+    }
+    return verdict.raw.shape;
+}
+
 /** Evaluate one template shift. Day-typed rules are scoped as described above. */
-export function evaluateTemplateShiftShape(shift: TemplateShift) {
-    return checkCompliance.sync({
+export function evaluateTemplateShiftShape(shift: TemplateShift, ruleSet: ComplianceRuleSet) {
+    return shapeOf(checkCompliance.sync({
         stage: 'template_save',
+        ruleSet,
         changes: [
             {
                 employeeId: '',
@@ -80,7 +97,7 @@ export function evaluateTemplateShiftShape(shift: TemplateShift) {
                 loses: [],
             },
         ],
-    }).raw!.shape!;
+    }));
 }
 
 /**
@@ -90,13 +107,13 @@ export function evaluateTemplateShiftShape(shift: TemplateShift) {
  * template wants the whole list — being sent back into a fifty-shift editor once
  * per breach is how people learn to route around a gate.
  */
-export function validateTemplateShapes(groups: Group[]): TemplateShapeFailure[] {
+export function validateTemplateShapes(groups: Group[], ruleSet: ComplianceRuleSet): TemplateShapeFailure[] {
     const failures: TemplateShapeFailure[] = [];
 
     for (const group of groups) {
         for (const subGroup of group.subGroups ?? []) {
             (subGroup.shifts ?? []).forEach((shift, i) => {
-                const result = evaluateTemplateShiftShape(shift);
+                const result = evaluateTemplateShiftShape(shift, ruleSet);
                 // INCOMPLETE is not a failure: a half-typed time is the editor's
                 // problem to prompt for, not a breach to report.
                 if (!result.blocking) return;
@@ -236,6 +253,7 @@ export function validateTemplateApplication(
     placed: ReadonlyArray<PlacedTemplateShift>,
     startDate: string,
     endDate: string,
+    ruleSet: ComplianceRuleSet,
     jurisdiction?: string,
 ): TemplateApplicationFailure[] {
     const failures: TemplateApplicationFailure[] = [];
@@ -245,8 +263,9 @@ export function validateTemplateApplication(
         if (!isSunday && !isPublicHoliday) continue;
 
         const shift = item.shift;
-        const result = checkCompliance.sync({
+        const result = shapeOf(checkCompliance.sync({
             stage: 'template_save',
+            ruleSet,
             changes: [
                 {
                     employeeId: '',
@@ -271,7 +290,7 @@ export function validateTemplateApplication(
                     loses: [],
                 },
             ],
-        }).raw!.shape!;
+        }));
         if (!result.blocking) continue;
 
         failures.push({

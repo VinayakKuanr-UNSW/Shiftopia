@@ -86,11 +86,13 @@ vi.mock('@/modules/availability/api/availability-view.api', () => ({
 
 import { executeAssignShift } from '@/modules/rosters/domain/commands/assignShift.command';
 import { clearEmployeeContextCache } from '@/modules/compliance';
+import { seedIccRuleSet } from '@/modules/compliance/testing';
 import { resetSecurityRoleCache } from '@/modules/rosters/api/shift-shape-gate';
 
 function defaultShift(over: Record<string, unknown> = {}) {
     return {
         id: IDS.SHIFT_1,
+        organization_id: IDS.ORG,
         lifecycle_status: 'Draft',
         is_cancelled: false,
         assignment_status: 'unassigned',
@@ -114,6 +116,7 @@ function defaultShift(over: Record<string, unknown> = {}) {
 describe('characterisation: assignShift command (V8 orchestrator, stage PUBLISH)', () => {
     beforeEach(() => {
         clearEmployeeContextCache();
+        seedIccRuleSet([IDS.ORG]);
         resetSecurityRoleCache();
         h.shiftRow = defaultShift();
         h.profileRow = { id: IDS.EMP_A, employment_type: 'casual' };
@@ -145,6 +148,7 @@ describe('characterisation: assignShift command (V8 orchestrator, stage PUBLISH)
     it('succeeds for a clean casual assignment (MANUAL, BID, TRADE contexts)', async () => {
         for (const context of ['MANUAL', 'BID', 'TRADE'] as const) {
             clearEmployeeContextCache();
+            seedIccRuleSet([IDS.ORG]);
             const res = await executeAssignShift({
                 shiftId: IDS.SHIFT_1,
                 employeeId: IDS.EMP_A,

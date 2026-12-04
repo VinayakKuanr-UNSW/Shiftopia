@@ -45,8 +45,9 @@ export function useComplianceRunner({
             }
 
             // ── 1. Constraint Solver via checkCompliance front door ──────────
-            const localVerdict = checkCompliance.sync({
+            const localVerdict = await checkCompliance({
                 stage: 'assign_preview',
+                organizationId: input.organization_id,
                 engineOverride: 'swap-engine',
                 actionTypeOverride: (input.action_type as 'add' | 'assign' | 'bid') ?? 'assign',
                 thresholds: {

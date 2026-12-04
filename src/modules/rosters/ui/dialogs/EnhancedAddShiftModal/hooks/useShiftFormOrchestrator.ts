@@ -30,7 +30,6 @@ import { shiftKeys, rosterKeys } from '@/modules/rosters/api/queryKeys';
 import { applyShiftOp } from '@/modules/rosters/api/shifts.api';
 import { mapShiftOpResultToUx, type ShiftOpResult } from '@/modules/rosters/domain/shift-ops.contract';
 import { formatInTimezone, parseZonedDateTime, todayISO } from '@/modules/core/lib/date.utils';
-import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
 import { venueZone } from '@/modules/core/lib/venue';
 import { isValidUuid } from '@/modules/rosters/domain/shift.entity';
@@ -42,17 +41,26 @@ import { useHardValidation } from './useHardValidation';
 import { useComplianceRunner } from './useComplianceRunner';
 import {
     checkCompliance,
-    requiredMinEngagementMinutes,
-    DEFAULT_SHAPE_CONFIG,
+    useComplianceRuleSet,
     breakSpanMinutes,
     isSecurityRoleName,
     type CheckRequest,
+    type ShapeResult,
 } from '@/modules/compliance';
 import { initialTargetEmploymentType } from '@/modules/core/model/employment.types';
 import { daysFromTemplateDay } from '../components/TemplateDaySelect';
 import { useCompliancePanel } from '@/modules/compliance/ui';
 import { getAvailabilityView } from '@/modules/availability/api/availability-view.api';
 import { parseScheduledBreaks } from '@/modules/rosters/domain/break-items';
+
+/** The shape before the rule set has loaded: nothing judged, nothing passed. */
+const SHAPE_NOT_EVALUATED: ShapeResult = {
+    passed: false,
+    blocking: false,
+    status: 'INCOMPLETE',
+    hits: [],
+    net_minutes: 0,
+};
 
 // ---------------------------------------------------------------------------
 // Hook
@@ -263,7 +271,17 @@ export function useShiftFormOrchestrator({
     }, [scopeTree, availableGroups, safeContext, watchGroup, watchSubGroupName]);
 
     // ── Hard validation ──────────────────────────────────────────────────────
+    const shiftOrgId = resolvedContext.organizationId ?? existingShift?.organization_id ?? safeContext.organizationId;
+
+    // The venue's compliance rule set. Until it loads the shape cannot be
+    // judged, and Save stays shut (see canSave).
+    const { ruleSet: complianceRuleSet, error: ruleSetLoadError } = useComplianceRuleSet(
+        shiftOrgId,
+        watchShiftDate ? format(watchShiftDate, 'yyyy-MM-dd') : todayISO(),
+    );
+
     const { hardValidation, employeeExistingShifts, studentVisaEnforcement, restGapAgreement8h, contractType, isLoadingShifts } = useHardValidation({
+        ruleSet: complianceRuleSet,
         watchStart,
         watchEnd,
         watchShiftDate,
@@ -316,12 +334,15 @@ export function useShiftFormOrchestrator({
 
     const shiftJurisdiction = useJurisdiction({
         jurisdiction: existingShift?.organizations?.jurisdiction,
-        organizationId: resolvedContext.organizationId ?? existingShift?.organization_id ?? safeContext.organizationId,
+        organizationId: shiftOrgId,
     });
 
     // ── Shift shape compliance ───────────────────────────────────────────────
-    const shape = useMemo(() => checkCompliance.sync({
+    const shape = useMemo(() => {
+        if (!complianceRuleSet) return SHAPE_NOT_EVALUATED;
+        const verdict = checkCompliance.sync({
         stage: editMode ? 'edit' : (isTemplateMode ? 'template_save' : 'create'),
+        ruleSet: complianceRuleSet,
         changes: [
             {
                 employeeId: '',
@@ -345,33 +366,14 @@ export function useShiftFormOrchestrator({
                 loses: [],
             },
         ],
-    }).raw!.shape!, [
+        });
+        return verdict.raw?.shape ?? SHAPE_NOT_EVALUATED;
+    }, [
+        complianceRuleSet,
         editMode, isTemplateMode, watchShiftDate, watchStart, watchEnd, resolvedBreaks, isSecurityShift,
         unpaidBreak, watchPaidBreak, watchIsTraining,
         watchTargetEmploymentType, watchTargetRequiresFlexible,
         watchV8RoleId, roles, shiftJurisdiction,
-    ]);
-
-    // Retained for the step-1 length readout. `minShiftHours` is now derived
-    // from the shape layer rather than recomputed, so the number the form shows
-    // can never disagree with the number it enforces.
-    const minShiftHours = useMemo(() => {
-        if (watchTargetEmploymentType === 'FT') return DEFAULT_SHAPE_CONFIG.ft_min_ordinary_day_minutes / 60;
-        const { isSunday, isPublicHoliday: isPH } = getShiftDayType(
-            watchShiftDate ? format(watchShiftDate, 'yyyy-MM-dd') : '',
-            shiftJurisdiction,
-        );
-        return requiredMinEngagementMinutes({
-            target: watchTargetEmploymentType || 'Casual',
-            isFlexible: watchTargetRequiresFlexible ?? false,
-            isTraining: watchIsTraining || false,
-            isSunday,
-            isPublicHoliday: isPH,
-        }).requiredMins / 60;
-    }, [
-        watchIsTraining, watchShiftDate,
-        watchTargetEmploymentType, watchTargetRequiresFlexible,
-        shiftJurisdiction,
     ]);
 
     /** Blocking shape findings only — what the form renders and what gates Save. */
@@ -618,6 +620,7 @@ export function useShiftFormOrchestrator({
     // ── Compliance (v1 runner — used by AssignmentStep hover/select flow) ────
     const buildComplianceInput = useCallback(() => ({
         employee_id: watchEmployeeId || 'preview',
+        organization_id: shiftOrgId ?? null,
         action_type: 'add' as const,
         candidate_shift: {
             start_time: watchStart || '',
@@ -642,7 +645,7 @@ export function useShiftFormOrchestrator({
         rest_gap_hours: restGapAgreement8h ? 8 : 10,
         // Contract type hydrates split-shift (PT/flexi) + ord-hours rules.
         employee_context: { contract_type: contractType },
-    }), [watchEmployeeId, watchStart, watchEnd, watchShiftDate, unpaidBreak, watchPaidBreak, resolvedBreaks, isTemplateMode, employeeExistingShifts, watchTimezone, existingShift?.id, watchV8RoleId, watchSkills, watchLicenses, watchIsTraining, studentVisaEnforcement, restGapAgreement8h, contractType]);
+    }), [watchEmployeeId, watchStart, watchEnd, watchShiftDate, unpaidBreak, watchPaidBreak, resolvedBreaks, isTemplateMode, employeeExistingShifts, watchTimezone, existingShift?.id, watchV8RoleId, watchSkills, watchLicenses, watchIsTraining, studentVisaEnforcement, restGapAgreement8h, contractType, shiftOrgId]);
 
     const {
         runChecks,
@@ -678,6 +681,7 @@ export function useShiftFormOrchestrator({
                                     startTime: watchStart || '09:00',
                                     endTime: watchEnd || '17:00',
                                     roleId: watchV8RoleId || 'unassigned',
+                                    organizationId: resolvedContext.organizationId ?? undefined,
                                     isTraining: watchIsTraining || false,
                                     unpaidBreakMinutes: Number(unpaidBreak) || 0,
                                     paidBreakMinutes: Number(watchPaidBreak) || 0,
@@ -810,6 +814,14 @@ export function useShiftFormOrchestrator({
         if (isTemplateMode && watchDayOfWeek === undefined) {
             return { ok: false, reason: 'Choose which day this repeats on' };
         }
+        if (!complianceRuleSet) {
+            return {
+                ok: false,
+                reason: ruleSetLoadError
+                    ? `Compliance rules could not be loaded: ${ruleSetLoadError.message}`
+                    : 'Loading compliance rules…',
+            };
+        }
         // Keyed on the shape verdict, not on the fields being non-empty, so a
         // half-typed time counts as "not set yet" rather than as a real shift.
         if (shape.status === 'INCOMPLETE')        return { ok: false, reason: 'Set a start and end time' };
@@ -875,7 +887,7 @@ export function useShiftFormOrchestrator({
         isReadOnly, isPublished, watchTimezone, watchV8RoleId, watchShiftDate, watchStart, watchEnd,
         hasDepartment, isTemplateMode, watchDayOfWeek, watchEmployeeId, hardValidation,
         shape.status, shape.blocking, shapeBlockers, compliancePanel.status, compliancePanel.canProceed,
-        compliancePanel.result, editMode, existingShift,
+        compliancePanel.result, editMode, existingShift, complianceRuleSet, ruleSetLoadError,
     ]);
 
     const canSave = saveGate.ok;
@@ -1370,7 +1382,6 @@ export function useShiftFormOrchestrator({
         // Computed values
         shiftLength,
         netLength,
-        minShiftHours,
         selectedRemLevel,
 
         // Shift shape (employee-free EBA checks — see @/modules/compliance/shape)

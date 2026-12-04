@@ -6,6 +6,7 @@
  * is refused, never priced at ICC Sydney's rates.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ICC_SEED } from '@/modules/compliance/testing';
 
 const h = vi.hoisted(() => ({ fetchCards: vi.fn() }));
 
@@ -72,7 +73,7 @@ const shift = (id: string, date: string): ShiftMeta => ({
 });
 
 const run = (organizationId: string | undefined, dates = ['2027-05-03']) =>
-    new AutoSchedulerController().run({
+    new AutoSchedulerController().run({ ruleSet: ICC_SEED,
         shifts: dates.map((d, i) => shift('s' + i, d)), employees: [emp], mode: 'FT_STANDARD', organizationId,
     });
 
@@ -136,6 +137,16 @@ describe('the solver prices from the organization\'s card', () => {
     });
 });
 
+describe('the compliance rule set', () => {
+    it('a run whose organization has no rule set is refused before the solver is called', async () => {
+        const noRuleSet = new AutoSchedulerController().run({
+            shifts: [shift('s0', '2027-05-03')], employees: [emp], mode: 'FT_STANDARD', organizationId: undefined,
+        });
+        await expect(noRuleSet).rejects.toThrow(/Compliance rules could not be loaded for 2027-05-03/);
+        expect(mockOptimize).not.toHaveBeenCalled();
+    });
+});
+
 describe('a card without the employee\'s level', () => {
     it('stops the run with an actionable message instead of crashing or sending NaN', async () => {
         const noLevel2 = { ...CUSTOM, rateSet: { ...CUSTOM.rateSet, wageRates: { LEVEL_1: CUSTOM.rateSet.wageRates.LEVEL_1 } as typeof CUSTOM.rateSet.wageRates, defaultRate: Number.NaN } };
@@ -164,7 +175,7 @@ describe('operational thresholds and holiday jurisdiction flow end-to-end', () =
         // Under the 12h card, the 11h proposal passes V8 validation.
         h.fetchCards.mockResolvedValue(new Map([['org-b', [CUSTOM]]]));
         mockOptimize.mockResolvedValueOnce(proposed11h);
-        const passRes = await new AutoSchedulerController().run({
+        const passRes = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts: [shift11h], employees: [emp], mode: 'FT_STANDARD', organizationId: 'org-b',
         });
         expect(passRes.passing).toBe(1);
@@ -175,7 +186,7 @@ describe('operational thresholds and holiday jurisdiction flow end-to-end', () =
         mockOptimize
             .mockResolvedValueOnce(proposed11h)
             .mockResolvedValueOnce({ status: 'OPTIMAL', assignments: [], unassigned_shift_ids: ['s11'], solve_time_ms: 1, objective_value: 0, metrics: {} });
-        const failRes = await new AutoSchedulerController().run({
+        const failRes = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts: [shift11h], employees: [emp], mode: 'FT_STANDARD', organizationId: 'org-b',
         });
         expect(failRes.passing).toBe(0);
@@ -186,7 +197,7 @@ describe('operational thresholds and holiday jurisdiction flow end-to-end', () =
         mockOptimize.mockResolvedValue({
             status: 'INFEASIBLE', assignments: [], unassigned_shift_ids: ['s11'], solve_time_ms: 1, objective_value: 0, metrics: {},
         });
-        const fbFail = await new AutoSchedulerController().run({
+        const fbFail = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts: [shift11h], employees: [emp], mode: 'FT_STANDARD', organizationId: 'org-b',
         });
         expect(fbFail.usedFallback).toBe(true);
@@ -194,7 +205,7 @@ describe('operational thresholds and holiday jurisdiction flow end-to-end', () =
         expect(fbFail.uncoveredV8ShiftIds).toContain('s11');
 
         h.fetchCards.mockResolvedValue(new Map([['org-b', [CUSTOM]]]));
-        const fbPass = await new AutoSchedulerController().run({
+        const fbPass = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts: [shift11h], employees: [emp], mode: 'FT_STANDARD', organizationId: 'org-b',
         });
         expect(fbPass.usedFallback).toBe(true);

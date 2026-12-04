@@ -59,7 +59,12 @@ import {
 import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { resolveJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 import { fetchOrganizationJurisdictions } from '@/modules/core/lib/organizationJurisdiction';
-import { isSecurityRoleName, type ComplianceThresholds } from '@/modules/compliance';
+import {
+    fetchComplianceRuleSet,
+    isSecurityRoleName,
+    type ComplianceRuleSet,
+    type ComplianceThresholds,
+} from '@/modules/compliance';
 import type {
     OptimizeRequest,
     OptimizeResponse,
@@ -805,6 +810,12 @@ export interface AutoSchedulerInput {
     organizationId?: string;
     /** Optional public-holiday jurisdiction override for the solve (resolved from orgId when omitted). */
     jurisdiction?: string;
+    /**
+     * The compliance rule set to judge the run by, when the caller already has
+     * it. Omitted, the run fetches the organization's set in force at the
+     * window's start, and refuses to run without one.
+     */
+    ruleSet?: ComplianceRuleSet;
     /** B4 — when true, the solver also returns Pareto "what-if" alternatives
      *  (cheapest / most-balanced) for the trade-off explorer. Adds solve time,
      *  so the UI requests it explicitly. */
@@ -1146,6 +1157,8 @@ async function greedyFallback(
     card?: PricedCard | null,
     /** Public-holiday jurisdiction resolver per shift (matches the optimizer's day typing). */
     jurisdictionFor?: (shift: ShiftMeta) => string,
+    /** The run's compliance rule set; absent, each simulate() resolves its own. */
+    ruleSet?: ComplianceRuleSet,
 ): Promise<ValidatedProposal[]> {
     const isFtStandard = mode === 'FT_STANDARD';
     const isFtSecurity = mode === 'FT_SECURITY';
@@ -1427,6 +1440,7 @@ async function greedyFallback(
                     { 
                         mode: 'PARTIAL_APPLY',
                         solverConfig,
+                        ruleSet,
                         injectedData: {
                             candidateShifts: shifts.filter(s => candidateIds.includes(s.id)) as any,
                             existingShifts: existing.map(e => ({
@@ -1868,6 +1882,18 @@ export class AutoSchedulerController {
                     'Publish one in Payroll → Pay Rates, then run the AutoScheduler again.',
                 );
             }
+        }
+        // The organization's compliance rule set in force at the window's start
+        // judges every proposal in this run. None ⇒ refuse, as for the card.
+        const ruleSetOrgId = orgId ?? futureShifts.find(s => s.organization_id)?.organization_id;
+        let complianceRuleSet: ComplianceRuleSet;
+        try {
+            complianceRuleSet = input.ruleSet ?? await fetchComplianceRuleSet(ruleSetOrgId, dates[0]);
+        } catch (err) {
+            throw new Error(
+                `Compliance rules could not be loaded for ${dates[0]}: ` +
+                `${err instanceof Error ? err.message : String(err)}`,
+            );
         }
         const v8SolverConfig: ComplianceThresholds | undefined = windowCard
             ? {
@@ -2323,6 +2349,7 @@ export class AutoSchedulerController {
                     activeMode,
                     windowCard,
                     jurisdictionFor,
+                    complianceRuleSet,
                 );
                 validatedProposals.push(...excludedProposals);
                 validationTimeMs = Math.round(performance.now() - validationStart);
@@ -2343,6 +2370,7 @@ export class AutoSchedulerController {
                     employeeMap,
                     validationCtx,
                     v8SolverConfig,
+                    complianceRuleSet,
                 );
 
                 // Add back the past shifts as explicitly failed proposals (for UI visibility)
@@ -2373,6 +2401,7 @@ export class AutoSchedulerController {
                     activeMode,
                     windowCard,
                     jurisdictionFor,
+                    complianceRuleSet,
                 );
                 validatedProposals.push(...excludedProposals);
                 validationTimeMs = Math.round(performance.now() - validationStart);
@@ -2401,6 +2430,7 @@ export class AutoSchedulerController {
                 budgetSeconds: Math.min(30, Math.max(10, Math.round(solverBudget / 4))),
                 signal: input.signal,
                 solverConfig: v8SolverConfig,
+                ruleSet: complianceRuleSet,
             });
             const after = validatedProposals.filter(p => !p.passing).length;
             console.info(
@@ -2813,10 +2843,12 @@ export class AutoSchedulerController {
         budgetSeconds: number;
         signal?: AbortSignal;
         solverConfig?: ComplianceThresholds;
+        ruleSet: ComplianceRuleSet;
     }): Promise<ValidatedProposal[]> {
         const {
             proposals, optimizerShifts, optimizerEmployees, inputShifts, inputEmployees,
             employeeDetails, existingRoster, validationCtx, constraints, budgetSeconds, signal, solverConfig,
+            ruleSet,
         } = args;
         const MAX_ITERS = 3;
         const SEP = '\x00';
@@ -2900,6 +2932,7 @@ export class AutoSchedulerController {
                 employeeMap,
                 validationCtx,
                 solverConfig,
+                ruleSet,
             );
 
             const placed = new Set(repairValidated.map(p => p.shiftId));
@@ -2936,6 +2969,7 @@ export class AutoSchedulerController {
         employeeMap?: Map<string, EmployeeMeta>,
         validationCtx?: ValidationContextMaps,
         solverConfig?: ComplianceThresholds,
+        ruleSet?: ComplianceRuleSet,
     ): Promise<ValidatedProposal[]> {
         const all: ValidatedProposal[] = [];
 
@@ -2959,6 +2993,7 @@ export class AutoSchedulerController {
                     { 
                         mode: 'PARTIAL_APPLY',
                         solverConfig,
+                        ruleSet,
                         injectedData: {
                             candidateShifts: group.proposals.map(p => ({
                                 id: p.shiftId,

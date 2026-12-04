@@ -213,22 +213,39 @@ export interface ContractRecordV2 {
 
 export type ContractType = V8ContractType;
 
-/** Global EBA/Policy configuration for the V8 engine */
+/**
+ * Labour-rule configuration for the V8 engine, built from the organization's
+ * compliance rule set by `v8ConfigFromRuleSet`. Every field is required: there
+ * is no default, so an engine cannot silently run on ICC's numbers. Those live
+ * only in `registry/icc-seed.ts`, the source of ICC's database rule set.
+ * Field comments name the rule whose `params` supply the value.
+ */
 export interface V8Config {
-    /** Ordinary Hours Averaging */
-    ord_avg_cycle_weeks:    number;   // default 4
-    ord_avg_weekly_limit:   number;   // default 38
-    /** Schedule 3 §3 — Full-Time Security's own averaging structure. */
-    security_ord_avg_cycle_weeks:  number; // default 8
-    security_ord_avg_weekly_limit: number; // default 42 (38 ordinary + 4 reasonable additional)
+    /** V8_ORD_HOURS_AVG — ordinary hours averaging. */
+    ord_avg_cycle_weeks:    number;
+    ord_avg_weekly_limit:   number;
+    /** V8_ORD_HOURS_AVG — Schedule 3 §3, Full-Time Security's own averaging structure. */
+    security_ord_avg_cycle_weeks:  number;
+    security_ord_avg_weekly_limit: number;
+    /** V8_ORD_HOURS_CONTRACTED — the rolling window checked against contracted weekly hours. */
+    ord_contracted_window_days: number;
+    /** V8_ORD_HOURS_PEAK — the short windows whose rate may not exceed the weekly limit. */
+    ord_peak_window_days: readonly number[];
 
-    /** Daily Limits */
-    max_daily_hours:          number;   // default 12 (pay_rate_card_loadings.ordinary_daily_cap_hours)
-    /** Schedule 3 daily ordinary cap for Security roles; defaults to max_daily_hours when omitted. */
-    security_max_daily_hours?: number;  // default 12 (pay_rate_card_loadings.security_ordinary_cap_hours)
-    
-    /** Rest & Recovery */
-    min_rest_gap_minutes:   number;   // default 600 (10h)
+    /** V8_MAX_DAILY_HOURS — daily ordinary cap, and Schedule 3's cap for Security roles. */
+    max_daily_hours:          number;
+    security_max_daily_hours: number;
+
+    /**
+     * V8_MIN_REST_GAP — the minimum break between days in force for this check.
+     * A caller may lower it below the rule set's own value where a written
+     * agreement allows (ICC cl 40.2); `standard_rest_gap_minutes` keeps the rule
+     * set's value so the hit can say the gap was relaxed.
+     */
+    min_rest_gap_minutes:   number;
+    standard_rest_gap_minutes: number;
+    /** V8_MIN_REST_GAP — the reduced break that applies to multi-hire engagements (ICC cl 40.3). */
+    multi_hire_min_rest_minutes: number;
     /**
      * REMOVED — there is no general consecutive-day cap.
      *
@@ -239,29 +256,45 @@ export interface V8Config {
      * 20-in-28 limit alone — but the config key and the "Standard: Max 6 days"
      * docstring on `maxWorkdayLimitsRule` both survived the rule they described.
      * A tunable that changes nothing is worse than no tunable: it reads as the
-     * knob for a cap that does not exist. The live numbers are exported from
-     * `rules/consecutive-days.ts` as MAX_WORKDAYS_PER_28 and
-     * MAX_CONSECUTIVE_DAYS_FLEXI_PT, where the solver-parity test can see them.
+     * knob for a cap that does not exist. The live limits are V8_20_IN_28's
+     * `max_workdays` / `window_days` and V8_STREAK_LIMIT's
+     * `max_consecutive_days`, below.
      */
-    
-    /** Legal / Visa */
-    student_visa_fortnightly_limit: number; // default 48
 
-    /** cl 35.1(e) — paired days off. WARNING-only, opt-in. */
-    enforce_ft_days_off: boolean;           // default false
+    /** V8_20_IN_28 — at most `max_workdays_in_window` worked days in any `workdays_window_days`. */
+    max_workdays_in_window: number;
+    workdays_window_days:   number;
+    /** V8_STREAK_LIMIT — consecutive-day cap, flexible part-time only (ICC cl 35.3(g)). */
+    max_consecutive_days_flexi_pt: number;
+
+    /** V8_DAILY_MEAL_BREAK — a day worked past the threshold must include a break of at least the minimum. */
+    daily_meal_break_threshold_minutes: number;
+    daily_meal_break_min_minutes:       number;
+    /** V8_SPLIT_SHIFT_SPREAD — net span of a split-shift day (ICC cl 39.2). */
+    split_shift_spread_limit_minutes:   number;
+    /** V8_CASUAL_SECURITY_SPREAD — gross span of a casual Security two-shift day (ICC Sch 3 §5.3(g)). */
+    casual_security_spread_limit_minutes: number;
+    /** V8_CASUAL_SECURITY_ENGAGEMENT — the floor for each engagement of that day (ICC Sch 3 §5.3(g)). */
+    casual_security_min_engagement_minutes: number;
+    /** V8_MAX_DAILY_ENGAGEMENTS — separate engagements a casual may work in a day (ICC cl 35.4(f)). */
+    casual_max_daily_engagements: number;
+    /** V8_SPLIT_SHIFT — the largest gap that still makes a split shift (ICC cl 39.4). */
+    split_shift_max_gap_minutes: number;
+
+    /** V8_STUDENT_VISA_LIMIT — hours allowed in any `student_visa_window_days`. */
+    student_visa_fortnightly_limit: number;
+    student_visa_window_days:       number;
+
+    /** V8_FT_DAYS_OFF — paired days off (ICC cl 35.1(e)). WARNING-only, opt-in. */
+    enforce_ft_days_off: boolean;
+    /** Days in a "pair" of consecutive days off. */
+    ft_days_off_pair_length_days: number;
+    /** Below this many observed days, an "on average per week" claim is not evaluable. */
+    ft_days_off_min_window_days: number;
+
+    /** The rule set's citation for each rule id, copied onto every hit. */
+    citations: Readonly<Record<string, string>>;
 }
-
-export const DEFAULT_V8_CONFIG: V8Config = {
-    ord_avg_cycle_weeks:    4,
-    ord_avg_weekly_limit:   38,
-    security_ord_avg_cycle_weeks:  8,
-    security_ord_avg_weekly_limit: 42,
-    max_daily_hours:        12,
-    security_max_daily_hours: 12,
-    min_rest_gap_minutes:   600,
-    student_visa_fortnightly_limit: 48,
-    enforce_ft_days_off:      false,
-};
 
 /** A violation detected by a V8 rule */
 export interface V8Hit {
@@ -270,6 +303,8 @@ export interface V8Hit {
     status:          V8Status;
     summary:         string;
     details:         string;
+    /** The governing rule set's citation for this rule (e.g. "ICC EBA cl 40.1"). */
+    citation?:       string;
     affected_shifts: V8ShiftId[];
     blocking:        boolean;
     calculation?:    Record<string, any>;

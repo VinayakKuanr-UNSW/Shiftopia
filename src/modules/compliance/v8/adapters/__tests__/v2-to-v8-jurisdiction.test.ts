@@ -4,7 +4,8 @@ import {
     registerOrganizationJurisdiction,
 } from '@/modules/core/lib/jurisdiction-registry';
 import { runV8ComplexBridge } from '../v2-to-v8';
-import { v8Engine } from '../../engine';
+import { V8Engine } from '../../engine';
+import { ICC_V8_CONFIG } from '@/modules/compliance/testing';
 
 const EKKA_2026 = '2026-08-12';
 const ORG_ICC = '11111111-1111-4111-8111-111111111111';
@@ -19,7 +20,7 @@ describe('runV8ComplexBridge jurisdiction & public holiday derivation', () => {
         registerOrganizationJurisdiction(ORG_BCEC, 'AU-QLD-BNE');
         registerOrganizationJurisdiction(ORG_ICC, 'AU-NSW');
 
-        const evalSpy = vi.spyOn(v8Engine, 'evaluate');
+        const evalSpy = vi.spyOn(V8Engine.prototype, 'evaluate');
         try {
             const baseInput = {
                 employee_id: 'emp-1',
@@ -33,6 +34,7 @@ describe('runV8ComplexBridge jurisdiction & public holiday derivation', () => {
                 existing_shifts: [],
                 mode: 'SIMULATED' as const,
                 operation_type: 'ASSIGN' as const,
+                config: ICC_V8_CONFIG,
             };
 
             const makeShift = (organization_id: string) => ({

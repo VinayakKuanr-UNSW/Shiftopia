@@ -8,7 +8,7 @@
  *   3. Atomically committing passing shifts via Supabase RPC
  */
 
-import type { ComplianceThresholds, ContractRecordV2 } from '@/modules/compliance';
+import type { ComplianceRuleSet, ComplianceThresholds, ContractRecordV2 } from '@/modules/compliance';
 import type { TargetEmploymentType } from '@/modules/core/model/employment.types';
 
 /**
@@ -290,6 +290,11 @@ export interface ValidationRunOptions {
     injectedData?: InjectedSimulationData;
     /** (Optional) Rate-card compliance thresholds forwarded to checkCompliance. */
     solverConfig?: ComplianceConfigInput;
+    /**
+     * (Optional) The rule set to judge the run by, already resolved by the
+     * caller. Absent, simulate() fetches the first candidate's organization's.
+     */
+    ruleSet?: ComplianceRuleSet;
 }
 
 

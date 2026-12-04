@@ -17,15 +17,12 @@ import { readFileSync } from 'node:fs';
 import {
     RULE_REGISTRY,
     RULE_PARAM_SCHEMAS,
-    ICC_SEED,
-    ICC_RULE_SET_META,
-    ICC_ORG_MAPPINGS,
     RuleSetError,
     validateRuleParams,
     validateRuleSetRules,
-    makeSyntheticRuleSet,
     type RegisteredRuleId,
 } from '..';
+import { ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MAPPINGS, makeSyntheticRuleSet } from '../icc-seed';
 
 const STEP1_MIGRATION = 'supabase/migrations/20261204140000_compliance_rule_sets.sql';
 

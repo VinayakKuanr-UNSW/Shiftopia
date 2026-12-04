@@ -1,25 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_V8_CONFIG } from '../../v8/types';
-import {
-    DAILY_SPREAD_LIMIT_MINUTES,
-    CASUAL_SECURITY_MIN_ENGAGEMENT_MINUTES,
-} from '../../v8/rules/daily-spread';
-import { CASUAL_MAX_DAILY_ENGAGEMENTS } from '../../v8/rules/max-daily-engagements';
-import {
-    DAILY_MEAL_BREAK_THRESHOLD_MINUTES,
-    DAILY_MEAL_BREAK_MIN_MINUTES,
-} from '../../v8/rules/daily-meal-break';
-import {
-    MAX_WORKDAYS_PER_28,
-    MAX_CONSECUTIVE_DAYS_FLEXI_PT,
-} from '../../v8/rules/consecutive-days';
-import { SPLIT_SHIFT_MAX_GAP_MINUTES } from '../../v8/rules/split-shift';
 import { ICC_DEFAULT_THRESHOLDS } from '../../api/types';
 import { assignmentEvaluator } from '../../v8/swap-engine/assignment-evaluator';
 import { v8ConfigFromLoadings } from '../../v8/swap-engine/constraint-engine';
 import { evaluateShiftShape, shapeConfigFromLoadings } from '../../shape/evaluate';
-import { DEFAULT_SHAPE_CONFIG } from '../../shape/types';
+import { ICC_SHAPE_CONFIG, ICC_V8_CONFIG, iccShapeConfig } from '@/modules/compliance/testing';
 
 /**
  * The CP-SAT model and the labour layer must agree on every number.
@@ -56,20 +41,20 @@ function solverConstant(name: string): number {
 describe('ordinary-hours cycles', () => {
     it('agrees on the general cycle — cl 35.1(a), 38h over 4 weeks', () => {
         expect(solverConstant('ORD_AVG_CYCLE_DAYS'))
-            .toBe(DEFAULT_V8_CONFIG.ord_avg_cycle_weeks * 7);
+            .toBe(ICC_V8_CONFIG.ord_avg_cycle_weeks * 7);
         expect(solverConstant('ORD_AVG_CYCLE_MINUTES'))
-            .toBe(DEFAULT_V8_CONFIG.ord_avg_cycle_weeks * DEFAULT_V8_CONFIG.ord_avg_weekly_limit * 60);
+            .toBe(ICC_V8_CONFIG.ord_avg_cycle_weeks * ICC_V8_CONFIG.ord_avg_weekly_limit * 60);
     });
 
     it('agrees on the Schedule 3 security cycle — 42h over 8 weeks', () => {
         // The gap this whole test file exists for. Until Phase 5 the solver had
         // no security branch and no `is_security_role` field to branch on.
         expect(solverConstant('ORD_AVG_SECURITY_CYCLE_DAYS'))
-            .toBe(DEFAULT_V8_CONFIG.security_ord_avg_cycle_weeks * 7);
+            .toBe(ICC_V8_CONFIG.security_ord_avg_cycle_weeks * 7);
         expect(solverConstant('ORD_AVG_SECURITY_CYCLE_MINUTES'))
             .toBe(
-                DEFAULT_V8_CONFIG.security_ord_avg_cycle_weeks *
-                DEFAULT_V8_CONFIG.security_ord_avg_weekly_limit * 60,
+                ICC_V8_CONFIG.security_ord_avg_cycle_weeks *
+                ICC_V8_CONFIG.security_ord_avg_weekly_limit * 60,
             );
     });
 
@@ -85,36 +70,36 @@ describe('ordinary-hours cycles', () => {
 
 describe('daily and weekly caps', () => {
     it('agrees on the 12h daily ordinary ceiling', () => {
-        expect(solverConstant('MAX_DAILY_MINUTES')).toBe(DEFAULT_V8_CONFIG.max_daily_hours * 60);
+        expect(solverConstant('MAX_DAILY_MINUTES')).toBe(ICC_V8_CONFIG.max_daily_hours * 60);
     });
 
     it('agrees on the cl 39.2 split-shift spread ceiling', () => {
-        expect(solverConstant('SPLIT_SHIFT_SPREAD_MINUTES')).toBe(DAILY_SPREAD_LIMIT_MINUTES);
+        expect(solverConstant('SPLIT_SHIFT_SPREAD_MINUTES')).toBe(ICC_V8_CONFIG.split_shift_spread_limit_minutes);
     });
 
     it('agrees on the Sch 3 §5.3(g) casual security spread ceiling', () => {
         // Same twelve hours, different MEASURE — gross rather than net. The
         // number matching is necessary but not sufficient, so the source
         // assertions below pin the measure too.
-        expect(solverConstant('CASUAL_SECURITY_SPREAD_MINUTES')).toBe(DAILY_SPREAD_LIMIT_MINUTES);
-        expect(CASUAL_SECURITY_MIN_ENGAGEMENT_MINUTES).toBe(180);
+        expect(solverConstant('CASUAL_SECURITY_SPREAD_MINUTES')).toBe(ICC_V8_CONFIG.casual_security_spread_limit_minutes);
+        expect(ICC_V8_CONFIG.casual_security_min_engagement_minutes).toBe(180);
     });
 
     it('agrees on 20 worked days in any 28', () => {
-        expect(solverConstant('MAX_WORKDAYS_PER_28')).toBe(MAX_WORKDAYS_PER_28);
+        expect(solverConstant('MAX_WORKDAYS_PER_28')).toBe(ICC_V8_CONFIG.max_workdays_in_window);
     });
 
     it('agrees on the flexible part-time streak cap', () => {
-        expect(solverConstant('MAX_CONSECUTIVE_DAYS_FLEXI_PT')).toBe(MAX_CONSECUTIVE_DAYS_FLEXI_PT);
+        expect(solverConstant('MAX_CONSECUTIVE_DAYS_FLEXI_PT')).toBe(ICC_V8_CONFIG.max_consecutive_days_flexi_pt);
     });
 
     it('agrees on the casual daily-engagement cap', () => {
-        expect(solverConstant('MAX_CASUAL_DAILY_ENGAGEMENTS')).toBe(CASUAL_MAX_DAILY_ENGAGEMENTS);
+        expect(solverConstant('MAX_CASUAL_DAILY_ENGAGEMENTS')).toBe(ICC_V8_CONFIG.casual_max_daily_engagements);
     });
 
     it('agrees on the Sch 3 §5.3(g) three-hour engagement floor', () => {
         expect(solverConstant('CASUAL_SECURITY_MIN_ENGAGEMENT_MINUTES'))
-            .toBe(CASUAL_SECURITY_MIN_ENGAGEMENT_MINUTES);
+            .toBe(ICC_V8_CONFIG.casual_security_min_engagement_minutes);
     });
 
     it('agrees on both cl 36.1 numbers', () => {
@@ -122,9 +107,9 @@ describe('daily and weekly caps', () => {
         // "more than five (5) hours" is when the entitlement arises, "thirty
         // (30) minutes" is what discharges it.
         expect(solverConstant('DAILY_MEAL_BREAK_THRESHOLD_MINUTES'))
-            .toBe(DAILY_MEAL_BREAK_THRESHOLD_MINUTES);
+            .toBe(ICC_V8_CONFIG.daily_meal_break_threshold_minutes);
         expect(solverConstant('DAILY_MEAL_BREAK_MIN_MINUTES'))
-            .toBe(DAILY_MEAL_BREAK_MIN_MINUTES);
+            .toBe(ICC_V8_CONFIG.daily_meal_break_min_minutes);
     });
 
     it('agrees on cl 39.4’s three-hour split-shift gap', () => {
@@ -133,7 +118,7 @@ describe('daily and weekly caps', () => {
         // roster/payroll pricing in `split-shift-eligibility.ts` (pinned in
         // rosters' compliance-threshold-parity.test.ts), and the labour layer's
         // V8_SPLIT_SHIFT warning.
-        expect(solverConstant('MAX_SPLIT_SHIFT_GAP_MINUTES')).toBe(SPLIT_SHIFT_MAX_GAP_MINUTES);
+        expect(solverConstant('MAX_SPLIT_SHIFT_GAP_MINUTES')).toBe(ICC_V8_CONFIG.split_shift_max_gap_minutes);
     });
 
     it('never lets the allowance amount be defined solver-side', () => {
@@ -152,8 +137,9 @@ describe('daily and weekly caps', () => {
         // per-day limbs of ONE sentence. Two thresholds would mean a shift
         // lawful alone and a day lawful in parts disagreeing about the same
         // five hours.
-        expect(DAILY_MEAL_BREAK_THRESHOLD_MINUTES).toBe(300);
-        expect(DAILY_MEAL_BREAK_MIN_MINUTES).toBe(30);
+        expect(ICC_V8_CONFIG.daily_meal_break_threshold_minutes).toBe(ICC_SHAPE_CONFIG.meal_break_threshold_minutes);
+        expect(ICC_V8_CONFIG.daily_meal_break_threshold_minutes).toBe(300);
+        expect(ICC_V8_CONFIG.daily_meal_break_min_minutes).toBe(30);
     });
 });
 
@@ -232,18 +218,18 @@ describe('the solver actually uses the constants it declares', () => {
 });
 
 describe('rate-card thresholds — V8, Shape, and Python PricingPolicy agree', () => {
-    it('ICC default thresholds reproduce DEFAULT_V8_CONFIG and DEFAULT_SHAPE_CONFIG exactly', () => {
+    it('ICC default thresholds reproduce ICC_V8_CONFIG and ICC_SHAPE_CONFIG exactly', () => {
         expect(v8ConfigFromLoadings(ICC_DEFAULT_THRESHOLDS)).toEqual({
-            max_daily_hours: DEFAULT_V8_CONFIG.max_daily_hours,
-            security_max_daily_hours: DEFAULT_V8_CONFIG.security_max_daily_hours,
+            max_daily_hours: ICC_V8_CONFIG.max_daily_hours,
+            security_max_daily_hours: ICC_V8_CONFIG.security_max_daily_hours,
         });
         expect(shapeConfigFromLoadings(ICC_DEFAULT_THRESHOLDS)).toEqual({
-            max_shift_minutes: DEFAULT_SHAPE_CONFIG.max_shift_minutes,
-            security_max_shift_minutes: DEFAULT_SHAPE_CONFIG.security_max_shift_minutes,
-            min_engagement_minutes: DEFAULT_SHAPE_CONFIG.min_engagement_minutes,
-            min_engagement_sunday_minutes: DEFAULT_SHAPE_CONFIG.min_engagement_sunday_minutes,
-            public_holiday_min_engagement_minutes: DEFAULT_SHAPE_CONFIG.public_holiday_min_engagement_minutes,
-            min_engagement_training_minutes: DEFAULT_SHAPE_CONFIG.min_engagement_training_minutes,
+            max_shift_minutes: ICC_SHAPE_CONFIG.max_shift_minutes,
+            security_max_shift_minutes: ICC_SHAPE_CONFIG.security_max_shift_minutes,
+            min_engagement_minutes: ICC_SHAPE_CONFIG.min_engagement_minutes,
+            min_engagement_sunday_minutes: ICC_SHAPE_CONFIG.min_engagement_sunday_minutes,
+            public_holiday_min_engagement_minutes: ICC_SHAPE_CONFIG.public_holiday_min_engagement_minutes,
+            min_engagement_training_minutes: ICC_SHAPE_CONFIG.min_engagement_training_minutes,
         });
     });
 
@@ -263,13 +249,13 @@ describe('rate-card thresholds — V8, Shape, and Python PricingPolicy agree', (
         };
         expect(assignmentEvaluator.evaluate({
             employee_id: 'e1', name: 'Gen', current_shifts: [], candidate_shift: gen11h,
-            action_type: 'assign', config: v8Cfg, employee_context: { contract_type: 'FT', is_security_role: false },
+            action_type: 'assign', config: { v8Config: ICC_V8_CONFIG, ...v8Cfg }, employee_context: { contract_type: 'FT', is_security_role: false },
         }).violations.map(v => v.constraint_id)).toContain('V8_MAX_DAILY_HOURS');
         expect(evaluateShiftShape({
             shift_date: '2027-07-06', start_time: '07:00', end_time: '18:30',
             unpaid_break_minutes: 30, break_start: '12:00', break_end: '12:30',
             target_employment_type: 'FT', is_security: false,
-        }, shapeCfg).hits.map(h => h.rule_id)).toContain('SHAPE_MAX_DURATION');
+        }, iccShapeConfig(shapeCfg)).hits.map(h => h.rule_id)).toContain('SHAPE_MAX_DURATION');
 
         // 9h Security shift: passes 10h general cap, blocked under 8h security cap by both V8 and Shape.
         const sec9h = {
@@ -278,13 +264,13 @@ describe('rate-card thresholds — V8, Shape, and Python PricingPolicy agree', (
         };
         expect(assignmentEvaluator.evaluate({
             employee_id: 'e2', name: 'Sec', current_shifts: [], candidate_shift: sec9h,
-            action_type: 'assign', config: v8Cfg, employee_context: { contract_type: 'FT', is_security_role: true },
+            action_type: 'assign', config: { v8Config: ICC_V8_CONFIG, ...v8Cfg }, employee_context: { contract_type: 'FT', is_security_role: true },
         }).violations.map(v => v.constraint_id)).toContain('V8_MAX_DAILY_HOURS');
         expect(evaluateShiftShape({
             shift_date: '2027-07-06', start_time: '07:00', end_time: '16:00',
             unpaid_break_minutes: 0, break_start: '11:00', break_end: '11:30',
             target_employment_type: 'FT', is_security: true,
-        }, shapeCfg).hits.map(h => h.rule_id)).toContain('SHAPE_MAX_DURATION');
+        }, iccShapeConfig(shapeCfg)).hits.map(h => h.rule_id)).toContain('SHAPE_MAX_DURATION');
     });
 
     it('custom card min-engagement floors bind Shape across standard, Sunday, PH, and training', () => {
@@ -300,21 +286,21 @@ describe('rate-card thresholds — V8, Shape, and Python PricingPolicy agree', (
         expect(evaluateShiftShape({
             shift_date: '2027-07-05', start_time: '09:00', end_time: '12:00',
             target_employment_type: 'Casual',
-        }, shapeCfg).hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT');
+        }, iccShapeConfig(shapeCfg)).hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT');
 
         expect(evaluateShiftShape({
             shift_date: '2027-07-11', start_time: '09:00', end_time: '13:00',
             target_employment_type: 'Casual', is_sunday: true,
-        }, shapeCfg).hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT');
+        }, iccShapeConfig(shapeCfg)).hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT');
 
         expect(evaluateShiftShape({
             shift_date: '2027-07-05', start_time: '09:00', end_time: '14:00',
             target_employment_type: 'Casual', is_public_holiday: true,
-        }, shapeCfg).hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT_PH');
+        }, iccShapeConfig(shapeCfg)).hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT_PH');
 
         expect(evaluateShiftShape({
             shift_date: '2027-07-05', start_time: '09:00', end_time: '10:30',
             target_employment_type: 'Casual', is_training: true,
-        }, shapeCfg).passed).toBe(true);
+        }, iccShapeConfig(shapeCfg)).passed).toBe(true);
     });
 });

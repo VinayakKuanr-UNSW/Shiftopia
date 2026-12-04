@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { readMigrationFile } from '@/test/migrations';
-import { DEFAULT_SHAPE_CONFIG } from '../types';
-import { requiredMinEngagementMinutes } from '../evaluate';
+import { requiredMinEngagementMinutes as requiredMinEngagementWith } from '../evaluate';
+import { ICC_SHAPE_CONFIG } from '@/modules/compliance/testing';
+
+// The engines take the organization's rule set; these tests are about ICC's.
+const requiredMinEngagementMinutes = (input: Parameters<typeof requiredMinEngagementWith>[0]) =>
+    requiredMinEngagementWith(input, ICC_SHAPE_CONFIG);
 
 /**
  * The database backstop must never be STRICTER than the shape layer.
@@ -53,12 +57,12 @@ function constraintBody(name: string): string {
 describe('the database backstop agrees with the shape layer', () => {
     it('uses the same 12-hour net maximum', () => {
         expect(constraintBody('shifts_shape_max_duration'))
-            .toContain(`<= ${DEFAULT_SHAPE_CONFIG.max_shift_minutes}`);
+            .toContain(`<= ${ICC_SHAPE_CONFIG.max_shift_minutes}`);
     });
 
     it('uses the same full-time 7.6h floor', () => {
         expect(constraintBody('shifts_shape_ft_min_day'))
-            .toContain(`>= ${DEFAULT_SHAPE_CONFIG.ft_min_ordinary_day_minutes}`);
+            .toContain(`>= ${ICC_SHAPE_CONFIG.ft_min_ordinary_day_minutes}`);
     });
 
     it('uses cl 12.3(e)’s flat three hours for plain part-time', () => {
@@ -87,19 +91,19 @@ describe('the database backstop agrees with the shape layer', () => {
     it('uses the same cl 36.1 threshold and 30–60 range for the meal-break window', () => {
         // The window predicate replaced `shifts_shape_meal_break` (dropped in the
         // break-window migration), so the meal-break numbers are pinned there.
-        expect(breakWindowSql).toContain(`> ${DEFAULT_SHAPE_CONFIG.meal_break_threshold_minutes}`);
+        expect(breakWindowSql).toContain(`> ${ICC_SHAPE_CONFIG.meal_break_threshold_minutes}`);
         expect(breakWindowSql).toContain(
-            `NOT BETWEEN ${DEFAULT_SHAPE_CONFIG.meal_break_min_minutes} AND ${DEFAULT_SHAPE_CONFIG.meal_break_max_minutes}`,
+            `NOT BETWEEN ${ICC_SHAPE_CONFIG.meal_break_min_minutes} AND ${ICC_SHAPE_CONFIG.meal_break_max_minutes}`,
         );
         expect(breakWindowSql).toContain('DROP CONSTRAINT shifts_shape_meal_break');
     });
 
     it('uses the same cl 37 rest-pause thresholds', () => {
         const body = constraintBody('shifts_shape_rest_pause');
-        expect(body).toContain(`< ${DEFAULT_SHAPE_CONFIG.rest_pause_1_threshold_minutes}`);
-        expect(body).toContain(`>= ${DEFAULT_SHAPE_CONFIG.rest_pause_2_threshold_minutes}`);
-        expect(body).toContain(`THEN ${DEFAULT_SHAPE_CONFIG.rest_pause_minutes * 2}`);
-        expect(body).toContain(`ELSE ${DEFAULT_SHAPE_CONFIG.rest_pause_minutes}`);
+        expect(body).toContain(`< ${ICC_SHAPE_CONFIG.rest_pause_1_threshold_minutes}`);
+        expect(body).toContain(`>= ${ICC_SHAPE_CONFIG.rest_pause_2_threshold_minutes}`);
+        expect(body).toContain(`THEN ${ICC_SHAPE_CONFIG.rest_pause_minutes * 2}`);
+        expect(body).toContain(`ELSE ${ICC_SHAPE_CONFIG.rest_pause_minutes}`);
     });
 });
 

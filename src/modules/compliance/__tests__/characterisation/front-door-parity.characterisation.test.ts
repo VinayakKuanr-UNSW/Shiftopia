@@ -131,12 +131,29 @@ import {
     STAGE_POLICY,
     SwapGuardError,
 } from '@/modules/compliance';
-import { evaluateShapeForRow, resetSecurityRoleCache } from '@/modules/rosters/api/shift-shape-gate';
-import { evaluateTemplateShiftShape } from '@/modules/templates/model/templateShape';
-import { complianceEvaluator } from '@/modules/scheduling/validation/engine/compliance-evaluator';
+import { evaluateShapeForRow as evaluateShapeForRowOf, resetSecurityRoleCache } from '@/modules/rosters/api/shift-shape-gate';
+import { evaluateTemplateShiftShape as evaluateTemplateShiftShapeWith } from '@/modules/templates/model/templateShape';
+import { complianceEvaluator as iccEvaluator } from '@/modules/scheduling/validation/engine/compliance-evaluator';
 import { v8ConfigFromLoadings } from '@/modules/compliance/v8/swap-engine/constraint-engine';
 import { ICC_SYDNEY_EA_LOADINGS } from '@/modules/rosters/domain/projections/utils/cost/loadings';
 import { validateCompliance } from '../../engines/server';
+import { ICC_SEED, seedIccRuleSet } from '@/modules/compliance/testing';
+
+// The evaluator takes the organization's rule set; these scenarios are ICC's.
+// Shift rows belong to an organization; the gate judges them by its rule set.
+const evaluateShapeForRow = (row: Parameters<typeof evaluateShapeForRowOf>[0]) =>
+    evaluateShapeForRowOf({ organization_id: IDS.ORG, ...row });
+const evaluateTemplateShiftShape = (s: Parameters<typeof evaluateTemplateShiftShapeWith>[0]) =>
+    evaluateTemplateShiftShapeWith(s, ICC_SEED);
+const complianceEvaluator = {
+    evaluate: (...[candidate, employee, roster, solverConfig]: [
+        Parameters<typeof iccEvaluator.evaluate>[0],
+        Parameters<typeof iccEvaluator.evaluate>[1],
+        Parameters<typeof iccEvaluator.evaluate>[2],
+        Parameters<typeof iccEvaluator.evaluate>[4]?,
+    ]) => iccEvaluator.evaluate(candidate, employee, roster, ICC_SEED, solverConfig),
+};
+
 
 function makeEmp(id: string, over: Partial<EmpDb> = {}): EmpDb {
     return {
@@ -170,6 +187,7 @@ function blockingIds(hits: Array<{ ruleId: string; tier: string }>) {
 describe('front-door parity: checkCompliance matches every existing workflow', () => {
     beforeEach(() => {
         clearEmployeeContextCache();
+        seedIccRuleSet([IDS.ORG]);
         resetSecurityRoleCache();
         resetComplianceSecurityRoleCache();
         h.ebaRpcResponse = engineRowsFor({ data: { status: 'passed' }, error: null });
@@ -211,7 +229,7 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
             role_id: IDS.ROLE_GENERAL,
             jurisdiction: 'AU-NSW',
         });
-        const frontDoor = await checkCompliance({
+        const frontDoor = await checkCompliance({ ruleSet: ICC_SEED,
             stage: 'create',
             changes: [
                 {
@@ -257,7 +275,7 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
             eventTags: [],
             sortOrder: 0,
         });
-        const frontDoor = checkCompliance.sync({
+        const frontDoor = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'template_save',
             changes: [
                 {
@@ -302,7 +320,7 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
             netLengthMinutes: 240,
             shiftId: IDS.SHIFT_1,
         });
-        const frontDoor = await checkCompliance({
+        const frontDoor = await checkCompliance({ ruleSet: ICC_SEED,
             stage: 'publish',
             changes: [
                 {
@@ -342,7 +360,7 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
         }));
 
         for (const stage of ['assign', 'bid_award', 'bid_preview'] as const) {
-            const verdict = await checkCompliance({
+            const verdict = await checkCompliance({ ruleSet: ICC_SEED,
                 stage,
                 changes: [
                     {
@@ -378,7 +396,7 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
         const shiftA = { id: IDS.SHIFT_1, shiftDate: FUTURE_DAY_5, startTime: '09:00', endTime: '13:00' };
         const shiftB = { id: IDS.SHIFT_2, shiftDate: FUTURE_DAY_2, startTime: '08:00', endTime: '12:00' };
 
-        const verdict = await checkCompliance({
+        const verdict = await checkCompliance({ ruleSet: ICC_SEED,
             stage: 'trade_accept',
             swapId: IDS.SWAP_1,
             changes: [
@@ -396,7 +414,7 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
         // Guard failure throws SwapGuardError
         h.guardShifts = [{ id: IDS.SHIFT_1, is_cancelled: true }, { id: IDS.SHIFT_2, is_cancelled: false }];
         await expect(
-            checkCompliance({
+            checkCompliance({ ruleSet: ICC_SEED,
                 stage: 'trade_approve',
                 swapId: IDS.SWAP_1,
                 changes: [
@@ -427,7 +445,7 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
             v8ConfigFromLoadings(customLoadings),
         );
 
-        const frontDoor = checkCompliance.sync({
+        const frontDoor = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             thresholds: {
                 ordinaryDailyCapHours: 10,
@@ -462,7 +480,7 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
     });
 
     it('synthesise (sync) combines shape + V8 skeleton checks', () => {
-        const verdict = checkCompliance.sync({
+        const verdict = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'synthesise',
             changes: [
                 {

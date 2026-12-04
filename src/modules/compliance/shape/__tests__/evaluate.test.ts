@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { evaluateShiftShape, requiredMinEngagementMinutes, breakSpanMinutes } from '../evaluate';
-import type { ShapeInput } from '../types';
+import { evaluateShiftShape as evaluateShiftShapeWith, requiredMinEngagementMinutes as requiredMinEngagementWith, breakSpanMinutes } from '../evaluate';
+import type { ShapeConfig, ShapeInput } from '../types';
+import { ICC_SHAPE_CONFIG, iccShapeConfig } from '@/modules/compliance/testing';
+
+// The engines take the organization's rule set; these tests are about ICC's.
+const evaluateShiftShape = (input: ShapeInput, overrides: Partial<ShapeConfig> = {}) =>
+    evaluateShiftShapeWith(input, iccShapeConfig(overrides));
+const requiredMinEngagementMinutes = (input: Parameters<typeof requiredMinEngagementWith>[0]) =>
+    requiredMinEngagementWith(input, ICC_SHAPE_CONFIG);
 
 /**
  * A plain weekday in 2026 (Wednesday) — not a Sunday, not a NSW public holiday.

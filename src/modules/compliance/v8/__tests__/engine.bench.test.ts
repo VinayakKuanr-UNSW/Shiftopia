@@ -12,6 +12,7 @@
 import { ORD_CYCLE_ANCHOR_DEFAULT, ORD_CYCLE_WEEKS_DEFAULT } from '@/modules/compliance/ordinary-hours-cycle';
 import { describe, it, expect } from 'vitest';
 import { runV8Orchestrator } from '../orchestrator';
+import { ICC_V8_CONFIG } from '@/modules/compliance/testing';
 import type {
   V8OrchestratorInput,
   V8OrchestratorShift,
@@ -70,6 +71,7 @@ function buildInput(
     operation_type: 'BID',
     stage: 'DRAFT',
     evaluation_reference_date: candidate.date,
+    config: ICC_V8_CONFIG,
   };
 }
 
@@ -120,6 +122,7 @@ describe('V8 engine — looped bulk-bid scenario', () => {
         operation_type: 'BID',
         stage: 'DRAFT',
         evaluation_reference_date: candidate.date,
+        config: ICC_V8_CONFIG,
       });
     }
     const elapsed = performance.now() - t0;

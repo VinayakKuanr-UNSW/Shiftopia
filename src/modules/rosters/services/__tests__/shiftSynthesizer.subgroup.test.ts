@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { seedIccRuleSet } from '@/modules/compliance/testing';
 
 const mockFrom = vi.fn();
 const mockCreateShift = vi.fn();
@@ -58,6 +59,7 @@ describe('shiftSynthesizer dynamic shift-group placement', () => {
   beforeEach(() => {
     mockFrom.mockReset();
     mockCreateShift.mockReset();
+    seedIccRuleSet([ORG_ID]);
   });
 
   it('places FT shifts into the locked Office / Administration subgroup even when Office is renamed', async () => {

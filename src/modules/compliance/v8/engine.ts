@@ -5,7 +5,6 @@ import {
     V8Employee, 
     V8Shift, 
     V8Config, 
-    DEFAULT_V8_CONFIG,
     V8Status 
 } from './types';
 
@@ -75,8 +74,9 @@ const ACTIVE_RULES: V8RuleEvaluator[] = [
 export class V8Engine {
     private config: V8Config;
 
-    constructor(config: Partial<V8Config> = {}) {
-        this.config = { ...DEFAULT_V8_CONFIG, ...config };
+    /** `config` comes from the organization's rule set (`v8ConfigFromRuleSet`); there is no default. */
+    constructor(config: V8Config) {
+        this.config = config;
     }
 
     evaluate(
@@ -93,7 +93,10 @@ export class V8Engine {
             reference_date: referenceDate,
         };
 
-        const hits = ACTIVE_RULES.flatMap(rule => rule(ctx));
+        const hits = ACTIVE_RULES.flatMap(rule => rule(ctx)).map(h => {
+            const citation = this.config.citations[h.rule_id];
+            return citation ? { ...h, citation } : h;
+        });
         
         const hasBlocking = hits.some(h => h.blocking);
         const hasWarning = hits.some(h => h.status === 'WARNING');
@@ -111,5 +114,3 @@ export class V8Engine {
         };
     }
 }
-
-export const v8Engine = new V8Engine();

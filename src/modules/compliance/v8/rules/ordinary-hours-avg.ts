@@ -196,7 +196,7 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
 
     // 4. PEAK (WARNING) — the worst short-window rate above 38h/week.
     let worstPeak: { winSize: number; hours: number; rate: number; start: string; end: string } | null = null;
-    for (const winSize of [7, 14, 21]) {
+    for (const winSize of config.ord_peak_window_days) {
         const w = worstWindow(winSize);
         const limitMins = Math.round((winSize / 7) * weeklyLimit * 60);
         if (w.mins > limitMins) {
@@ -232,15 +232,16 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
     // 5. CONTRACTED (WARNING) — above the employee's contracted weekly hours.
     const contracted = employee.contracted_weekly_hours;
     if (contracted && contracted > 0 && contracted < weeklyLimit) {
-        const w7 = worstWindow(7);
-        if (w7.mins > Math.round(contracted * 60)) {
+        const windowDays = config.ord_contracted_window_days;
+        const w7 = worstWindow(windowDays);
+        if (w7.mins > Math.round(contracted * 60 * (windowDays / 7))) {
             hits.push({
                 rule_id: 'V8_ORD_HOURS_CONTRACTED',
                 rule_name: 'Above Contracted Hours',
                 status: 'WARNING',
                 summary: `Above contracted ${contracted}h/week (${w7.hours.toFixed(1)}h peak)`,
                 details:
-                    `Employee is rostered ${w7.hours.toFixed(1)}h in the 7-day window ${w7.start}–${w7.end}, ` +
+                    `Employee is rostered ${w7.hours.toFixed(1)}h in the ${windowDays}-day window ${w7.start}–${w7.end}, ` +
                     `above their contracted ${contracted}h/week. Additional hours are permitted by written ` +
                     `agreement at ordinary rates (ICC EBA cl. 12.3(d)).`,
                 affected_shifts: shiftsInRange(w7.start, w7.end),
@@ -248,7 +249,7 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
                 calculation: {
                     total_hours: w7.hours,
                     contracted_weekly_hours: contracted,
-                    window_days: 7,
+                    window_days: windowDays,
                     window_start: w7.start,
                     window_end: w7.end,
                 },

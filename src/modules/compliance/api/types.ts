@@ -6,6 +6,7 @@
  */
 
 import type { ScheduledBreakItem, ShapeHit, ShapeResult } from '../shape/types';
+import type { ComplianceRuleSet } from '../registry/param-schemas';
 import type { HardValidationResult } from '../prevalidation';
 import type {
     ContractRecordV2,
@@ -164,6 +165,10 @@ export interface HardValidationOptions {
 export interface CheckRequest {
     stage: Stage;
     changes: ProposedChange[];
+    /** Governing compliance rule set (when already resolved by the caller). */
+    ruleSet?: ComplianceRuleSet;
+    /** Organization owning this schedule (used to load its compliance rule set when `ruleSet` is omitted). */
+    organizationId?: string | null;
     /** Unused in Phase 1; reserved for notice-period rules (M2). */
     proposedAt?: string;
     /** Unused in Phase 1; reserved for consent-gated rules (M2). */
@@ -209,6 +214,7 @@ export interface VerdictHit {
     tier: VerdictHitTier;
     message: string;
     details: string;
+    citation?: string;
     employeeId?: string;
     employeeName?: string;
     shiftIds: string[];
@@ -235,6 +241,10 @@ export interface Verdict {
     hits: VerdictHit[];
     perEmployee: Record<string, VerdictStatus>;
     engine: ComplianceEngineId;
+    /** Code of the ComplianceRuleSet that produced this verdict (e.g. 'icc_sydney_ea_2025'). */
+    ruleSetCode?: string;
+    /** Diagnostic reason when `status === 'UNCHECKED'` due to a missing/invalid rule set. */
+    ruleSetError?: string;
     /** Typed engine-specific payload kept for Phase 1 UI compatibility; removed in Phase 2. */
     raw?: VerdictRaw;
 }

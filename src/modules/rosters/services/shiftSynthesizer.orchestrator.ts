@@ -34,7 +34,12 @@ import { deriveRoomCount } from './eventFeatureBuilder.service';
 // TODO: The `shifts` table may not yet have a `compliance_status` column.
 //       When it is added (planned for a later phase), stamp it here on insert.
 //       For now we log the compliance result and proceed with Draft insertion.
-import { checkCompliance, type ShapeEmploymentTarget } from '@/modules/compliance';
+import {
+  checkCompliance,
+  fetchComplianceRuleSet,
+  type ComplianceRuleSet,
+  type ShapeEmploymentTarget,
+} from '@/modules/compliance';
 import { fetchOrganizationJurisdiction } from '@/modules/core/lib/organizationJurisdiction';
 
 const logger = createModuleLogger('shiftSynthesizer.orchestrator');
@@ -246,6 +251,7 @@ function skeletonBreaks(startMinutes: number, endMinutes: number): {
 function runSkeletonCompliance(
   shift: SynthesizedShift,
   shiftDate: string,
+  ruleSet: ComplianceRuleSet,
   organizationId?: string,
   jurisdiction?: string,
 ): { status: string; blocked: boolean } {
@@ -255,6 +261,7 @@ function runSkeletonCompliance(
 
   const verdict = checkCompliance.sync({
     stage: 'synthesise',
+    ruleSet,
     changes: [{
       employeeId: '',
       gains: [{
@@ -585,12 +592,17 @@ export async function synthesizeAndInsertShifts(
   // 4. Run Compliance Engine v2 per synthesized shift (skeleton -- no employee).
   //    All shifts proceed to Draft regardless of compliance status (option b).
   //    Blocked shifts are logged so managers can review them in the Draft queue.
-  const jurisdiction = params.organizationId
-    ? await fetchOrganizationJurisdiction(params.organizationId)
-    : undefined;
+  //    A venue with no rule set fails here, loudly, rather than inserting
+  //    shifts nobody checked.
+  const [jurisdiction, ruleSet] = await Promise.all([
+    params.organizationId ? fetchOrganizationJurisdiction(params.organizationId) : Promise.resolve(undefined),
+    fetchComplianceRuleSet(params.organizationId, params.shiftDate),
+  ]);
   let complianceBlockedCount = 0;
   for (const shift of finalShifts) {
-    const { status, blocked } = runSkeletonCompliance(shift, params.shiftDate, params.organizationId, jurisdiction);
+    const { status, blocked } = runSkeletonCompliance(
+      shift, params.shiftDate, ruleSet, params.organizationId, jurisdiction,
+    );
     if (blocked) {
       complianceBlockedCount++;
       logger.warn('synthesized shift has structural compliance violation -- inserting as Draft for manager review', {

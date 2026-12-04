@@ -22,12 +22,9 @@ export {
     type ComplianceRuleSet,
 } from './param-schemas';
 export {
-    ICC_RULE_SET_META,
-    ICC_ORG_MAPPINGS,
-    ICC_SEED,
-    makeSyntheticRuleSet,
-    type OrgRuleSetMapping,
-} from './icc-seed';
+    shapeConfigFromRuleSet,
+    v8ConfigFromRuleSet,
+} from './config-builders';
 
 /** Every rule, in registration order (shape first, then labour). */
 export function allRules(): RuleSpec[] {

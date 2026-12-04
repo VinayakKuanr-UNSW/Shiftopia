@@ -24,6 +24,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ICC_SEED } from '@/modules/compliance/testing';
 
 // The organization's published rate cards (Phase 4): ICC Sydney's.
 vi.mock('@/modules/payroll/data/ebaRates.read.api', async () => (await import('./fixtures/iccRateCards')).iccRateCardsModule);
@@ -179,7 +180,7 @@ describe('AutoSchedulerController in CASUAL mode', () => {
     });
 
     it('throws error when no casual shifts exist in the window', async () => {
-        await expect(controller.run({
+        await expect(controller.run({ ruleSet: ICC_SEED,
             shifts: [
                 casualShift('s_ft', '2026-11-09', { target_employment_type: 'FT' }),
             ],
@@ -207,7 +208,7 @@ describe('AutoSchedulerController in CASUAL mode', () => {
             debug: { coverage_rate: 1 },
         });
 
-        const res = await controller.run({
+        const res = await controller.run({ ruleSet: ICC_SEED,
             shifts,
             employees,
             organizationId: 'org-test-123',
@@ -244,7 +245,7 @@ describe('AutoSchedulerController in CASUAL mode', () => {
         ];
         const employees = [casualEmp('cas1')];
 
-        const res = await controller.run({
+        const res = await controller.run({ ruleSet: ICC_SEED,
             shifts,
             employees,
             mode: 'CASUAL',
@@ -271,7 +272,7 @@ describe('AutoSchedulerController in CASUAL mode', () => {
         ];
         const employees = [casualEmp('cas1')];
 
-        const res = await controller.run({
+        const res = await controller.run({ ruleSet: ICC_SEED,
             shifts,
             employees,
             mode: 'CASUAL',
@@ -302,7 +303,7 @@ describe('AutoSchedulerController in CASUAL mode', () => {
         });
         (secEmployee as any).is_security_role = true;
 
-        const res = await controller.run({
+        const res = await controller.run({ ruleSet: ICC_SEED,
             shifts,
             employees: [secEmployee],
             mode: 'CASUAL',
@@ -318,7 +319,7 @@ describe('AutoSchedulerController in CASUAL mode', () => {
 describe('Casual V8 and Shape Compliance Parity', () => {
     it('validates casual shape rules through checkCompliance (create stage)', () => {
         // Standard weekday 3h shift passes shape
-        const stdEval = checkCompliance.sync({
+        const stdEval = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'create',
             changes: [{
                 employeeId: '',
@@ -336,7 +337,7 @@ describe('Casual V8 and Shape Compliance Parity', () => {
         expect(stdEval.hits.filter(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT')).toHaveLength(0);
 
         // Sub-3h standard weekday shift (2.5h) fails SHAPE_MIN_ENGAGEMENT
-        const shortEval = checkCompliance.sync({
+        const shortEval = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'create',
             changes: [{
                 employeeId: '',
@@ -364,7 +365,7 @@ describe('Casual V8 and Shape Compliance Parity', () => {
             paidBreakMinutes: 15,
         };
 
-        const report = checkCompliance.sync({
+        const report = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'cas_v8',

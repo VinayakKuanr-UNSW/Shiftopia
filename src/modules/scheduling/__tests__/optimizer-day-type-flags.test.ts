@@ -22,6 +22,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { ICC_SEED } from '@/modules/compliance/testing';
 import type { OptimizerShift } from '../types';
 
 // ── Module mocks (mirrors auto-scheduler-commit.test.ts) ────────────────────
@@ -101,7 +102,7 @@ async function shiftsSentToOptimizer(dates: Record<string, string>): Promise<Map
     });
 
     const controller = new AutoSchedulerController();
-    await controller.run({
+    await controller.run({ ruleSet: ICC_SEED,
         shifts: Object.entries(dates).map(([id, d]) => shiftMeta(id, d)),
         employees: [{ id: 'e1', name: 'Emp One', contract_type: 'FT', contracted_role_ids: ['role-A'] }],
     } as never);
@@ -161,7 +162,7 @@ describe('F-01: optimizer payload day-type flags', () => {
 describe('optimizer payload: empty input', () => {
     it('refuses a run with no shifts instead of sending NaN weekly caps', async () => {
         vi.clearAllMocks();
-        await expect(new AutoSchedulerController().run({
+        await expect(new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts: [],
             employees: [{ id: 'e1', name: 'Emp One', contract_type: 'FT', contracted_role_ids: ['role-A'] }],
         } as never)).rejects.toThrow(/No shifts to schedule/);

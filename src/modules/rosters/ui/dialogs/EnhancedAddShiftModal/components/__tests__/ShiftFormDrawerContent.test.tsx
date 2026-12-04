@@ -103,7 +103,6 @@ function TestWrapper({ defaultValues = {}, drawerProps = {} }: { defaultValues?:
         netLength: 7.5,
         hardValidation: { passed: true, errors: [] },
         isAssignmentEnabled: true,
-        minShiftHours: 3,
         shape: { status: 'VALID', blocking: false, hits: [] },
         shapeBlockers: [],
         compliancePanel: { status: 'idle', run: vi.fn(), result: null },

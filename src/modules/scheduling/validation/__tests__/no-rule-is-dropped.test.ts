@@ -1,6 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { complianceEvaluator } from '../engine/compliance-evaluator';
+import { complianceEvaluator as iccEvaluator } from '../engine/compliance-evaluator';
 import type { CandidateShift, EmployeeInfo, SimulatedRoster } from '../types';
+import { ICC_SEED } from '@/modules/compliance/testing';
+
+// The evaluator takes the organization's rule set; these tests are about ICC's.
+const complianceEvaluator = {
+    evaluate: (...[candidate, employee, roster, solverConfig]: [
+        Parameters<typeof iccEvaluator.evaluate>[0],
+        Parameters<typeof iccEvaluator.evaluate>[1],
+        Parameters<typeof iccEvaluator.evaluate>[2],
+        Parameters<typeof iccEvaluator.evaluate>[4]?,
+    ]) => iccEvaluator.evaluate(candidate, employee, roster, ICC_SEED, solverConfig),
+};
 
 /**
  * Regression: every hit the compliance engine raises must REACH the caller.

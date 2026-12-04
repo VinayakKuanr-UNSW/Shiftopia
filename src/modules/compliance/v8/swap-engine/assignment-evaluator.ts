@@ -51,8 +51,8 @@ interface AssignmentEvaluationInput {
      *   'assign' → all constraints apply
      */
     action_type: 'add' | 'assign' | 'bid';
-    /** Optional solver overrides (rest gap, student visa enforcement, etc.). */
-    config?: SolverConfig;
+    /** The rule-set config, plus optional overrides (rest gap, student visa enforcement, etc.). */
+    config: SolverConfig;
     /**
      * Employment context for the employee. Hydrates contract-scoped rules
      * (e.g. V8_ORD_HOURS_AVG, which is exempt for CASUAL). When absent, the
@@ -194,7 +194,7 @@ class AssignmentEvaluator {
             // rather than leaving a second derivation of one fact unconsumed.
             is_student_visa:
                 input.employee_context?.is_student_visa
-                ?? input.config?.student_visa_enforcement,
+                ?? input.config.student_visa_enforcement,
         };
 
         const scenario: SwapScenario = {

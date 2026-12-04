@@ -16,18 +16,8 @@ import { parseTimeToMinutes } from '../utils/time';
  * 20-in-28 limit alone. The prose and the dead config outlived the rule and
  * would have told the next reader a cap exists that does not.
  */
-/**
- * cl 35.1(e)/35.2(f)/35.3(h)/35.4(e) — at most 20 worked days in any 28.
- * Exported so `solver-threshold-parity.test.ts` can hold the CP-SAT model to
- * the same number; an inline literal on each side is how the two drift.
- */
-export const MAX_WORKDAYS_PER_28 = 20;
-
-/** cl 35.3(g) — flexible part-time consecutive-day cap. No other type has one. */
-export const MAX_CONSECUTIVE_DAYS_FLEXI_PT = 10;
-
 export const maxWorkdayLimitsRule: V8RuleEvaluator = (ctx) => {
-    const { shifts, employee } = ctx;
+    const { shifts, employee, config } = ctx;
     if (shifts.length === 0) return [];
     
     // 1. Build Workday Vector
@@ -54,7 +44,7 @@ export const maxWorkdayLimitsRule: V8RuleEvaluator = (ctx) => {
     const violations: V8Hit[] = [];
 
     // --- RULE A: 20 IN 28 (Rolling Window) ---
-    const maxWorkdays = MAX_WORKDAYS_PER_28;
+    const maxWorkdays = config.max_workdays_in_window;
 
     let worstWindow: any = null;
 
@@ -62,7 +52,7 @@ export const maxWorkdayLimitsRule: V8RuleEvaluator = (ctx) => {
         const endDateStr = sortedDates[i];
         
         const d = new Date(endDateStr);
-        d.setUTCDate(d.getUTCDate() - 27);
+        d.setUTCDate(d.getUTCDate() - (config.workdays_window_days - 1));
         const windowStart = d.toISOString().split('T')[0];
 
         const windowWorked = sortedDates.filter(d => d >= windowStart && d <= endDateStr).length;
@@ -84,8 +74,8 @@ export const maxWorkdayLimitsRule: V8RuleEvaluator = (ctx) => {
             rule_id: 'V8_20_IN_28',
             rule_name: '20 Days in 28 Limit',
             status: 'BLOCKING',
-            summary: `Worked ${worstWindow.window_worked} days in 28-day window`,
-            details: `Employee worked ${worstWindow.window_worked} days between ${worstWindow.window_start} and ${worstWindow.window_end}. Max allowed is 20 days.`,
+            summary: `Worked ${worstWindow.window_worked} days in ${config.workdays_window_days}-day window`,
+            details: `Employee worked ${worstWindow.window_worked} days between ${worstWindow.window_start} and ${worstWindow.window_end}. Max allowed is ${maxWorkdays} days.`,
             affected_shifts: shifts.filter(s => {
                 const d = s.date || s.shift_date || '';
                 return d >= worstWindow.window_start && d <= worstWindow.window_end;
@@ -103,7 +93,7 @@ export const maxWorkdayLimitsRule: V8RuleEvaluator = (ctx) => {
     // streak cap applies to them. Policy locked 2026-07-05 and mirrored in the
     // CP-SAT scheduler (model_builder.py `_add_workload_limits`).
     if (employee.contract_type === 'FLEXI_PART_TIME') {
-        const streakLimit = MAX_CONSECUTIVE_DAYS_FLEXI_PT;
+        const streakLimit = config.max_consecutive_days_flexi_pt;
         let currentStreak = 1;
         let streakStart = sortedDates[0];
 
@@ -137,7 +127,7 @@ function generateStreakHit(streak: number, limit: number, start: string, end: st
         rule_name: 'Maximum Consecutive Days',
         status: 'BLOCKING',
         summary: `${streak} consecutive working days`,
-        details: `Employee worked ${streak} days in a row (from ${start} to ${end}). Limit for ${limit === 10 ? 'Flexi-PT' : 'Standard'} is ${limit} days.`,
+        details: `Employee worked ${streak} days in a row (from ${start} to ${end}). Limit for Flexi-PT is ${limit} days.`,
         affected_shifts: shifts.filter(s => {
             const d = s.date || s.shift_date || '';
             return d >= start && d <= end;

@@ -14,6 +14,7 @@ import {
   resolveJurisdiction,
 } from '../jurisdiction-registry';
 import { JurisdictionProvider, useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
+import { ICC_SEED } from '@/modules/compliance/testing';
 import { Calendar } from '@/modules/core/ui/primitives/calendar';
 import { MonthGrid, WeekStrip } from '@/modules/core/ui/calendar';
 import { buildAwardContext, getDateFacts } from '@/modules/rosters/domain/projections/utils/cost/award-context';
@@ -237,6 +238,7 @@ describe('compliance (shift shape & templates)', () => {
     const checkShape = (shiftDate: string, jurisdiction: string) =>
       checkCompliance.sync({
         stage: 'create',
+        ruleSet: ICC_SEED,
         changes: [{
           employeeId: '',
           gains: [{
@@ -288,8 +290,8 @@ describe('compliance (shift shape & templates)', () => {
       },
     ];
 
-    expect(validateTemplateApplication(placed, EKKA_2026, EKKA_2026, 'AU-NSW')).toHaveLength(0);
-    const bneFailures = validateTemplateApplication(placed, EKKA_2026, EKKA_2026, 'AU-QLD-BNE');
+    expect(validateTemplateApplication(placed, EKKA_2026, EKKA_2026, ICC_SEED, 'AU-NSW')).toHaveLength(0);
+    const bneFailures = validateTemplateApplication(placed, EKKA_2026, EKKA_2026, ICC_SEED, 'AU-QLD-BNE');
     expect(bneFailures).toHaveLength(1);
     expect(bneFailures[0].dayType).toBe('public holiday');
   });

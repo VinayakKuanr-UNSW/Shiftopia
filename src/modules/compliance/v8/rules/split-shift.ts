@@ -28,11 +28,8 @@ import { isSalariedShift } from '../utils/governing-contract';
  * Schedule 2) that attaches to it is a payroll concern handled downstream.
  */
 
-/** Clause 39.4 — the maximum gap that still qualifies as a split shift. */
-export const SPLIT_SHIFT_MAX_GAP_MINUTES = 180; // 3h
-
 export const splitShiftRule: V8RuleEvaluator = (ctx) => {
-    const { shifts, employee } = ctx;
+    const { shifts, employee, config } = ctx;
 
     // Split shifts apply only to part-time & flexible part-time (clause 39.1).
     const eligible =
@@ -52,24 +49,24 @@ export const splitShiftRule: V8RuleEvaluator = (ctx) => {
         // Salaried engagements are outside the EBA (cl 2.2) — but only a pair
         // worked entirely under salary is; one EBA side keeps the rule.
         if (isSalariedShift(employee, a) && isSalariedShift(employee, b)) continue;
-        if (gapMinutes <= SPLIT_SHIFT_MAX_GAP_MINUTES) continue;        // compliant split shift → allowance (payroll)
+        if (gapMinutes <= config.split_shift_max_gap_minutes) continue;        // compliant split shift → allowance (payroll)
 
         const gapHours = Math.round((gapMinutes / 60) * 10) / 10;
         hits.push({
             rule_id: 'V8_SPLIT_SHIFT',
             rule_name: 'Split Shift',
             status: 'WARNING',
-            summary: `Split-shift gap exceeds 3h (${gapHours}h)`,
+            summary: `Split-shift gap exceeds ${config.split_shift_max_gap_minutes / 60}h (${gapHours}h)`,
             details:
                 `The ${gapHours}h gap between the two engagements on ${shiftStartDate(a)} exceeds the ` +
-                `3h maximum for a compliant split shift (ICC EBA cl. 39.4). The 12h spread cap ` +
+                `${config.split_shift_max_gap_minutes / 60}h maximum for a compliant split shift (ICC EBA cl. 39.4). The ${config.split_shift_spread_limit_minutes / 60}h spread cap ` +
                 `(cl. 39.2) still applies as the hard limit.`,
             affected_shifts: [a.id, b.id],
             blocking: false,
             calculation: {
                 gap_minutes: gapMinutes,
                 gap_hours: gapHours,
-                max_gap_minutes: SPLIT_SHIFT_MAX_GAP_MINUTES,
+                max_gap_minutes: config.split_shift_max_gap_minutes,
                 is_split_shift: false,
             },
         });

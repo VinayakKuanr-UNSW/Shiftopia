@@ -10,6 +10,7 @@ import {
   buildSkeletonInput,
   buildSwapInputs,
 } from '../input-builder';
+import { ICC_V8_CONFIG } from '@/modules/compliance/testing';
 
 const employeeContext = (
   employeeId: string,
@@ -69,6 +70,7 @@ describe('planning compliance input builders', () => {
       existingShifts: existing,
       candidateShift: partyBShift,
       stage: 'PUBLISH',
+      config: ICC_V8_CONFIG,
     });
 
     expect(input).toEqual({
@@ -83,6 +85,7 @@ describe('planning compliance input builders', () => {
       operation_type: 'BID',
       stage: 'PUBLISH',
       evaluation_reference_date: partyBShift.date,
+      config: ICC_V8_CONFIG,
     });
   });
 
@@ -97,6 +100,7 @@ describe('planning compliance input builders', () => {
       partyBExistingShifts: [partyBShift],
       partyBShift,
       stage: 'LIVE',
+      config: ICC_V8_CONFIG,
     });
 
     expect(result.inputA.candidate_changes).toEqual({
@@ -133,10 +137,12 @@ describe('planning compliance input builders', () => {
       operationType: 'SWAP',
       availabilityData,
       removeShiftIds: [partyAShift.id],
+      config: ICC_V8_CONFIG,
     });
     const skeletonInput = buildSkeletonInput({
       candidateShift: partyBShift,
       stage: 'PUBLISH',
+      config: ICC_V8_CONFIG,
     });
 
     expect(assignInput.availability_data).toBe(availabilityData);

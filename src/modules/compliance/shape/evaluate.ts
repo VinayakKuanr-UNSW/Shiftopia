@@ -13,7 +13,6 @@ import { getShiftDayType } from '@/modules/core/lib/holidays';
 import type { ComplianceThresholds } from '../api/types';
 import { shiftDurationMinutes, parseTimeToMinutes } from '../v8/utils/time';
 import {
-    DEFAULT_SHAPE_CONFIG,
     ShapeConfig,
     ShapeEmploymentTarget,
     ShapeHit,
@@ -80,18 +79,18 @@ export function requiredMinEngagementMinutes(
         isSunday?: boolean;
         isPublicHoliday?: boolean;
     },
-    configOverride?: Partial<Pick<
+    config: Pick<
         ShapeConfig,
         | 'min_engagement_minutes'
         | 'min_engagement_sunday_minutes'
         | 'public_holiday_min_engagement_minutes'
         | 'min_engagement_training_minutes'
-    >>,
+    >,
 ): { requiredMins: number; reason: string } {
-    const stdMins = configOverride?.min_engagement_minutes ?? DEFAULT_SHAPE_CONFIG.min_engagement_minutes;
-    const sunMins = configOverride?.min_engagement_sunday_minutes ?? DEFAULT_SHAPE_CONFIG.min_engagement_sunday_minutes;
-    const phMins  = configOverride?.public_holiday_min_engagement_minutes ?? DEFAULT_SHAPE_CONFIG.public_holiday_min_engagement_minutes;
-    const trMins  = configOverride?.min_engagement_training_minutes ?? DEFAULT_SHAPE_CONFIG.min_engagement_training_minutes;
+    const stdMins = config.min_engagement_minutes;
+    const sunMins = config.min_engagement_sunday_minutes;
+    const phMins  = config.public_holiday_min_engagement_minutes;
+    const trMins  = config.min_engagement_training_minutes;
 
     // Plain part-time: flat minimum, no Sunday/training concessions (cl 12.3(e), cl 35.2(e)).
     if (input.target === 'PT' && !input.isFlexible) {
@@ -187,9 +186,8 @@ const INCOMPLETE_RESULT: ShapeResult = {
  */
 export function evaluateShiftShape(
     input: ShapeInput,
-    configOverride: Partial<ShapeConfig> = {},
+    config: ShapeConfig,
 ): ShapeResult {
-    const config: ShapeConfig = { ...DEFAULT_SHAPE_CONFIG, ...configOverride };
     const hits: ShapeHit[] = [];
 
     // A shift with a missing or half-typed time has no shape to evaluate. Report
@@ -236,7 +234,7 @@ export function evaluateShiftShape(
      * CASUAL EVENT security is the cl 36.1 range of 30–60, paid. Hence the cap.
      */
     const isFtSecurity     = isSecurity && input.target_employment_type === 'FT';
-    const mealBreakCap     = isFtSecurity ? config.meal_break_min_minutes : config.meal_break_max_minutes;
+    const mealBreakCap     = isFtSecurity ? config.ft_security_meal_break_max_minutes : config.meal_break_max_minutes;
     const paidBreakForPauses = paidBreak;
 
     const hasExplicitBreaks = Array.isArray(input.unpaid_breaks) && input.unpaid_breaks.length > 0;
@@ -357,10 +355,11 @@ export function evaluateShiftShape(
         totalWindowMinutes += dur;
         insideWindows.push({ idx, start: b.start, end: b.end, from, to, minutes: dur });
 
-        if ((dur % 15) !== 0 && !windowProblem) {
+        const breakStep = config.break_window_increment_minutes;
+        if ((dur % breakStep) !== 0 && !windowProblem) {
             windowProblem = {
-                summary: `${label} (${dur}m) must be in 15-minute increments`,
-                details: `${label} runs ${b.start}–${b.end} (${dur} minutes). Unpaid breaks must be rostered in 15-minute increments (e.g. 30m, 45m, 60m).`,
+                summary: `${label} (${dur}m) must be in ${breakStep}-minute increments`,
+                details: `${label} runs ${b.start}–${b.end} (${dur} minutes). Unpaid breaks must be rostered in ${breakStep}-minute increments (e.g. ${config.meal_break_min_minutes}m, ${config.meal_break_min_minutes + breakStep}m, ${config.meal_break_max_minutes}m).`,
                 field:   'break_end',
             };
         }
@@ -717,19 +716,20 @@ export function evaluateShiftShape(
     // Paid rest pauses do not shorten the shift and do not require punches,
     // and must be entered in 15-minute increments (cl 37).
     const restPause2Applies = netMinutes >= config.rest_pause_2_threshold_minutes;
-    if ((paidBreakForPauses % 15) !== 0) {
+    const pauseStep = config.rest_pause_increment_minutes;
+    if ((paidBreakForPauses % pauseStep) !== 0) {
         const minPauseFloor = restPause2Applies
-            ? config.rest_pause_minutes * 2
+            ? config.rest_pause_2_total_minutes
             : netMinutes >= config.rest_pause_1_threshold_minutes
                 ? config.rest_pause_minutes
-                : 15;
-        const rounded = Math.max(Math.ceil(paidBreakForPauses / 15) * 15, minPauseFloor);
+                : pauseStep;
+        const rounded = Math.max(Math.ceil(paidBreakForPauses / pauseStep) * pauseStep, minPauseFloor);
         hits.push({
             rule_id:   'SHAPE_REST_PAUSE_INCREMENT',
             rule_name: 'Rest Pause Increment',
             status:    'BLOCKING',
-            summary:   `Paid rest pause (${paidBreakForPauses}m) must be in 15-minute increments`,
-            details:   `Paid rest pauses are 15-minute entitlements under ICC EBA cl 37.1 / cl 37.2 and must be configured in multiples of 15 minutes (0m, 15m, 30m, 45m…).`,
+            summary:   `Paid rest pause (${paidBreakForPauses}m) must be in ${pauseStep}-minute increments`,
+            details:   `Paid rest pauses are ${pauseStep}-minute entitlements under ICC EBA cl 37.1 / cl 37.2 and must be configured in multiples of ${pauseStep} minutes (0m, ${pauseStep}m, ${pauseStep * 2}m, ${pauseStep * 3}m…).`,
             blocking:  true,
             field:     'paid_break_minutes',
             fix: { field: 'paid_break_minutes', value: rounded, label: `Set ${rounded}m` },
@@ -758,21 +758,21 @@ export function evaluateShiftShape(
         });
     }
 
-    if (restPause2Applies && paidBreakForPauses < config.rest_pause_minutes * 2) {
+    if (restPause2Applies && paidBreakForPauses < config.rest_pause_2_total_minutes) {
         hits.push({
             rule_id:   'SHAPE_REST_PAUSE_2',
             rule_name: 'Second Rest Pause',
             status:    'BLOCKING',
-            summary:   `${config.rest_pause_minutes * 2}m paid rest pauses required (${paidBreakForPauses}m set)`,
-            details:   `A SECOND paid ${config.rest_pause_minutes}-minute rest pause is due after ${hours(config.rest_pause_2_threshold_minutes)} consecutive ordinary hours, excluding the meal break (ICC EBA cl 37.2). The two may be combined into one ${config.rest_pause_minutes * 2}-minute pause by agreement, but a combined pause must not adjoin the meal break (cl 37.3).`,
+            summary:   `${config.rest_pause_2_total_minutes}m paid rest pauses required (${paidBreakForPauses}m set)`,
+            details:   `A SECOND paid ${config.rest_pause_minutes}-minute rest pause is due after ${hours(config.rest_pause_2_threshold_minutes)} consecutive ordinary hours, excluding the meal break (ICC EBA cl 37.2). The two may be combined into one ${config.rest_pause_2_total_minutes}-minute pause by agreement, but a combined pause must not adjoin the meal break (cl 37.3).`,
             blocking:  true,
             field:     'paid_break_minutes',
-            fix: { field: 'paid_break_minutes', value: config.rest_pause_minutes * 2, label: `Set ${config.rest_pause_minutes * 2}m` },
+            fix: { field: 'paid_break_minutes', value: config.rest_pause_2_total_minutes, label: `Set ${config.rest_pause_2_total_minutes}m` },
             calculation: {
                 net_minutes: netMinutes,
                 threshold_minutes: config.rest_pause_2_threshold_minutes,
                 paid_break_minutes: paidBreakForPauses,
-                required_paid_minutes: config.rest_pause_minutes * 2,
+                required_paid_minutes: config.rest_pause_2_total_minutes,
             },
         });
     }
@@ -798,12 +798,16 @@ export function evaluateShiftShape(
 
     const blocking = hits.some(h => h.blocking);
     const warning  = hits.some(h => h.status === 'WARNING');
+    const citedHits = hits.map(h => {
+        const citation = config.citations[h.rule_id];
+        return citation ? { ...h, citation } : h;
+    });
 
     return {
         passed: !blocking,
         blocking,
         status: blocking ? 'BLOCKING' : warning ? 'WARNING' : 'PASS',
-        hits,
+        hits: citedHits,
         net_minutes: netMinutes,
     };
 }

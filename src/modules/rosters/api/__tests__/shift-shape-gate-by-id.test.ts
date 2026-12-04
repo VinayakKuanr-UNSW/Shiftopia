@@ -68,6 +68,11 @@ const h = vi.hoisted(() => {
 vi.mock('@/platform/supabase/client', () => ({ supabase: h.supabase }));
 
 import { assertShapeForShiftId, resetSecurityRoleCache } from '../shift-shape-gate';
+import { clearComplianceRuleSetCache } from '@/modules/compliance';
+import { seedIccRuleSet } from '@/modules/compliance/testing';
+
+/** An organization whose rule set is ICC's (seeded below). */
+const ORG = 'org-icc';
 
 /** 09:00–12:00, no unpaid break: three hours net. Lawful on a weekday. */
 function storedShift(over: Record<string, unknown> = {}) {
@@ -83,12 +88,15 @@ function storedShift(over: Record<string, unknown> = {}) {
         target_requires_flexible: false,
         role_id: 'role-gen',
         roles: { name: 'Team Member' },
+        organization_id: ORG,
         ...over,
     };
 }
 
 beforeEach(() => {
     resetSecurityRoleCache();
+    clearComplianceRuleSetCache();
+    seedIccRuleSet([ORG]);
     h.state.shift = storedShift();
     h.state.shiftError = null;
     h.state.selects = 0;

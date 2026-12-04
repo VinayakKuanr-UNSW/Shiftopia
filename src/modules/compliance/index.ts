@@ -9,7 +9,6 @@
 export { checkCompliance, resetComplianceSecurityRoleCache } from './api/checkCompliance';
 export { STAGE_POLICY } from './api/stage-policy';
 export { ICC_DEFAULT_THRESHOLDS } from './api/types';
-export { SPLIT_SHIFT_MAX_GAP_MINUTES } from './v8/rules/split-shift';
 export { SwapGuardError } from './v8';
 
 export type {
@@ -55,7 +54,6 @@ export {
     breakSpanMinutes,
     mealBreakWindow,
     requiredMinEngagementMinutes,
-    DEFAULT_SHAPE_CONFIG,
 } from './shape';
 export type {
     ScheduledBreakItem,
@@ -89,8 +87,27 @@ export type {
 } from './prevalidation';
 
 // ── Context Loader & Cache Seam ───────────────────────────────────────────────
-export { clearEmployeeContextCache, loadEmployeeComplianceProfile } from './context';
-export type { ComplianceEmployeeProfile } from './context';
+export {
+    clearEmployeeContextCache,
+    loadEmployeeComplianceProfile,
+    fetchComplianceRuleSet,
+    getCachedComplianceRuleSet,
+    seedComplianceRuleSetCache,
+    clearComplianceRuleSetCache,
+    useComplianceRuleSet,
+} from './context';
+export type { ComplianceEmployeeProfile, UseComplianceRuleSetResult } from './context';
+
+// ── Rule-Set Contract ─────────────────────────────────────────────────────────
+// ICC_SEED and makeSyntheticRuleSet are deliberately NOT exported here: the
+// seed is a fixture for tests and the seed generator, and an engine that could
+// import it would have an ICC fallback again. Tests import registry/icc-seed.
+export {
+    RuleSetError,
+    shapeConfigFromRuleSet,
+    v8ConfigFromRuleSet,
+} from './registry';
+export type { ComplianceRuleSet, ComplianceRuleEntry, RegisteredRuleId } from './registry';
 
 // ── Phase 1 UI / History-Window Compatibility Helpers ─────────────────────────
 // Retained for ComplianceTabContent (legacy 23-rule accordion inside

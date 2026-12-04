@@ -1,8 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { readMigrationFile } from '@/test/migrations';
-import { evaluateShiftShape } from '../evaluate';
-import { requiredMinEngagementMinutes } from '../evaluate';
-import { DAY_TYPED_SHAPE_RULES, DEFAULT_SHAPE_CONFIG } from '../types';
+import { evaluateShiftShape as evaluateShiftShapeWith, requiredMinEngagementMinutes as requiredMinEngagementWith } from '../evaluate';
+import { DAY_TYPED_SHAPE_RULES, type ShapeConfig, type ShapeInput } from '../types';
+import { ICC_SHAPE_CONFIG, iccShapeConfig } from '@/modules/compliance/testing';
+
+// The engines take the organization's rule set; these tests are about ICC's.
+const evaluateShiftShape = (input: ShapeInput, overrides: Partial<ShapeConfig> = {}) =>
+    evaluateShiftShapeWith(input, iccShapeConfig(overrides));
+const requiredMinEngagementMinutes = (input: Parameters<typeof requiredMinEngagementWith>[0]) =>
+    requiredMinEngagementWith(input, ICC_SHAPE_CONFIG);
 
 /**
  * The DAY-TYPED backstop must agree with the shape layer — in both directions.
@@ -92,7 +98,7 @@ describe('the day-typed backstop carries exactly the rules the CHECK backstop co
 
 describe('the SQL thresholds equal the ones the application uses', () => {
     it('uses cl 56.2’s four hours for public holidays', () => {
-        expect(DEFAULT_SHAPE_CONFIG.public_holiday_min_engagement_minutes).toBe(240);
+        expect(ICC_SHAPE_CONFIG.public_holiday_min_engagement_minutes).toBe(240);
         expect(predicate).toContain('v_is_ph AND v_net < 240');
     });
 

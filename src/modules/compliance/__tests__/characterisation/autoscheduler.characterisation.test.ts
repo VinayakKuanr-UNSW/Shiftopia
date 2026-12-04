@@ -53,12 +53,24 @@ vi.mock('@/platform/supabase/client', () => ({
     },
 }));
 
-import { complianceEvaluator } from '@/modules/scheduling/validation/engine/compliance-evaluator';
+import { complianceEvaluator as iccEvaluator } from '@/modules/scheduling/validation/engine/compliance-evaluator';
 import { scenarioLoader } from '@/modules/scheduling/validation/engine/scenario-loader';
 import { v8ConfigFromLoadings } from '@/modules/compliance/v8/swap-engine/constraint-engine';
 import { clearEmployeeContextCache } from '@/modules/compliance';
 import { ICC_SYDNEY_EA_LOADINGS } from '@/modules/rosters/domain/projections/utils/cost/loadings';
 import type { CandidateShift, EmployeeInfo, SimulatedRoster } from '@/modules/scheduling/validation/types';
+import { ICC_SEED } from '@/modules/compliance/testing';
+
+// The evaluator takes the organization's rule set; these scenarios are ICC's.
+const complianceEvaluator = {
+    evaluate: (...[candidate, employee, roster, solverConfig]: [
+        Parameters<typeof iccEvaluator.evaluate>[0],
+        Parameters<typeof iccEvaluator.evaluate>[1],
+        Parameters<typeof iccEvaluator.evaluate>[2],
+        Parameters<typeof iccEvaluator.evaluate>[4]?,
+    ]) => iccEvaluator.evaluate(candidate, employee, roster, ICC_SEED, solverConfig),
+};
+
 
 function toAutoContractType(t: ParityScenario['employee']['contract_type']): EmployeeInfo['contract_type'] {
     if (t === 'FULL_TIME') return 'FT';

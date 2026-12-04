@@ -31,7 +31,7 @@ export const maxDailyHoursRule: V8RuleEvaluator = (ctx) => {
     
     const violations: V8Hit[] = [];
     const limitHours = employee.is_security_role
-        ? (config.security_max_daily_hours ?? config.max_daily_hours)
+        ? config.security_max_daily_hours
         : config.max_daily_hours;
     const limitMins = limitHours * 60;
     

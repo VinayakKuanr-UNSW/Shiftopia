@@ -9,6 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ICC_SEED } from '@/modules/compliance/testing';
 import type { FairnessStanding } from '@/modules/rosters/domain/fairness-ledger';
 
 // The organization's published rate cards (Phase 4): ICC Sydney's.
@@ -84,7 +85,7 @@ async function run(
     organizationId?: string,
     employees = [casual('e-over'), casual('e-owed'), fullTime('e-ft')],
 ) {
-    return new AutoSchedulerController().run({ shifts: [sundayShift], employees, organizationId, mode: 'CASUAL' } as never);
+    return new AutoSchedulerController().run({ ruleSet: ICC_SEED, shifts: [sundayShift], employees, organizationId, mode: 'CASUAL' } as never);
 }
 
 function employeesSent(): Map<string, { fairness_debts?: Record<string, number> }> {
@@ -154,7 +155,7 @@ describe('casual fairness ledger → optimizer payload', () => {
 
         mockOptimize.mockClear();
         const eve = { ...sundayShift, id: 'eve', shift_date: '2027-12-24', start_time: '22:00', end_time: '06:00' };
-        await new AutoSchedulerController().run({ shifts: [eve], employees: [casual('e-over')], organizationId: 'org-1', mode: 'CASUAL' } as never);
+        await new AutoSchedulerController().run({ ruleSet: ICC_SEED, shifts: [eve], employees: [casual('e-over')], organizationId: 'org-1', mode: 'CASUAL' } as never);
         const sent = (mockOptimize.mock.calls[0][0] as { shifts: Array<{ is_public_holiday: boolean; is_public_holiday_next_day: boolean }> }).shifts[0];
         expect(sent).toMatchObject({ is_public_holiday: false, is_public_holiday_next_day: true });
     });

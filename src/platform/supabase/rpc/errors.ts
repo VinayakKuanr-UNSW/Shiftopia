@@ -89,9 +89,12 @@ export class ComplianceUnavailableError extends AppError {
   constructor(detail?: string, rpcName?: string) {
     super({
       code: 'COMPLIANCE_UNAVAILABLE',
-      message:
-        'Compliance could not be checked — the rules service did not respond, so this shift was not saved. ' +
-        (detail ?? 'Leave the shift unassigned to save it without an employee-level check.'),
+      // A detail says why (e.g. no rule set for the organization); without
+      // one, the only cause the callers know of is the service not answering.
+      message: detail
+        ? `Compliance could not be checked, so this shift was not saved. ${detail}`
+        : 'Compliance could not be checked — the rules service did not respond, so this shift was not saved. ' +
+          'Leave the shift unassigned to save it without an employee-level check.',
       rpcName,
       violations: [],
     });

@@ -37,12 +37,6 @@ import { parseTimeToMinutes } from '../utils/time';
  *       boundary is never reported as missing.
  */
 
-/** cl 35.1(e) — a "pair" is two consecutive days off. */
-const PAIR_LENGTH_DAYS = 2;
-
-/** Below this many observed days, an "on average per week" claim is not evaluable. */
-const MIN_OBSERVABLE_WINDOW_DAYS = 14;
-
 const DAY_MS = 86_400_000;
 
 function toUtcDate(dateStr: string): Date {
@@ -92,7 +86,7 @@ export const ftDaysOffRule: V8RuleEvaluator = (ctx) => {
     const windowEnd = toUtcDate(sorted[sorted.length - 1]);
     const spanDays = Math.round((windowEnd.getTime() - windowStart.getTime()) / DAY_MS) + 1;
 
-    if (spanDays < MIN_OBSERVABLE_WINDOW_DAYS) return [];
+    if (spanDays < config.ft_days_off_min_window_days) return [];
 
     // 2. Walk the window day by day, counting maximal runs of days off.
     //    A run of length L contributes floor(L / 2) pairs.
@@ -105,7 +99,7 @@ export const ftDaysOffRule: V8RuleEvaluator = (ctx) => {
         const isWorking = workingDates.has(toDateStr(d));
 
         if (isWorking) {
-            pairsFound += Math.floor(currentRun / PAIR_LENGTH_DAYS);
+            pairsFound += Math.floor(currentRun / config.ft_days_off_pair_length_days);
             longestRun = Math.max(longestRun, currentRun);
             currentRun = 0;
         } else {
@@ -117,7 +111,7 @@ export const ftDaysOffRule: V8RuleEvaluator = (ctx) => {
     // day still credits a pair rather than being reported as a near-miss.
     if (currentRun > 0) {
         longestRun = Math.max(longestRun, currentRun);
-        pairsFound += Math.max(1, Math.floor(currentRun / PAIR_LENGTH_DAYS));
+        pairsFound += Math.max(1, Math.floor(currentRun / config.ft_days_off_pair_length_days));
     }
 
     const wholeWeeks = Math.floor(spanDays / 7);

@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { V8Engine } from '../../v8/engine';
+import { iccV8Config } from '@/modules/compliance/testing';
 import type { ContractRecordV2, V8ContractType, V8Employee, V8Shift } from '../../v8/types';
 
 interface ScenarioShift {
@@ -113,7 +114,7 @@ function evaluate(sc: Scenario): { blocking: string[]; warning: string[] } {
             contract(SALARY_CONTRACT, sc.employee.contract_type, 'salary'),
         ],
     };
-    const engine = new V8Engine(sc.employee.rest_gap_8h ? { min_rest_gap_minutes: 480 } : {});
+    const engine = new V8Engine(iccV8Config(sc.employee.rest_gap_8h ? { min_rest_gap_minutes: 480 } : {}));
     const { hits } = engine.evaluate(employee, sc.shifts.map((s, i) => toV8Shift(s, i, sc)));
 
     const ids = (keep: (h: (typeof hits)[number]) => boolean) =>

@@ -3,7 +3,6 @@ import {
     consecutivePairs,
     pairInvolvesMultiHire,
     shiftStartDate,
-    MULTI_HIRE_MIN_REST_MINUTES,
 } from '../utils/rest-gap';
 import { isSalariedShift } from '../utils/governing-contract';
 
@@ -16,12 +15,12 @@ import { isSalariedShift } from '../utils/governing-contract';
  * concern — they are governed by the split-shift rule (clause 39) and the
  * spread-of-hours cap (clause 39.2). Same-day pairs are therefore skipped here.
  *
- * Configuration:
- *   - Default minimum is 10h (600 min, clause 40.1).
- *   - By written mutual agreement the minimum may be reduced to 8h
- *     (clause 40.2) — supplied via `config.min_rest_gap_minutes`.
- *   - Multi-hire engagements only require an 8h break regardless of the
- *     configured minimum (clause 40.3 / 13.1(f)).
+ * Configuration (from the organization's rule set, V8_MIN_REST_GAP):
+ *   - `standard_rest_gap_minutes` is the set's minimum (ICC: 600, cl 40.1).
+ *   - A caller may relax `min_rest_gap_minutes` below it (ICC cl 40.2: 8h by
+ *     written mutual agreement); the hit then reports the 'relaxed' mode.
+ *   - Multi-hire engagements need only `multi_hire_min_rest_minutes`
+ *     regardless of the configured minimum (ICC cl 40.3 / 13.1(f)).
  */
 export const minRestGapRule: V8RuleEvaluator = (ctx) => {
     const { shifts, config, employee } = ctx;
@@ -30,7 +29,7 @@ export const minRestGapRule: V8RuleEvaluator = (ctx) => {
     if (pairs.length === 0) return [];
 
     const violations: V8Hit[] = [];
-    const mode = config.min_rest_gap_minutes < 600 ? 'relaxed' : 'standard';
+    const mode = config.min_rest_gap_minutes < config.standard_rest_gap_minutes ? 'relaxed' : 'standard';
 
     for (const { a, b, gapMinutes, sameStartDay } of pairs) {
         // Clause 40 applies only BETWEEN days. Same-start-day pairs are a
@@ -42,7 +41,7 @@ export const minRestGapRule: V8RuleEvaluator = (ctx) => {
         // Multi-hire engagements only require an 8h break (clause 40.3).
         const isMultiHire = pairInvolvesMultiHire(a, b);
         const requiredMinutes = isMultiHire
-            ? Math.min(config.min_rest_gap_minutes, MULTI_HIRE_MIN_REST_MINUTES)
+            ? Math.min(config.min_rest_gap_minutes, config.multi_hire_min_rest_minutes)
             : config.min_rest_gap_minutes;
 
         if (gapMinutes < requiredMinutes) {

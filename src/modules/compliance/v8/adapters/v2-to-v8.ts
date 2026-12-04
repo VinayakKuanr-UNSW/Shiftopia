@@ -1,6 +1,6 @@
 import { V8Employee, V8Shift, V8Hit } from '../types';
 import { V8OrchestratorInput, V8OrchestratorShift } from '../orchestrator/types';
-import { v8Engine } from '../engine';
+import { V8Engine } from '../engine';
 import { isPublicHoliday } from '@/modules/core/lib/holidays';
 import { resolveJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 
@@ -99,6 +99,6 @@ export function runV8ComplexBridge(
     });
 
 
-    const v8Result = v8Engine.evaluate(employee, v8Shifts, input.evaluation_reference_date);
+    const v8Result = new V8Engine(input.config).evaluate(employee, v8Shifts, input.evaluation_reference_date);
     return v8Result.hits;
 }

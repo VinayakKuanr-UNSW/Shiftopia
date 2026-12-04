@@ -32,6 +32,8 @@ export interface ShiftTimeRange {
 
 export interface ComplianceCheckInput {
     employee_id: string;
+    /** Organization whose compliance rule set governs the check. */
+    organization_id?: string | null;
     action_type: ActionType;
     candidate_shift: ShiftTimeRange;
     existing_shifts: ShiftTimeRange[];

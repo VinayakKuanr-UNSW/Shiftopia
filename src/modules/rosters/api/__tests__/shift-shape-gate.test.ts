@@ -47,6 +47,12 @@ import {
     resetSecurityRoleCache,
     type ShapeGateInput,
 } from '../shift-shape-gate';
+import { clearComplianceRuleSetCache } from '@/modules/compliance';
+import { seedIccRuleSet } from '@/modules/compliance/testing';
+import { ComplianceUnavailableError } from '@/platform/supabase/rpc/errors';
+
+/** An organization whose rule set is ICC's (seeded below). */
+const ORG = 'org-icc';
 
 /** 09:00–17:30 less a 13:00–13:30 meal break = 8h net, both rest pauses paid. Lawful. */
 function lawful(over: Partial<ShapeGateInput> = {}): ShapeGateInput {
@@ -59,6 +65,7 @@ function lawful(over: Partial<ShapeGateInput> = {}): ShapeGateInput {
         break_start: '13:00',
         break_end:   '13:30',
         target_employment_type: 'Casual',
+        organization_id: ORG,
         ...over,
     };
 }
@@ -68,8 +75,20 @@ const NO_BREAK = { unpaid_break_minutes: 0, break_start: null, break_end: null }
 
 beforeEach(() => {
     resetSecurityRoleCache();
+    clearComplianceRuleSetCache();
+    seedIccRuleSet([ORG]);
     h.state.rolesFetches = 0;
     h.state.rolesError = null;
+});
+
+describe('the gate refuses a shape it cannot check', () => {
+    it('refuses a shift whose organization has no rule set, rather than passing it', async () => {
+        // No rule set means nobody checked the shape. Falling back to ICC's
+        // numbers would judge a Vietnamese venue's shift by an Australian EBA.
+        await expect(
+            assertShapeForRow(lawful({ organization_id: 'org-without-rule-set' })),
+        ).rejects.toBeInstanceOf(ComplianceUnavailableError);
+    });
 });
 
 describe('the gate refuses an unlawful shape', () => {

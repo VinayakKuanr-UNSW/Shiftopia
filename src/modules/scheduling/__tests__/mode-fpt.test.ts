@@ -23,6 +23,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ICC_SEED } from '@/modules/compliance/testing';
 
 // The organization's published rate cards (Phase 4): ICC Sydney's.
 vi.mock('@/modules/payroll/data/ebaRates.read.api', async () => (await import('./fixtures/iccRateCards')).iccRateCardsModule);
@@ -212,7 +213,7 @@ describe('AutoSchedulerController.run({ mode: "FPT" })', () => {
             },
         });
 
-        const result = await controller.run({
+        const result = await controller.run({ ruleSet: ICC_SEED,
             shifts: [s1, s2, sRegPt],
             employees: [fp1, fp2, regPt, ft, cas],
             mode: 'FPT',
@@ -261,7 +262,7 @@ describe('AutoSchedulerController.run({ mode: "FPT" })', () => {
         }
 
         // 10 consecutive days MUST PASS
-        const res10 = checkCompliance.sync({
+        const res10 = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'fpt_streak_emp',
@@ -284,7 +285,7 @@ describe('AutoSchedulerController.run({ mode: "FPT" })', () => {
             paidBreakMinutes: 0,
         };
 
-        const res11 = checkCompliance.sync({
+        const res11 = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'fpt_streak_emp',
@@ -301,7 +302,7 @@ describe('AutoSchedulerController.run({ mode: "FPT" })', () => {
 
     it('enforces cl 12.4(c) minimum engagement tiers on shift shape', () => {
         const evalShape = (shift: ShiftFacts) =>
-            checkCompliance.sync({ stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
+            checkCompliance.sync({ ruleSet: ICC_SEED, stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
 
         // Training shift on non-event day: 2.0h is valid (cl 12.4(c)(i), cl 35.3(f)(i))
         const train2h = evalShape({
@@ -402,7 +403,7 @@ describe('AutoSchedulerController.run({ mode: "FPT" })', () => {
             });
         }
 
-        const res152 = checkCompliance.sync({
+        const res152 = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'fpt_cycle_emp',
@@ -425,7 +426,7 @@ describe('AutoSchedulerController.run({ mode: "FPT" })', () => {
             paidBreakMinutes: 0,
         };
 
-        const res160 = checkCompliance.sync({
+        const res160 = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'fpt_cycle_emp',
@@ -451,7 +452,7 @@ describe('AutoSchedulerController.run({ mode: "FPT" })', () => {
             unassigned_shift_ids: ['s1'],
         });
 
-        const result = await controller.run({
+        const result = await controller.run({ ruleSet: ICC_SEED,
             shifts: [s1],
             employees: [p1],
             mode: 'FPT',

@@ -49,7 +49,7 @@ import {
     type ShapeResult,
     type ScheduledBreakItem,
 } from '@/modules/compliance';
-import { ComplianceError } from '@/platform/supabase/rpc/errors';
+import { ComplianceError, ComplianceUnavailableError } from '@/platform/supabase/rpc/errors';
 
 /** Test seam. Also the hook a roles-admin screen would call after renaming a role. */
 export function resetSecurityRoleCache(): void {
@@ -82,7 +82,12 @@ export interface ShapeGateInput {
     jurisdiction?:           string | null;
 }
 
-/** Evaluate a row's shape via the compliance front door. Never throws. */
+/**
+ * Evaluate a row's shape via the compliance front door.
+ *
+ * Throws `ComplianceUnavailableError` when the organization's rule set cannot
+ * be loaded: a shape nobody could check is not a shape that passed.
+ */
 export async function evaluateShapeForRow(
     input: ShapeGateInput,
     stage: 'create' | 'edit' = 'create',
@@ -115,7 +120,10 @@ export async function evaluateShapeForRow(
             },
         ],
     });
-    return verdict.raw!.shape!;
+    if (!verdict.raw?.shape) {
+        throw new ComplianceUnavailableError(verdict.ruleSetError);
+    }
+    return verdict.raw.shape;
 }
 
 interface ShapeGateOptions {
