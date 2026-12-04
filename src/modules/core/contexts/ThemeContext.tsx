@@ -1,6 +1,7 @@
 import { applyBrandColor } from '@/modules/core/lib/brandColor';
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { supabase } from '@/platform/supabase/client';
+import { useQuery } from '@tanstack/react-query';
+import { organizationBrandingQuery } from '@/modules/settings/hooks/useSettings';
 import { useAuth } from '@/platform/auth/useAuth';
 
 /* ============================================================
@@ -63,40 +64,30 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [theme]);
 
-  // Apply Organizational Branding (Brand Color)
+  // Apply Organizational Branding (Brand Color). Shares useSettings' cached
+  // query, so the page fetches branding once, not once per consumer.
+  const { data: branding, error: brandingError } = useQuery(
+    organizationBrandingQuery(accessScope?.organizationId),
+  );
   useEffect(() => {
-    const applyColor = (color: string) => {
-      if (color) applyBrandColor(color);
-    };
+    const color = (branding as any)?.brand_color;
+    if (color) applyBrandColor(color);
+  }, [branding]);
+  useEffect(() => {
+    if (brandingError) console.error('[ThemeContext] Failed to apply branding:', brandingError);
+  }, [brandingError]);
 
-    if (accessScope?.organizationId) {
-      const fetchAndApplyBranding = async () => {
-        try {
-          const { data, error } = await supabase
-            .from('organizations')
-            .select('branding')
-            .eq('id', accessScope.organizationId as string)
-            .single();
-
-          if (error) throw error;
-          applyColor((data?.branding as any)?.brand_color);
-        } catch (err) {
-          console.error('[ThemeContext] Failed to apply branding:', err);
-        }
-      };
-      fetchAndApplyBranding();
-    }
-
+  useEffect(() => {
     // Direct listener for instant updates from settings page
     const handleUpdate = (e: any) => {
       if (e.detail?.brand_color) {
-        applyColor(e.detail.brand_color);
+        applyBrandColor(e.detail.brand_color);
       }
     };
 
     window.addEventListener('branding-updated', handleUpdate);
     return () => window.removeEventListener('branding-updated', handleUpdate);
-  }, [accessScope?.organizationId]);
+  }, []);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');

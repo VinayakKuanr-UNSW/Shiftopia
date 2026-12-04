@@ -430,16 +430,10 @@ const AppSidebar: React.FC = () => {
       case '/my-bids':
         if (user?.id) {
           queryClient.prefetchQuery({
-            queryKey: ['bids', 'employee', user.id],
+            queryKey: ['myBids', user.id],
             queryFn: () => biddingApi.getMyBids(user.id),
           });
         }
-        break;
-      case '/management/bids':
-        queryClient.prefetchQuery({
-          queryKey: ['bids'],
-          queryFn: biddingApi.getAllBids,
-        });
         break;
       case '/my-swaps':
         if (user?.id) {
@@ -569,7 +563,6 @@ const AppSidebar: React.FC = () => {
               to: '/management/bids',
               label: t('nav.open_bids', 'Open Bids'),
               description: 'Review bid requests',
-              onMouseEnter: () => handlePrefetch('/management/bids'),
             },
             {
               to: '/management/swaps',

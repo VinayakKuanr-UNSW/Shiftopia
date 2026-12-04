@@ -1,9 +1,6 @@
 /**
- * Client-side shift urgency derivation — shared across bidding, swapping, and offers.
- *
- * Rules:
- *   TTS > 24h  → 'normal'
- *   TTS ≤ 24h  → 'urgent'  (display only; bids, swaps and drops stay open until start)
+ * Time-to-start and "on bidding" helpers. There is no urgency tier: bids, swaps
+ * and drops stay open until the shift starts.
  *
  * "On bidding" is any bidding_status other than 'not_on_bidding' and 'bidding_closed_no_winner'.
  */
@@ -11,17 +8,13 @@
 import { parseZonedDateTime } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
 
-export type ShiftUrgency = 'normal' | 'urgent';
-
-const TWENTY_FOUR_H_MS = 24 * 60 * 60 * 1000;
-
 /**
  * Returns milliseconds until shift start. Negative if shift has already started.
  *
  * The naive `${shiftDate}T${startTime}` string carries no UTC offset, so
  * `new Date(...)` would interpret it in the BROWSER's local timezone — wrong on
  * any non-Sydney machine. We instead resolve the wall-clock shift start in the
- * roster's timezone (Sydney by default) so TTS/urgency is tz-independent.
+ * roster's timezone (Sydney by default) so TTS is tz-independent.
  * `tz` may be overridden for multi-region rosters. Parse failures are treated
  * as far-future (Infinity) so a bad row never spuriously locks a shift.
  */
@@ -32,22 +25,6 @@ export function computeTTS(shiftDate: string, startTime: string, tz: string = ve
   } catch {
     return Infinity; // treat parse errors as far-future
   }
-}
-
-/**
- * Compute display urgency from shift time fields.
- * Accepts either (shiftDate, startTime) or an ISO datetime via startAtIso.
- */
-export function computeShiftUrgency(
-  shiftDate: string,
-  startTime: string,
-  startAtIso?: string,
-): ShiftUrgency {
-  const tts = startAtIso
-    ? new Date(startAtIso).getTime() - Date.now()
-    : computeTTS(shiftDate, startTime);
-  if (tts <= TWENTY_FOUR_H_MS) return 'urgent';
-  return 'normal';
 }
 
 /**

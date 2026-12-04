@@ -96,7 +96,6 @@ export function useShiftFormOrchestrator({
 
     // ── Local UI state ───────────────────────────────────────────────────────
     const [showCancelConfirm, setShowCancelConfirm] = useState(false);
-    const [selectedRosterId, setSelectedRosterId] = useState<string>(safeContext.rosterId || '');
 
     // ── Compliance state ─────────────────────────────────────────────────────
     const [complianceHasRun, setComplianceHasRun] = useState(false);
@@ -174,7 +173,6 @@ export function useShiftFormOrchestrator({
         skills,
         licenses,
         events,
-        rosters,
         availableGroups,
         rosterStructure,
         activeSubGroups,
@@ -184,8 +182,6 @@ export function useShiftFormOrchestrator({
         context: safeContext,
         editMode,
         existingShift,
-        selectedRosterId,
-        setSelectedRosterId,
         selectedV8RoleId: watchV8RoleId,
         selectedSkills: watchSkills,
         selectedLicenses: watchLicenses,
@@ -394,8 +390,8 @@ export function useShiftFormOrchestrator({
         if (outcome === 'emergency_assigned') return false;
         // S3: Offered — allowed
         if (outcome === 'offered') return true;
-        // S5/S6: OnBidding — allowed
-        if (bidding === 'on_bidding_normal' || bidding === 'on_bidding_urgent' || bidding === 'on_bidding') return true;
+        // S5: OnBidding — allowed
+        if (bidding === 'on_bidding') return true;
         return false;
     }, [editMode, existingShift, isTemplateMode, isPast, isStarted]);
 
@@ -404,8 +400,6 @@ export function useShiftFormOrchestrator({
     const isEditModeSource = safeContext.launchSource === 'edit';
 
     const hasDepartment = !!resolvedContext.departmentId;
-    const derivedRosterId = selectedRosterId || safeContext.rosterId || (editMode ? existingShift?.roster_id : null);
-    const hasRoster = !!derivedRosterId;
 
 
     const isContextInherited = isGridLaunch || isEditModeSource;
@@ -427,7 +421,6 @@ export function useShiftFormOrchestrator({
     );
     const isLockedField = (field: keyof FormValues) => explicitlyLocked.has(field);
 
-    const isRosterLocked = isContextInherited && !!derivedRosterId;
     const isGroupLocked = isLockedField('group_type')
         || (isContextInherited && (!!resolvedContext.groupId || !!resolvedContext.groupName || !!resolvedContext.group_type) && safeContext.mode === 'group')
         || (safeContext.mode === 'template' && (!!safeContext.groupName || !!safeContext.group_type));
@@ -577,9 +570,6 @@ export function useShiftFormOrchestrator({
                 day_of_week: existingDay,
                 days_of_week: daysFromTemplateDay(existingDay),
             });
-            if (!selectedRosterId && existingShift.roster_id) {
-                setSelectedRosterId(existingShift.roster_id);
-            }
         } else {
             form.reset({
                 group_type: (isTemplateMode
@@ -1149,7 +1139,6 @@ export function useShiftFormOrchestrator({
                         : [];
 
                 const basePayload = {
-                    roster_id: null as string | null,
                     shift_date: format(values.shift_date!, 'yyyy-MM-dd'),
                     start_time: values.start_time,
                     end_time: values.end_time,
@@ -1226,7 +1215,7 @@ export function useShiftFormOrchestrator({
                 if (editMode && existingShift?.id) {
                     // Route through the shift-mutation gateway for version-CAS + conflict UX.
                     // The gateway's edit branch covers all the fields in basePayloadWithUtc
-                    // except structural ones (roster_id, department_id, organization_id,
+                    // except structural ones (department_id, organization_id,
                     // assigned_employee_id) which are deliberately excluded.
                     try {
                         const gatewayPayload: Record<string, unknown> = {
@@ -1368,8 +1357,8 @@ export function useShiftFormOrchestrator({
             }
         }
     }, [
-        canSave, hardValidation, hasDepartment, hasRoster, watchV8RoleId,
-        resolvedContext, selectedRosterId, isTemplateMode, editMode, watchTimezone,
+        canSave, hardValidation, hasDepartment, watchV8RoleId,
+        resolvedContext, isTemplateMode, editMode, watchTimezone,
         onShiftCreated, roles, remunerationLevels, employees, netLength,
         onSuccess, form, onClose, createShiftMutation, updateShiftMutation,
         existingShift, toast, complianceHasRun, queryClient,
@@ -1392,7 +1381,6 @@ export function useShiftFormOrchestrator({
         skills,
         licenses,
         events,
-        rosters,
         availableGroups,
         rosterStructure,
         activeSubGroups,
@@ -1416,7 +1404,6 @@ export function useShiftFormOrchestrator({
         shapeBlockers,
 
         // Lock state
-        isRosterLocked,
         isGroupLocked,
         isSubGroupLocked,
         isRoleLocked,
@@ -1428,11 +1415,6 @@ export function useShiftFormOrchestrator({
         isStarted,
         isPublished,
         isReadOnly,
-
-        // Roster
-        selectedRosterId,
-        setSelectedRosterId,
-        derivedRosterId,
 
         // Validation
         canSave,

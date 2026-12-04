@@ -31,10 +31,8 @@ export interface ShiftData {
     ineligibilityReason?: string;
     groupId?: string | null;
     groupType?: string | null;
-    priority?: string | null;
     biddingWindowOpens?: string | null;
     biddingWindowCloses?: string | null;
-    isUrgent?: boolean;
     stateId?: string;
     lifecycleStatus?: string;
     subGroupColor?: string;
@@ -63,7 +61,7 @@ export interface BidData {
     unpaidBreak: number;
     netLength: number;
     remunerationLevel: string;
-    status: 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'expired' | 'cancelled' | 'selected';
+    status: 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'expired' | 'cancelled';
     bidTime: string;
     notes: string | null;
     groupId?: string | null;

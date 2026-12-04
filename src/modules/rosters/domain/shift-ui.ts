@@ -6,8 +6,6 @@
  *
  * Rules:
  *  - State  → from getShiftFSMState() (canonical, never re-derived here)
- *  - Urgency → runtime TTS calculation (visual only, never affects actions)
- *    There is no persisted is_urgent column — urgency is a pure time fact.
  *  - Actions → from FSM state
  */
 
@@ -16,7 +14,6 @@ import {
     type ShiftStateID,
     type ShiftFSMInput,
 } from './shift-fsm';
-import { type ShiftUrgency } from './bidding-urgency';
 import { 
     Lock, 
     Shield,
@@ -32,10 +29,9 @@ import { parseZonedDateTime } from '@/modules/core/lib/date.utils';
  * emerald — In Progress / clocked in (S8)
  * yellow  — Late: Published, past start time, no actual_start (clock-in missing)
  * red     — No Show: Published, past end, never clocked in
- * orange  — Urgent: TTS ≤ 24h
  * blue    — Normal: everything else
  */
-type RingColor = 'purple' | 'emerald' | 'yellow' | 'red' | 'orange' | 'blue' | null;
+type RingColor = 'purple' | 'emerald' | 'yellow' | 'red' | 'blue' | null;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -51,10 +47,6 @@ export interface ShiftUIContext {
     state: ShiftStateID;
     /** Seconds until shift starts (0 if already started) */
     ttsSec: number;
-    /** TTS < 24h — visual indicator only */
-    isUrgent: boolean;
-    /** TTS-based urgency — visual only, never gates actions */
-    urgency: ShiftUrgency;
     /** Priority-ordered ring color for card borders/glows across all views */
     ringColor: RingColor;
 }
@@ -89,14 +81,8 @@ export function getShiftUIContext(shift: ShiftUIContextInput): ShiftUIContext {
         : 0;
     const ttsSec = (start > 0 && now < start) ? Math.floor((start - now) / 1000) : 0;
 
-    const isUrgent    = ttsSec > 0 && ttsSec < 24 * 60 * 60;
-
-    const urgency: ShiftUrgency =
-        (ttsSec > 0 && ttsSec < 24 * 3600) ? 'urgent'
-        : 'normal';
-
     // ── Ring color — priority ordered ─────────────────────────────────────────
-    // Purple  > Emerald > Yellow > Orange > Blue
+    // Purple  > Emerald > Yellow/Red > Blue
     const isPastStart = start > 0 && now > start;
     const isPastEnd = endStr ? now > new Date(endStr).getTime() : false;
 
@@ -120,11 +106,10 @@ export function getShiftUIContext(shift: ShiftUIContextInput): ShiftUIContext {
             return 'yellow';
         }
 
-        if (urgency === 'urgent')   return 'orange';
         return 'blue';
     })();
 
-    return { state, ttsSec, isUrgent, urgency, ringColor };
+    return { state, ttsSec, ringColor };
 }
 
 /**
@@ -376,7 +361,7 @@ function isShiftAttendanceFinished(shift: ShiftDotInput, start: number, end: num
     );
 }
 
-type TimeRule = 'Standard' | 'Urgent' | 'Live' | 'Closed';
+type TimeRule = 'Standard' | 'Live' | 'Closed';
 
 /** Arrival half of the two-badge Live Rules model. */
 type ArrivalRule =
@@ -463,9 +448,7 @@ export function getTimeRule(shift: ShiftDotInput): ShiftRuleBadge | null {
         return { label: 'Live', color: '#10B981' }; // emerald
     }
 
-    const tts = start - now;
-    if (tts <= 24 * 60 * 60 * 1000) return { label: 'Urgent',   color: '#F59E0B' }; // amber
-    return { label: 'Standard', color: '#3B82F6' };                                 // blue
+    return { label: 'Standard', color: '#3B82F6' }; // blue
 }
 
 /**

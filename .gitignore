@@ -118,3 +118,7 @@ graphify-out/
 scratch/
 project-structure.txt
 Faceted Multicolor Loading Ring.png
+
+# Local scale-bench output (run folders, a local Supabase copy, prod row counts)
+.bench/
+.bench-results/

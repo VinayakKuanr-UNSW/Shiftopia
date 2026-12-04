@@ -233,20 +233,29 @@ BEGIN
     );
     v_passed := v_passed || 'D ';
 
-    -- E: template save still works via kept catalogue triggers
-    SELECT * INTO v_tpl FROM public.roster_templates ORDER BY created_at LIMIT 1;
+    -- E: template save still works via kept catalogue triggers. Since
+    -- 20261129100000 a template follows its sub-department's catalogue, which
+    -- only the Administrator shapes: a subgroup added there (here as the system)
+    -- appears in the template by itself, and the template saves back unchanged.
+    SELECT * INTO v_tpl FROM public.roster_templates
+     WHERE sub_department_id IS NOT NULL ORDER BY created_at LIMIT 1;
     IF v_tpl.id IS NOT NULL THEN
         INSERT INTO public.shift_groups (organization_id, name, color, sort_order)
         VALUES (v_tpl.organization_id, 'Phase8 Check Group', 'emerald', 95)
         RETURNING id INTO v_new_grp;
 
+        INSERT INTO public.shift_subgroups (organization_id, sub_department_id, group_id, name, sort_order)
+        VALUES (v_tpl.organization_id, v_tpl.sub_department_id, v_new_grp, 'Phase8 Bar', 0);
+
         SELECT groups::jsonb INTO v_groups FROM public.v_template_full WHERE id = v_tpl.id;
-        SELECT jsonb_agg(CASE WHEN e->>'groupId' = v_new_grp::text
-                              THEN jsonb_set(e, '{subGroups}', jsonb_build_array(jsonb_build_object(
-                                       'id', 'temp-sub-p8', 'name', 'Phase8 Bar', 'sortOrder', 0, 'shifts', '[]'::jsonb)))
-                              ELSE e END)
-          INTO v_groups
-          FROM jsonb_array_elements(v_groups) e;
+        IF NOT EXISTS (
+            SELECT 1
+              FROM jsonb_array_elements(v_groups) g,
+                   jsonb_array_elements(coalesce(g->'subGroups', '[]'::jsonb)) sg
+             WHERE g->>'groupId' = v_new_grp::text AND sg->>'name' = 'Phase8 Bar'
+        ) THEN
+            RAISE EXCEPTION 'FAILED (rolled back): E — the catalogue subgroup did not reach the template';
+        END IF;
         SELECT * INTO v_tpl_res FROM public.save_template_full(v_tpl.id, v_tpl.version, v_tpl.name, v_tpl.description, v_groups, NULL);
         IF NOT coalesce(v_tpl_res.success, false) THEN
             RAISE EXCEPTION 'FAILED (rolled back): E — save_template_full failed after retirement: %', v_tpl_res.error_message;

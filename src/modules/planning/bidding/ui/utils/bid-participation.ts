@@ -52,7 +52,7 @@ export function getParticipationStatus(
         if (new Date() >= shiftStart) return 'auto_rejected';
         return 'pending';
     }
-    if (currentBid.status === 'accepted' || currentBid.status === 'selected') return 'selected';
+    if (currentBid.status === 'accepted') return 'selected';
     if (currentBid.status === 'rejected') return 'rejected';
     return 'not_participated';
 }

@@ -27,9 +27,6 @@ vi.mock('@/modules/planning/unified/compliance/input-builder', () => ({ buildBid
 vi.mock('@/modules/compliance/v8', () => ({ runV8Orchestrator: () => ({ hits: [] }) }));
 vi.mock('@/modules/rosters/services/compliance.service', () => ({ validateCompliance: async () => ({}) }));
 vi.mock('@/modules/availability/api/availability.api', () => ({ getAvailabilitySlots: async () => [] }));
-vi.mock('@/modules/rosters/api/fairnessLedger.queries', () => ({
-    fairnessLedgerQueries: { getStandings: async () => [] },
-}));
 
 import { useBidsCompliancePanel } from '../index';
 

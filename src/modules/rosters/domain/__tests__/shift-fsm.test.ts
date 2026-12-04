@@ -142,15 +142,6 @@ describe('getShiftFSMState — edge cases', () => {
         }, 'S4');
     });
 
-    it('bidding_status=on_bidding_urgent (legacy) → still S5 (bidding_status not an FSM input)', () => {
-        // ShiftFSMInput has no bidding_status field; FSM ignores it entirely.
-        // A Published + unassigned shift is always S5.
-        assertState({
-            lifecycle_status:  'Published',
-            assignment_status: 'unassigned',
-        }, 'S5');
-    });
-
     it('is_cancelled=true + lifecycle_status=Completed → S10 (cancelled overrides everything)', () => {
         assertState({
             lifecycle_status:   'Completed',

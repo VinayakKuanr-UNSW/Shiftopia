@@ -8,8 +8,8 @@
 -- shift-fsm-db-parity.test.ts checks getShiftFSMState against it.
 -- Allowed = the CHECK constraints on shifts (outcome is NULL/confirmed/no_show)
 -- plus validate_shift_state_invariants (a cancelled shift skips its checks).
--- Bidding takes the two values anything writes; the inert tombstones
--- (on_bidding_urgent, bidding_closed_no_winner) have no writer and no row.
+-- Bidding takes the two values anything writes; the inert tombstone
+-- bidding_closed_no_winner has no writer and no row.
 
 WITH combos AS (
   SELECT l, a, o, t, c, b

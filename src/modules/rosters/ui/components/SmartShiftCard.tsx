@@ -402,11 +402,6 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
     }), [shift.lifecycle_status, shift.is_cancelled, shift.assignment_status, shift.assignment_outcome, shift.trading_status, shift.start_at, shift.end_at, shift.actual_start]);
 
     const isBiddingActive = !!(shift.bidding_status && shift.bidding_status !== 'not_on_bidding');
-    const biddingUrgency = useMemo(() => {
-        if (!isBiddingActive) return null;
-        if (ctx.urgency === 'urgent') return 'urgent';
-        return 'standard';
-    }, [ctx.urgency, isBiddingActive]);
 
     const fsmLock = getLockState(ctx.state);
     const isFullyLocked = isLocked || fsmLock.fullyLocked;
@@ -541,21 +536,19 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
                     </div>
                 </div>
 
-                {biddingUrgency && (
+                {isBiddingActive && (
                     <div className="absolute bottom-2 right-2 z-30">
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <div className={cn(
                                     "p-1.5 rounded-lg border flex items-center justify-center shadow-sm cursor-help hover:scale-105 transition-all duration-300",
-                                    biddingUrgency === 'urgent' && "bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400",
-                                    biddingUrgency === 'standard' && "bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-400"
+                                    "bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-400"
                                 )}>
                                     <Gavel className="h-4.5 w-4.5" />
                                 </div>
                             </TooltipTrigger>
                             <TooltipContent className="bg-slate-900 text-white border-none py-1.5 px-3 text-[11px] font-bold">
-                                {biddingUrgency === 'urgent' && 'Urgent Bidding Active'}
-                                {biddingUrgency === 'standard' && 'Bidding Active'}
+                                Bidding Active
                             </TooltipContent>
                         </Tooltip>
                     </div>
@@ -679,21 +672,19 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
                     ) : null}
 
                     {/* Bidding Icon */}
-                    {biddingUrgency && (
+                    {isBiddingActive && (
                         <div className="absolute bottom-2 right-2 z-30">
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <div className={cn(
                                         "p-1.5 rounded-lg border flex items-center justify-center shadow-sm cursor-help hover:scale-105 transition-all duration-300",
-                                        biddingUrgency === 'urgent' && "bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400",
-                                        biddingUrgency === 'standard' && "bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-400"
+                                        "bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-400"
                                     )}>
                                         <Gavel className="h-4.5 w-4.5" />
                                     </div>
                                 </TooltipTrigger>
                                 <TooltipContent className="bg-slate-900 text-white border-none py-1.5 px-3 text-[11px] font-bold">
-                                    {biddingUrgency === 'urgent' && 'Urgent Bidding Active'}
-                                    {biddingUrgency === 'standard' && 'Bidding Active'}
+                                    Bidding Active
                                 </TooltipContent>
                             </Tooltip>
                         </div>

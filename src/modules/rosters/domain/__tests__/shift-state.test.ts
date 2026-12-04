@@ -86,9 +86,9 @@ describe('S5 — Published unassigned (open)', () => {
         assertState(shift({ lifecycle_status: 'Published', assignment_status: 'unassigned' }), 'S5');
     });
 
-    it('still matches when legacy bidding_status fields are present (FSM ignores them)', () => {
+    it('still matches when bidding_status is present (FSM ignores it)', () => {
         assertState(
-            shift({ lifecycle_status: 'Published', assignment_status: 'unassigned', bidding_status: 'on_bidding_urgent' } as any),
+            shift({ lifecycle_status: 'Published', assignment_status: 'unassigned', bidding_status: 'on_bidding' } as any),
             'S5',
         );
         assertState(

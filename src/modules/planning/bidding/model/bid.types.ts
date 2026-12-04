@@ -2,7 +2,7 @@
 import { Shift } from '@/modules/rosters';
 
 // --- Types ---
-export type BidStatus = 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'expired' | 'cancelled' | 'selected';
+export type BidStatus = 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'expired' | 'cancelled';
 
 /**
  * Per-shift participation status.
@@ -27,7 +27,6 @@ export interface Bid {
     created_at: string;
     updated_at?: string;
     notes?: string;
-    manager_notes?: string;
     shift?: Shift;
     employee?: {
         id: string;

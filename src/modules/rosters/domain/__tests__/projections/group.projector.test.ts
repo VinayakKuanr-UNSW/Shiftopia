@@ -68,7 +68,6 @@ function makeShift(overrides: Partial<Shift> = {}): WorkerShiftDTO {
     created_at: '2025-01-01T00:00:00Z',
     updated_at: '2025-01-01T00:00:00Z',
     version: 1,
-    roster_id: null,
     shift_date: '2025-03-15',
     template_id: null,
     is_from_template: false,
@@ -83,8 +82,6 @@ function makeShift(overrides: Partial<Shift> = {}): WorkerShiftDTO {
     subgroup_system_key: null,
     sub_group_name: null,
     display_order: 0,
-    shift_group_id: null,
-    shift_subgroup_id: null,
     role_id: 'role-1',
     remuneration_level: null,
     start_time: '09:00',
@@ -217,7 +214,7 @@ describe('projectGroup — stats & projected shift fields', () => {
     expect(theatre.stats.assignedShifts).toBe(1);
   });
 
-  it('correctly maps isUrgent and preserves dynamic groupColor on projected shifts', () => {
+  it('maps bidding and preserves dynamic groupColor on projected shifts', () => {
     const shiftStart = parseZonedDateTime('2025-03-15', '09:00').getTime();
     vi.spyOn(Date, 'now').mockReturnValue(shiftStart - 12 * 60 * 60 * 1000);
     try {
@@ -228,14 +225,13 @@ describe('projectGroup — stats & projected shift fields', () => {
           group_color: 'teal',
           subgroup_id: SUB_AM_BALLROOM,
           sub_group_name: 'AM Base',
-          bidding_status: 'on_bidding_urgent',
+          bidding_status: 'on_bidding',
         }),
       ];
       const result = projectGroup(shifts, { rosterStructures: orgStructure });
       const ballroom = result.groups.find(g => g.id === GRP_BALLROOM)!;
       const sg = ballroom.subGroups.find(s => s.id === SUB_AM_BALLROOM)!;
       const ps = Object.values(sg.shiftsByDate).flat()[0];
-      expect(ps.isUrgent).toBe(true);
       expect(ps.isOnBidding).toBe(true);
       expect(ps.groupId).toBe(GRP_BALLROOM);
       expect(ps.subgroupId).toBe(SUB_AM_BALLROOM);

@@ -18,8 +18,6 @@ import { swapsApi } from '../../api/swaps.api';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import { SwapRequestWithDetails, SwapStatus } from '../../model/swap.types';
-import { SwapPriority, PRIORITY_CONFIG } from './EmployeeSwaps.page';
-import { computeShiftUrgency } from '@/modules/rosters/domain/bidding-urgency';
 import { useOrgSelection } from '@/modules/core/contexts/OrgSelectionContext';
 import { useScopeFilter } from '@/platform/auth/useScopeFilter';
 import { soleOrgId, soleDeptId, soleSubDeptId } from '@/platform/auth/scope-narrowing';
@@ -271,7 +269,6 @@ interface SwapRequestManagement {
     tags: string[];
     hoursDiff: number;
     complianceStatus: ComplianceStatus;
-    priority?: SwapPriority;
     shiftStateId: string;
     combinedStateId: string;
     deptName: string;
@@ -323,12 +320,6 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
         : activeOffer?.offered_shift
             ? (offerDurationHours - reqVal.durationHours)
             : -reqVal.durationHours;
-
-    // Auto-compute priority from shift date/time (shared TTS utility)
-    const priority: SwapPriority = computeShiftUrgency(
-        apiData.originalShift?.shiftDate ?? '',
-        apiData.originalShift?.startTime ?? '',
-    );
 
     // Build recipient — fall back to activeOffer.offered_shift for open-market swaps
     let recipient: SwapRequestManagement['recipient'] = null;
@@ -427,7 +418,6 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
         tags: [apiData.originalShift?.departments?.name || 'General'],
         hoursDiff,
         complianceStatus,
-        priority,
         deptName: apiData.originalShift?.departments?.name || 'General',
         ...deriveStateIds(apiData.status),
         requesterEmployeeId: apiData.requested_by_employee_id,
@@ -705,7 +695,6 @@ const ManagerSwapsPage: React.FC = () => {
                                                     />
                                                 </TableHead>
                                             )}
-                                            <TableHead className="w-[110px]">Priority</TableHead>
                                             <TableHead className="w-[30%]">Requester</TableHead>
                                             <TableHead className="w-[30%]">Offerer</TableHead>
                                             <TableHead className="text-center w-[100px]">Delta</TableHead>
@@ -720,7 +709,7 @@ const ManagerSwapsPage: React.FC = () => {
                                                 <React.Fragment key={group.key}>
                                                     {groupBy !== 'none' && group.label && (
                                                         <tr>
-                                                            <td colSpan={statusFilter === 'MANAGER_PENDING' ? 8 : 7} className={tableTokens.band}>
+                                                            <td colSpan={statusFilter === 'MANAGER_PENDING' ? 7 : 6} className={tableTokens.band}>
                                                                 <div className="flex items-center justify-between">
                                                                     <div className="flex items-center gap-2">
                                                                         <Layers className="h-3.5 w-3.5 text-primary" />
@@ -756,23 +745,6 @@ const ManagerSwapsPage: React.FC = () => {
                                                                         />
                                                                     </TableCell>
                                                                 )}
-                                                                <TableCell>
-                                                                    {request.priority ? (() => {
-                                                                        const pc = PRIORITY_CONFIG[request.priority];
-                                                                        const PIcon = pc.icon;
-                                                                        return (
-                                                                            <span className={cn(
-                                                                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-black font-mono uppercase tracking-wider",
-                                                                                pc.badgeCls
-                                                                            )}>
-                                                                                <PIcon className="h-2.5 w-2.5" />
-                                                                                {pc.label.replace('TTS ', '')}
-                                                                            </span>
-                                                                        );
-                                                                    })() : (
-                                                                        <span className="text-muted-foreground/30 font-mono text-[11px]">—</span>
-                                                                    )}
-                                                                </TableCell>
                                                                 <TableCell>
                                                                     <div className="flex items-center gap-3">
                                                                         {request.requestor.avatar ? (
@@ -1023,19 +995,6 @@ const ManagerSwapsPage: React.FC = () => {
                                                                 )}
                                                                 <div className="flex gap-1.5 flex-wrap">
                                                                     {request.tags.map(tag => <GroupTag key={tag} tag={tag} />)}
-                                                                    {request.priority && (() => {
-                                                                        const pc = PRIORITY_CONFIG[request.priority];
-                                                                        const PIcon = pc.icon;
-                                                                        return (
-                                                                            <span className={cn(
-                                                                                "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[11px] font-black font-mono uppercase tracking-wider",
-                                                                                pc.badgeCls
-                                                                            )}>
-                                                                                <PIcon className="h-2.5 w-2.5" />
-                                                                                {pc.label}
-                                                                            </span>
-                                                                        );
-                                                                    })()}
                                                                 </div>
                                                             </div>
 

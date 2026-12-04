@@ -2,7 +2,6 @@ import { TemplateGroupType } from '../domain/shift.entity';
 import type { TargetEmploymentType } from '@/modules/core/model/employment.types';
 
 export interface CreateShiftData {
-    roster_id?: string | null;
     department_id: string;
     shift_date: string;
     start_time: string;
@@ -15,8 +14,6 @@ export interface CreateShiftData {
     group_type?: TemplateGroupType | null;
     sub_group_name?: string | null;
     display_order?: number;
-    shift_group_id?: string | null;
-    shift_subgroup_id?: string | null;
     role_id?: string | null;
     remuneration_level?: number | null;
     /** The paid rest pauses (cl 37) only. The meal break is the window below. */

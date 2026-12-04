@@ -312,7 +312,6 @@ function expandToCreatePayloads(
       throw new Error(`Missing resolved shift_subgroup_id for sub-department ${shift.subDepartmentId}`);
     }
     const base: CreateShiftData = {
-      roster_id: null,
       department_id: params.departmentId,
       shift_date: params.shiftDate,
       start_time: minutesToTime(shift.startMinutes),

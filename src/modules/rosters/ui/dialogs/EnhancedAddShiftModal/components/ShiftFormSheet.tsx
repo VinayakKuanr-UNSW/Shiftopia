@@ -151,12 +151,10 @@ export const ShiftFormSheet: React.FC<ShiftFormSheetProps> = ({
     skills,
     licenses,
     events,
-    rosters,
     availableGroups: availableGroupsProp,
     isLoadingData,
     isLoadingShifts,
     resolvedContext,
-    selectedRosterId,
     shiftLength,
     netLength,
     hardValidation,
@@ -196,30 +194,10 @@ export const ShiftFormSheet: React.FC<ShiftFormSheetProps> = ({
     /* ── Live organisation group / sub-group options ── */
     const shiftGroupIndex = useShiftGroupIndex();
 
-    const availableGroups = useMemo<RosterGroupStructure[]>(() => {
-        if (availableGroupsProp && availableGroupsProp.length > 0) return availableGroupsProp;
-        const roster = rosters.find(
-            (r: any) => r.id === (selectedRosterId || resolvedContext.rosterId),
-        );
-        return (roster?.groups ?? []).map((g: any) => ({
-            id: g.id ?? g.external_id ?? g.name.toLowerCase().replace(/\s+/g, '_'),
-            name: g.name,
-            color: g.color ?? 'slate',
-            sortOrder: g.sortOrder ?? 0,
-            systemKey: g.systemKey ?? (g.external_id === OFFICE_SYSTEM_KEY ? OFFICE_SYSTEM_KEY : null),
-            archivedAt: null,
-            subGroups: (g.subGroups ?? []).map((sg: any) => ({
-                id: sg.id ?? sg.name,
-                name: sg.name,
-                groupId: g.id ?? '',
-                subDepartmentId: sg.subDepartmentId ?? '',
-                subDepartmentName: sg.subDepartmentName ?? null,
-                sortOrder: sg.sortOrder ?? 0,
-                systemKey: sg.systemKey ?? null,
-                archivedAt: null,
-            })),
-        }));
-    }, [availableGroupsProp, rosters, selectedRosterId, resolvedContext.rosterId]);
+    const availableGroups = useMemo<RosterGroupStructure[]>(
+        () => availableGroupsProp ?? [],
+        [availableGroupsProp],
+    );
 
     const activeGroup = useMemo(() => {
         if (!watchGroup) return null;

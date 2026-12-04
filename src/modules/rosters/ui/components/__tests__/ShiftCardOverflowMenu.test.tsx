@@ -11,8 +11,6 @@ function mockShift(overrides: Partial<Shift> = {}): Shift {
     department_id: 'dept-1',
     sub_department_id: 'sub-1',
     role_id: 'role-1',
-    roster_id: 'roster-1',
-    roster_subgroup_id: 'subgroup-1',
     shift_date: '2026-11-10',
     start_time: '09:00:00',
     end_time: '17:00:00',

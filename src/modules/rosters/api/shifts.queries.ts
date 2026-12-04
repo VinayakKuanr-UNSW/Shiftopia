@@ -107,13 +107,11 @@ const SHIFT_SELECT = `
   created_at,
   updated_at,
   version,
-  roster_id,
   shift_date,
   template_id,
   is_from_template,
   template_instance_id,
   display_order,
-  shift_group_id,
   subgroup_id,
   role_id,
   start_time,
@@ -1297,11 +1295,9 @@ export const shiftsQueries = {
     },
 
     /**
-     * Get shifts for manager bid management across all three categories:
-     * - Urgent: TTS ≤ 24h (derived client-side via computeShiftUrgency; not enum-driven)
-     * - Normal: TTS > 24h and bidding active (on_bidding / on_bidding_normal / on_bidding_urgent)
+     * Get shifts for manager bid management:
+     * - Open: bidding active (on_bidding)
      * - Resolved: assigned_employee_id IS NOT NULL (winner assigned)
-     * Active bidding values: 'on_bidding', 'on_bidding_normal', 'on_bidding_urgent'
      */
     async getManagerBidShifts(filters: {
         organizationId: string;
@@ -1318,9 +1314,8 @@ export const shiftsQueries = {
                 return [];
             }
 
-            // Fetch all Published shifts that are active-bidding (on_bidding / on_bidding_normal /
-            // on_bidding_urgent) OR have an assigned winner. Urgency bucketing is derived
-            // client-side via computeShiftUrgency — not from the bidding_status enum value.
+            // Fetch all Published shifts that are active-bidding (on_bidding) OR have an
+            // assigned winner.
             let query = supabase
                 .from('shifts')
                 .select(`

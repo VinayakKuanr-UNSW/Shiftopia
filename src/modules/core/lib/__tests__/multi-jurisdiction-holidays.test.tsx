@@ -26,7 +26,7 @@ import { runV8ComplexBridge } from '@/modules/compliance/v8/adapters/v2-to-v8';
 import { v8Engine } from '@/modules/compliance/v8/engine';
 import { resolveRequestedLeaveHours } from '@/modules/leave/domain/leave-hours';
 import { computeCertificateAdjacency } from '@/modules/leave/domain/leave-policy';
-import { projectFairnessImpact } from '@/modules/rosters/domain/fairness-ledger';
+import { categoryMinutes } from '@/modules/rosters/domain/fairness-ledger';
 import { dayFairnessContribution } from '@/modules/availability/domain/team-metrics';
 
 // Key 2026 state/city divergence dates:
@@ -365,22 +365,13 @@ describe('leave hours, certificate adjacency, and casual fairness', () => {
     expect(bne.adjacentToPublicHoliday).toBe(true);
   });
 
-  it('tracks Ekka as public_holiday_hours in fairness impact & team day contribution for AU-QLD-BNE only', () => {
-    const nswImpact = projectFairnessImpact([], {
-      shiftDate: EKKA_2026,
-      startTime: '09:00',
-      endTime: '17:00',
-      jurisdiction: 'AU-NSW',
-    }, 4);
-    const bneImpact = projectFairnessImpact([], {
-      shiftDate: EKKA_2026,
-      startTime: '09:00',
-      endTime: '17:00',
-      jurisdiction: 'AU-QLD-BNE',
-    }, 4);
+  it('tracks Ekka as public-holiday fairness minutes & team day contribution for AU-QLD-BNE only', () => {
+    const phIn = (jurisdiction: string) => (d: string) => getShiftDayType(d, jurisdiction).isPublicHoliday;
+    const nswMinutes = categoryMinutes(EKKA_2026, '09:00', '17:00', 480, phIn('AU-NSW'));
+    const bneMinutes = categoryMinutes(EKKA_2026, '09:00', '17:00', 480, phIn('AU-QLD-BNE'));
 
-    expect(nswImpact.changed).not.toContain('public_holiday_hours');
-    expect(bneImpact.changed).toContain('public_holiday_hours');
+    expect(nswMinutes.public_holiday).toBe(0);
+    expect(bneMinutes.public_holiday).toBe(480);
 
     const baseTeamShift = {
       id: 'ts-1',

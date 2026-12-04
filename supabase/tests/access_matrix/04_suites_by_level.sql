@@ -21,7 +21,7 @@ BEGIN;
 
 SET session_replication_role = replica;
 INSERT INTO public.availability_exceptions (id, profile_id, exception_date, start_time, end_time, severity)
-VALUES ('a7000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000006', '2026-12-05', '09:00', '17:00', 'SOFT');
+VALUES ('a7000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000006', public._t_anchor() + 4, '09:00', '17:00', 'SOFT');
 INSERT INTO public.department_budgets (id, dept_id, period_start, period_end, budgeted_hours)
 VALUES ('bd000000-0000-4000-8000-000000000001', '54c4c466-8d56-41c1-bf36-98ee4d7364f3', '2026-12-01', '2026-12-31', 100);
 INSERT INTO public.employee_performance_metrics (id, employee_id, period_start, period_end, quarter_year)
@@ -41,7 +41,7 @@ UPDATE public.shifts SET bidding_status = 'on_bidding' WHERE id = 'b1000000-0000
 INSERT INTO public.shifts (id, subgroup_id, organization_id, department_id, sub_department_id, shift_date, start_time, end_time, target_employment_type, assignment_status, bidding_status, version)
 VALUES ('b1000000-0000-4000-8000-000000000005', 'f1000000-0000-4000-8000-000000000001',
         '00000000-0000-0000-0000-000000000001', '54c4c466-8d56-41c1-bf36-98ee4d7364f3', '707b57f8-77f5-4751-8bfd-5f652ef84fcd',
-        '2026-12-04', '09:00', '12:00', 'Casual', 'unassigned', 'on_bidding', 1);
+        public._t_anchor() + 3, '09:00', '12:00', 'Casual', 'unassigned', 'on_bidding', 1);
 -- a broadcast group placed in S3 (D2)
 INSERT INTO public.broadcast_groups (id, name, created_by, organization_id, department_id, sub_department_id)
 VALUES ('6b000000-0000-4000-8000-000000000003', 'Probe S3 group', 'a0000000-0000-4000-8000-000000000005',
@@ -70,7 +70,7 @@ BEGIN
         r := r || 'av=' || CASE WHEN EXISTS (SELECT 1 FROM public.availability_exceptions WHERE id = 'a7000000-0000-4000-8000-000000000001') THEN 'y' ELSE '.' END;
         BEGIN
             INSERT INTO public.availability_exceptions (profile_id, exception_date, start_time, end_time, severity)
-            VALUES (x, '2026-12-06', '09:00', '17:00', 'HARD');
+            VALUES (x, public._t_anchor() + 5, '09:00', '17:00', 'HARD');
             res := 'y';
             RAISE EXCEPTION USING ERRCODE = 'P0099';
         EXCEPTION WHEN SQLSTATE 'P0099' THEN NULL;
@@ -137,7 +137,7 @@ BEGIN
         r := r || res;
         BEGIN
             INSERT INTO public.synthesis_runs (organization_id, department_id, sub_department_id, roster_id, shift_date, created_by)
-            VALUES (o, d1, s1, 'f0000000-0000-4000-8000-000000000001', '2026-12-01', p.id);
+            VALUES (o, d1, s1, 'f0000000-0000-4000-8000-000000000001', public._t_anchor(), p.id);
             res := 'y';
             RAISE EXCEPTION USING ERRCODE = 'P0099';
         EXCEPTION WHEN SQLSTATE 'P0099' THEN NULL;
