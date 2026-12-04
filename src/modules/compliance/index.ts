@@ -33,7 +33,20 @@ export type {
  * Role-name heuristic for ICC EBA Schedule 3 Security roles.
  * Phase 3: will become a first-class role attribute on `hr.roles`.
  */
-export { isSecurityRoleName } from './security-role';
+export {
+    isSecurityRole,
+    isSecurityRoleName,
+    roleHasOverlay,
+    type ComplianceRoleOverlay,
+} from './security-role';
+export {
+    AU_EMPLOYMENT_TYPES,
+    jurisdictionLineage,
+    resolveEmploymentBasis,
+    ruleBasisToV8ContractType,
+    type CanonicalRuleBasis,
+    type JurisdictionEmploymentTypeEntry,
+} from './employment-basis';
 
 export {
     ORD_CYCLE_WEEKS_DEFAULT,

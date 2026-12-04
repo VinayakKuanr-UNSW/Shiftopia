@@ -85,6 +85,7 @@ export interface ShiftFacts {
     subDepartmentId?: string | null;
     roleId?: string | null;
     roleName?: string | null;
+    roleOverlays?: readonly string[] | null;
     userContractId?: string | null;
     requiredSkills?: string[] | null;
     requiredLicenses?: string[] | null;

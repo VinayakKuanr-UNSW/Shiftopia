@@ -14,7 +14,7 @@
 import { evaluateShiftShape, shapeConfigFromLoadings } from '../shape/evaluate';
 import type { ShapeConfig, ShapeEmploymentTarget, ShapeHit, ShapeInput } from '../shape/types';
 import { runHardValidation, type HardValidationResult } from '../prevalidation';
-import { isSecurityRoleName } from '../security-role';
+import { isSecurityRole } from '../security-role';
 import { ORD_CYCLE_ANCHOR_DEFAULT, ORD_CYCLE_WEEKS_DEFAULT } from '../ordinary-hours-cycle';
 import {
     buildAssignInput,
@@ -824,6 +824,7 @@ async function runClientEngine(
         const [isSecurity, jurisdiction] = await Promise.all([
             resolveShiftIsSecurity({
                 isSecurity: shift.isSecurity,
+                complianceOverlays: shift.roleOverlays,
                 roleName: shift.roleName,
                 roleId: shift.roleId,
             }),
@@ -1018,9 +1019,10 @@ function runClientEngineSync(request: CheckRequest, engine: ComplianceEngineId, 
         const isSecurity =
             shift.isSecurity !== undefined && shift.isSecurity !== null
                 ? shift.isSecurity
-                : shift.roleName
-                    ? isSecurityRoleName(shift.roleName)
-                    : false;
+                : isSecurityRole({
+                    compliance_overlays: shift.roleOverlays,
+                    name: shift.roleName,
+                });
         const jurisdiction =
             shift.jurisdiction ??
             (shift.organizationId ? getOrganizationJurisdiction(shift.organizationId) : undefined);

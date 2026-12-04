@@ -12,7 +12,7 @@ import { supabase } from '@/platform/supabase/client';
 import { format, addDays, subDays, parseISO } from 'date-fns';
 import type { ContractRecordV2, QualificationV2, ContractType } from '../v8/types';
 import type { V8EmployeeContext, V8OrchestratorShift } from '../v8/orchestrator/types';
-import { isSecurityRoleName } from '../security-role';
+import { isSecurityRole } from '../security-role';
 import {
     normaliseCycleAnchor,
     resolveGoverningCycleWeeks,
@@ -262,10 +262,10 @@ export async function fetchV8EmployeeContext(
     if (assigned_role_ids.length > 0) {
         const { data: roleRows, error: roleErr } = await supabase
             .from('roles')
-            .select('name')
+            .select('name, compliance_overlays')
             .in('id', assigned_role_ids);
         if (!roleErr) {
-            is_security_role = (roleRows ?? []).some((r: any) => isSecurityRoleName(r?.name));
+            is_security_role = (roleRows ?? []).some((r: any) => isSecurityRole(r));
         }
     }
 

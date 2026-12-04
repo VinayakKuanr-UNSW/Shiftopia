@@ -61,7 +61,7 @@ import { resolveJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 import { fetchOrganizationJurisdictions } from '@/modules/core/lib/organizationJurisdiction';
 import {
     fetchComplianceRuleSet,
-    isSecurityRoleName,
+    isSecurityRole,
     resolveRuleCitation,
     shapeConfigFromRuleSet,
     v8ConfigFromRuleSet,
@@ -250,10 +250,20 @@ const SECURITY_ANNUALISED_LEVELS = new Set([3, 4, 5, 6]);
  * explicitly — there is no per-employee classification field on the wire
  * today (see the audit's P2 remediation item for the structural fix).
  */
-export function deriveSecurityRoleIds(shifts: { role_id?: string | null; roleName?: string }[]): Set<string> {
+/** Resolve whether a shift carries the `'security'` compliance overlay. */
+export function isShiftSecurity(
+    s: Pick<ShiftMeta, 'roleName' | 'roleOverlays' | 'isSecurity'>,
+): boolean {
+    if (s.isSecurity !== undefined) return Boolean(s.isSecurity);
+    return isSecurityRole({ compliance_overlays: s.roleOverlays, name: s.roleName });
+}
+
+export function deriveSecurityRoleIds(
+    shifts: { role_id?: string | null; roleName?: string; roleOverlays?: readonly string[] | null; isSecurity?: boolean }[],
+): Set<string> {
     return new Set(
         shifts
-            .filter(s => isSecurityRoleName(s.roleName))
+            .filter(s => isShiftSecurity(s))
             .map(s => s.role_id)
             .filter((id): id is string => !!id),
     );
@@ -739,7 +749,7 @@ export function estimateGreedyFallbackCost(
     // compliance audit finding (2026-08-02): this previously
     // priced every fallback shift's unpaid break as paid time.
     const isSecurityShift = empDet?.is_security_role
-        ?? isSecurityRoleName(shift.roleName);
+        ?? isShiftSecurity(shift);
     const grossMins = durationMinutes(shift.start_time, shift.end_time);
     const mins = isSecurityShift
         ? grossMins
@@ -957,11 +967,11 @@ export function shiftNetMinutes(
  *   - Must NOT be a Schedule 3 Security shift (`isSecurityRoleName`)
  */
 export function isStandardFtShift(
-    s: Pick<ShiftMeta, 'target_employment_type' | 'target_requires_flexible' | 'roleName'>,
+    s: Pick<ShiftMeta, 'target_employment_type' | 'target_requires_flexible' | 'roleName' | 'roleOverlays' | 'isSecurity'>,
 ): boolean {
     if (s.target_employment_type && s.target_employment_type !== 'FT') return false;
     if (s.target_requires_flexible) return false;
-    if (isSecurityRoleName(s.roleName)) return false;
+    if (isShiftSecurity(s)) return false;
     return true;
 }
 
@@ -988,9 +998,9 @@ export function isStandardFtEmployee(
  *   - Must NOT require flexible part-time (`target_requires_flexible`)
  */
 export function isFtSecurityShift(
-    s: Pick<ShiftMeta, 'target_employment_type' | 'target_requires_flexible' | 'roleName'>,
+    s: Pick<ShiftMeta, 'target_employment_type' | 'target_requires_flexible' | 'roleName' | 'roleOverlays' | 'isSecurity'>,
 ): boolean {
-    if (!isSecurityRoleName(s.roleName)) return false;
+    if (!isShiftSecurity(s)) return false;
     if (s.target_employment_type && s.target_employment_type !== 'FT') return false;
     if (s.target_requires_flexible) return false;
     return true;
@@ -1528,19 +1538,19 @@ async function greedyFallback(
 
         if (!assigned) {
             const ptWorkedRef = isPtMode
-                ? shiftNetMinutes(shift, isSecurityRoleName(shift.roleName))
+                ? shiftNetMinutes(shift, isShiftSecurity(shift))
                 : 0;
             const ptBelowMin = isPtMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) < ptMinReq);
             const ptAboveMax = isPtMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) > dailyCapMins(c.empIsSec));
 
             const fptWorkedRef = isFptMode
-                ? shiftNetMinutes(shift, isSecurityRoleName(shift.roleName))
+                ? shiftNetMinutes(shift, isShiftSecurity(shift))
                 : 0;
             const fptBelowMin = isFptMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) < fptMinReq);
             const fptAboveMax = isFptMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) > dailyCapMins(c.empIsSec));
 
             const casualWorkedRef = isCasualMode
-                ? shiftNetMinutes(shift, isSecurityRoleName(shift.roleName))
+                ? shiftNetMinutes(shift, isShiftSecurity(shift))
                 : 0;
             const casualBelowMin = isCasualMode && candidateScores.every(c => {
                 const minReq = c.empIsSec ? CASUAL_EVENT_SECURITY_MIN_ENGAGEMENT_MINUTES : casualMinReq;
@@ -2000,7 +2010,7 @@ export class AutoSchedulerController {
                 : isFtSecurity
                     ? shiftNetMinutes(s, true)
                     : (isPtMode || isFptMode || isCasualMode)
-                        ? shiftNetMinutes(s, isSecurityRoleName(s.roleName))
+                        ? shiftNetMinutes(s, isShiftSecurity(s))
                         : durationMinutes(s.start_time, s.end_time)),
             0,
         );

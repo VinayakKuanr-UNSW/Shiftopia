@@ -11,7 +11,7 @@ import { getAvailabilitySlots } from '@/modules/availability/api/availability.ap
 import { getAssignedShiftsForAvailability } from '@/modules/availability/api/availability-view.api';
 import { getOrganizationJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 import { fetchOrganizationJurisdiction } from '@/modules/core/lib/organizationJurisdiction';
-import { isSecurityRoleName } from '../security-role';
+import { isSecurityRole, isSecurityRoleName } from '../security-role';
 import { fetchV8EmployeeContext } from './employee-context';
 import type { V8AvailabilityData } from '../v8/orchestrator/types';
 import type { PrefetchedEmployeeData } from '../api/types';
@@ -23,11 +23,11 @@ import type { PrefetchedEmployeeData } from '../api/types';
 let _securityRoleIdsPromise: Promise<ReadonlySet<string>> | null = null;
 
 async function fetchSecurityRoleIds(): Promise<ReadonlySet<string>> {
-    const { data, error } = await supabase.from('roles').select('id, name');
+    const { data, error } = await supabase.from('roles').select('id, name, compliance_overlays');
     if (error) throw error;
     const ids = new Set<string>();
-    for (const r of data ?? []) {
-        if (r?.id && isSecurityRoleName(r.name)) ids.add(r.id);
+    for (const r of (data ?? []) as Array<{ id?: string; name?: string | null; compliance_overlays?: string[] | null }>) {
+        if (r?.id && isSecurityRole(r)) ids.add(r.id);
     }
     return ids;
 }
@@ -49,17 +49,24 @@ export function resetComplianceSecurityRoleCache(): void {
 
 export async function resolveShiftIsSecurity(input: {
     isSecurity?: boolean | null;
+    complianceOverlays?: readonly string[] | null;
     roleName?: string | null;
     roleId?: string | null;
 }): Promise<boolean> {
     if (input.isSecurity !== undefined && input.isSecurity !== null) {
         return input.isSecurity;
     }
-    if (input.roleName !== undefined && input.roleName !== null) {
-        return isSecurityRoleName(input.roleName);
+    if (Array.isArray(input.complianceOverlays)) {
+        return input.complianceOverlays.includes('security');
     }
     if (input.roleId) {
-        return (await resolveSecurityRoleIds()).has(input.roleId);
+        const ids = await resolveSecurityRoleIds();
+        if (ids.size > 0 || input.roleName === undefined || input.roleName === null) {
+            return ids.has(input.roleId);
+        }
+    }
+    if (input.roleName !== undefined && input.roleName !== null) {
+        return isSecurityRoleName(input.roleName);
     }
     return false;
 }

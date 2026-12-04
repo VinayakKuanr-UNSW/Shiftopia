@@ -23,7 +23,7 @@ import { supabase as prodSupabase } from '@/platform/supabase/client';
 import type { AvailabilityOverrideRef, ExistingShiftRef, OptimizerEmployee } from '../types';
 import type { ShiftMeta, EmployeeMeta } from '../optimizer/solution-parser';
 import { isFullTimeEmployee } from '@/modules/core/model/employment.types';
-import { isSecurityRoleName, normaliseCycleAnchor, resolveGoverningCycleWeeks } from '@/modules/compliance';
+import { isSecurityRole, normaliseCycleAnchor, resolveGoverningCycleWeeks } from '@/modules/compliance';
 
 // =============================================================================
 // SHARED UTILITIES — pure functions, no I/O
@@ -747,19 +747,19 @@ export class RosterFetcher {
         const rows = (data ?? []) as any[];
         if (rows.length === 0) return result;
 
-        // ── Resolve Security status from each contract's role name ──────────
+        // ── Resolve Security status from each contract's role compliance_overlays ──
         const roleIds = Array.from(new Set(rows.map(r => r.role_id).filter(Boolean)));
         const securityRoleIds = new Set<string>();
         if (roleIds.length > 0) {
             const { data: roleRows, error: roleErr } = await this.supabase
                 .from('roles')
-                .select('id, name')
+                .select('id, name, compliance_overlays')
                 .in('id', roleIds);
             if (roleErr) {
                 console.warn('[RosterFetcher] roles lookup failed — Security status will not be resolved from contracts this run', roleErr);
             } else {
                 for (const r of (roleRows ?? []) as any[]) {
-                    if (isSecurityRoleName(r?.name)) securityRoleIds.add(r.id);
+                    if (isSecurityRole(r)) securityRoleIds.add(r.id);
                 }
             }
         }
