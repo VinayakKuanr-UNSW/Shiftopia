@@ -10,7 +10,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/platform/supabase/client';
-import { checkCompliance, type ComplianceRuleSet, type HardValidationResult, type ShiftTimeRange } from '@/modules/compliance';
+import { checkCompliance, consentCovers, listConsents, type ComplianceRuleSet, type HardValidationResult, type ShiftTimeRange } from '@/modules/compliance';
 import { format, addDays, subDays } from 'date-fns';
 import { getNowInTimezone, todayISO } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
@@ -142,28 +142,38 @@ export function useHardValidation({
 
     const studentVisaEnforcement = visaData?.has_restricted_work_limit ?? false;
 
-    // ── Compliance flags from profiles (rest-gap agreement + contract type) ───
-    // rest_gap_agreement_8h → ICC EBA cl. 40.2 (8h vs 10h cross-day break).
-    // employment_type       → hydrates contract-scoped rules (split-shift needs
-    //                          PT/flexi; ord-hours averaging is exempt for casual).
-    // Defensive: if a column is missing (pre-migration) the query errors and we
-    // fall back to safe defaults (agreement=false, contract=null→casual).
+    // ── Contract type from the profile ────────────────────────────────────────
+    // employment_type hydrates contract-scoped rules (split-shift needs PT/flexi;
+    // ord-hours averaging is exempt for casual). Defensive: on error, fall back
+    // to contract=null→casual.
     const { data: profileData } = useQuery({
         queryKey: ['profiles', watchEmployeeId, 'compliance_flags'],
         queryFn: async () => {
             const { data, error } = await supabase
                 .from('profiles')
-                .select('rest_gap_agreement_8h, employment_type')
+                .select('employment_type')
                 .eq('id', watchEmployeeId!)
                 .maybeSingle();
             if (error) return null;
-            return data as { rest_gap_agreement_8h?: boolean; employment_type?: string | null } | null;
+            return data as { employment_type?: string | null } | null;
         },
         enabled: queryEnabled,
         staleTime: 5 * 60 * 1000,
     });
 
-    const restGapAgreement8h = profileData?.rest_gap_agreement_8h ?? false;
+    // ── Rest-gap agreement (ICC EBA cl. 40.2: 8h vs 10h cross-day break) ──────
+    // The employee's shorter_rest_gap consents, as the database reads them.
+    const { data: consentsByEmployee } = useQuery({
+        queryKey: ['compliance_consents', watchEmployeeId],
+        queryFn: () => listConsents([watchEmployeeId!]),
+        enabled: queryEnabled,
+        staleTime: 5 * 60 * 1000,
+    });
+
+    const consentDate = isTemplateMode ? todayISO() : (watchShiftDate ? format(watchShiftDate, 'yyyy-MM-dd') : '');
+    const restGapAgreement8h = !!watchEmployeeId && !!consentDate
+        && (consentsByEmployee?.[watchEmployeeId] ?? []).some(c =>
+            consentCovers(c, 'shorter_rest_gap', consentDate, existingV8ShiftId ? [existingV8ShiftId] : []));
     const contractType = mapEmploymentTypeToContract(profileData?.employment_type);
 
     // Shape RPC results into ShiftTimeRange[] — exclusion already handled server-side

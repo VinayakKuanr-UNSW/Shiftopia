@@ -8,6 +8,18 @@
 // ── Front Door ────────────────────────────────────────────────────────────────
 export { checkCompliance, resetComplianceSecurityRoleCache } from './api/checkCompliance';
 export { STAGE_POLICY } from './api/stage-policy';
+export {
+    CONSENT_KINDS,
+    listConsents,
+    giveConsent,
+    recordConsent,
+    withdrawConsent,
+    evidenceUrl,
+    type ComplianceConsent,
+    type ConsentScope,
+} from './api/consents.api';
+export { consentCovers } from './v8/utils/calendar';
+export type { ConsentKind, V8Consent } from './v8/types';
 export { SwapGuardError } from './v8';
 
 export type {

@@ -1464,6 +1464,87 @@ export type Database = {
           },
         ]
       }
+      compliance_consents: {
+        Row: {
+          employee_id: string
+          evidence_path: string | null
+          given_at: string
+          given_by: string | null
+          id: string
+          kind: string
+          method: string
+          note: string | null
+          organization_id: string
+          shift_ids: string[] | null
+          valid_from: string | null
+          valid_to: string | null
+          withdrawn_at: string | null
+          withdrawn_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          employee_id: string
+          evidence_path?: string | null
+          given_at?: string
+          given_by?: string | null
+          id?: string
+          kind: string
+          method: string
+          note?: string | null
+          organization_id: string
+          shift_ids?: string[] | null
+          valid_from?: string | null
+          valid_to?: string | null
+          withdrawn_at?: string | null
+          withdrawn_by?: string | null
+        }
+        Update: {
+          employee_id?: string
+          evidence_path?: string | null
+          given_at?: string
+          given_by?: string | null
+          id?: string
+          kind?: string
+          method?: string
+          note?: string | null
+          organization_id?: string
+          shift_ids?: string[] | null
+          valid_from?: string | null
+          valid_to?: string | null
+          withdrawn_at?: string | null
+          withdrawn_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "compliance_consents_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "compliance_consents_given_by_fkey"
+            columns: ["given_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "compliance_consents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "compliance_consents_withdrawn_by_fkey"
+            columns: ["withdrawn_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       compliance_rejections: {
         Row: {
           affected_shifts: string[]
@@ -7625,6 +7706,17 @@ export type Database = {
           remaining_minutes: number
         }[]
       }
+      give_compliance_consent: {
+        Args: {
+          p_kind: string
+          p_note?: string
+          p_organization_id: string
+          p_shift_ids?: string[]
+          p_valid_from?: string
+          p_valid_to?: string
+        }
+        Returns: string
+      }
       has_shift_started: { Args: { p_shift_id: string }; Returns: boolean }
       holds_action: { Args: { p_action: string }; Returns: boolean }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
@@ -7744,6 +7836,19 @@ export type Database = {
         Returns: number
       }
       reconcile_public_holidays: { Args: { p_payload: Json }; Returns: Json }
+      record_compliance_consent: {
+        Args: {
+          p_employee_id: string
+          p_evidence_path: string
+          p_kind: string
+          p_note?: string
+          p_organization_id: string
+          p_shift_ids?: string[]
+          p_valid_from?: string
+          p_valid_to?: string
+        }
+        Returns: string
+      }
       register_push_token: {
         Args: { p_platform?: string; p_token: string }
         Returns: undefined
@@ -8177,6 +8282,10 @@ export type Database = {
       withdraw_bid_rpc: {
         Args: { p_bid_id: string; p_employee_id: string }
         Returns: Json
+      }
+      withdraw_compliance_consent: {
+        Args: { p_consent_id: string }
+        Returns: undefined
       }
     }
     Enums: {
