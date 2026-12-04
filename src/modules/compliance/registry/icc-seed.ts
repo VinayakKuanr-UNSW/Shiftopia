@@ -70,7 +70,7 @@ function ruleTier(id: RegisteredRuleId) {
  * The 38 ICC Sydney EA 2025 rules, constructed from the Phase 1 constants.
  * Validated immediately at module load against `RULE_PARAM_SCHEMAS`.
  */
-const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
+const ICC_V1_ROWS = {
     // ── Layer 1: SHAPE (15 rules) ───────────────────────────────────────────
     SHAPE_VALID_RANGE: {
         enabled: true,
@@ -376,6 +376,25 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         },
         citation: 'ICC EBA cl 39.1',
     },
+};
+
+/**
+ * The rule ids ICC's published v1 set holds rows for. The set is immutable, so a
+ * rule registered later (Phase 4's kinds) has no row in it: the layer merge
+ * fills it as disabled, exactly as `mergeRuleLayers` and SQL
+ * `compliance_merge_rule_layers` do. The seed generator emits these rows only.
+ */
+export const ICC_V1_RULE_IDS: readonly RegisteredRuleId[] = Object.freeze(
+    Object.keys(ICC_V1_ROWS) as RegisteredRuleId[],
+);
+
+const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
+    ...Object.fromEntries(
+        (Object.keys(RULE_REGISTRY) as RegisteredRuleId[])
+            .filter(id => !(id in ICC_V1_ROWS))
+            .map(id => [id, { enabled: false, tier: ruleTier(id), params: {}, citation: '' }]),
+    ),
+    ...ICC_V1_ROWS,
 });
 
 const ICC_CITATION_VARIANTS: Partial<Record<RegisteredRuleId, Readonly<Record<string, string>>>> = {
@@ -419,7 +438,7 @@ export const ICC_AGREEMENT_LAYER: ComplianceRuleLayerInput = Object.freeze({
     code: 'icc_sydney_ea_2025',
     version: 1,
     rules: Object.fromEntries(
-        (Object.keys(iccRules) as RegisteredRuleId[])
+        ICC_V1_RULE_IDS
             .filter(id => !ICC_STATUTE_OR_POLICY_IDS.has(id))
             .map(id => [
                 id,

@@ -8,7 +8,7 @@
  *   3. Atomically committing passing shifts via Supabase RPC
  */
 
-import type { ComplianceRuleSet, ComplianceThresholds, ContractRecordV2 } from '@/modules/compliance';
+import type { ComplianceRuleSet, ComplianceThresholds, ContractRecordV2, V8Consent } from '@/modules/compliance';
 import type { TargetEmploymentType } from '@/modules/core/model/employment.types';
 
 /**
@@ -295,6 +295,8 @@ export interface ValidationRunOptions {
      * caller. Absent, simulate() fetches the first candidate's organization's.
      */
     ruleSet?: ComplianceRuleSet;
+    /** (Optional) Pre-fetched employee consents forwarded to checkCompliance.sync. */
+    consents?: Record<string, V8Consent[]>;
 }
 
 

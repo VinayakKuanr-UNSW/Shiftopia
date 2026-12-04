@@ -33,6 +33,7 @@
     "multi_hire_min_rest_minutes",
     "ord_avg_cycle_weeks",
     "ord_avg_weekly_limit_hours",
+    "overtime_cap",
     "security_max_daily_minutes",
     "security_max_shift_minutes",
     "security_meal_break_paid",
@@ -43,6 +44,7 @@
     "split_shift_spread_minutes",
     "student_visa_max_minutes",
     "student_visa_window_days",
+    "weekly_rest",
     "workdays_window_days"
   ],
   "Constraints": [
@@ -83,7 +85,9 @@
     "ordinary_hours_cycle_weeks",
     "ordinary_span_end",
     "ordinary_span_start",
+    "overtime_consent_dates",
     "preferred_shift_ids",
+    "rest_day_consent_dates",
     "role_id",
     "skill_ids",
     "unavailable_dates",
@@ -97,6 +101,16 @@
     "shift_date",
     "start_time",
     "unpaid_break_minutes"
+  ],
+  "OvertimeCapPolicy": [
+    "max_annual_overtime_minutes",
+    "max_daily_overtime_minutes",
+    "max_daily_total_minutes",
+    "max_monthly_overtime_minutes",
+    "normal_daily_minutes",
+    "normal_weekly_minutes",
+    "requires_consent",
+    "week_start_dow"
   ],
   "PricingPolicy": [
     "casual_loading",
@@ -146,5 +160,12 @@
     "coverage_weight",
     "fairness_weight",
     "fatigue_weight"
+  ],
+  "WeeklyRestPolicy": [
+    "consent_waivable",
+    "continuous_contract_only",
+    "min_rest_minutes",
+    "rolling_window",
+    "week_start_dow"
   ]
 }

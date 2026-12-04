@@ -191,13 +191,14 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
         };
     });
 
-    it('declares routing for all 14 stages', () => {
+    it('declares routing for all 15 stages', () => {
         expect(Object.keys(STAGE_POLICY).sort()).toEqual([
             'assign',
             'assign_preview',
             'autoschedule_commit',
             'bid_award',
             'bid_preview',
+            'completion',
             'create',
             'create_assigned',
             'edit',

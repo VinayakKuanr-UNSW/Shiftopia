@@ -17,6 +17,7 @@
  *        - `'higher'` (numeric) : `Math.max(a, b)`
  *        - boolean              : `a || b` (`true` is stricter than `false`)
  *        - number[]             : sorted union of both arrays
+ *        - `'equal'` (an anchor): the layers must agree; a disagreement throws
  *      Any parameter without a registered strictness direction throws
  *      `RuleSetError` (fail loudly).
  *   5. Attribution (`layer`, `decided_by`): tracks the layer that tightened the
@@ -65,6 +66,15 @@ function mergeParamValue(ruleId: RegisteredRuleId, key: string, a: unknown, b: u
     if (b === undefined) return a;
     const dir = getParamStrictness(ruleId, key);
 
+    if (dir === 'equal') {
+        if (!valuesEqual(a, b)) {
+            throw new RuleSetError(
+                `Layers disagree on ${ruleId}.${key} (${JSON.stringify(a)} vs ${JSON.stringify(b)}); it is an anchor, not a threshold`,
+            );
+        }
+        return a;
+    }
+
     if (typeof a === 'boolean' && typeof b === 'boolean') {
         return dir === 'higher' ? (a || b) : (a && b);
     }
@@ -91,6 +101,9 @@ export function isWeakerParamValue(
 ): boolean {
     if (baseline === undefined || candidate === undefined) return false;
     const dir = getParamStrictness(ruleId, key);
+
+    // An anchor that differs would make the merge throw for everyone: refuse it at write time.
+    if (dir === 'equal') return !valuesEqual(baseline, candidate);
 
     if (typeof baseline === 'boolean' && typeof candidate === 'boolean') {
         return dir === 'higher' ? (baseline && !candidate) : (!baseline && candidate);

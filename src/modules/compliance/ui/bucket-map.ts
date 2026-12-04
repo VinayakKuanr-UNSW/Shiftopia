@@ -5,7 +5,7 @@
  *
  * A = Blockers (BLOCKING status hits, excluding SKILL category)
  * B = Warnings (WARNING status hits, excluding SKILL category)
- * C = Passed (rules in V8_RULE_METADATA that produced NO hits)
+ * C = Passed (rules in V8_RULE_METADATA that produced NO hits, opt-in kinds excepted)
  * D = System/Quals (SKILL category hits — role contract, qualifications, expiry)
  */
 
@@ -67,7 +67,7 @@ export function classifyBuckets(hits: V8Hit[]): BucketMap {
     }
 
     const C: PassedRule[] = Object.values(V8_RULE_METADATA)
-        .filter(meta => !hitRuleIds.has(meta.id.toUpperCase()) && !UI_VALIDATED_RULES.has(meta.id))
+        .filter(meta => !meta.optIn && !hitRuleIds.has(meta.id.toUpperCase()) && !UI_VALIDATED_RULES.has(meta.id))
         .map(meta => ({
             rule_id:     meta.id,
             description: meta.description,

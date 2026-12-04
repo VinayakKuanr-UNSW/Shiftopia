@@ -28,6 +28,7 @@ import {
     type ComplianceRuleSet,
     type ComplianceThresholds,
     type ShiftFacts,
+    type V8Consent,
     type VerdictHit,
 } from '@/modules/compliance';
 import type {
@@ -119,6 +120,7 @@ class ComplianceEvaluator {
         roster: SimulatedRoster,
         ruleSet: ComplianceRuleSet,
         solverConfig?: ComplianceConfigInput,
+        consents?: Record<string, V8Consent[]>,
     ): ShiftViolation[] {
         // Combine existing + already-proposed assignments as the "current" schedule
         const currentShifts: ShiftFacts[] = [
@@ -133,6 +135,7 @@ class ComplianceEvaluator {
             stage: 'autoschedule_commit',
             ruleSet,
             ...(thresholds ? { thresholds } : {}),
+            ...(consents ? { consents } : {}),
             changes: [{
                 employeeId: employee.id,
                 employeeName: employee.name,

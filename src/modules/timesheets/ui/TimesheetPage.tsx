@@ -21,6 +21,7 @@ import {
 import type { RowGroupBy } from '@/modules/core/lib/row-grouping';
 import {
     getShiftsForTimesheet,
+    checkTimesheetCompletion,
     updateTimesheetEntry,
     TimesheetConflictError,
     bulkUpdateTimesheetStatus,
@@ -28,6 +29,7 @@ import {
     TimesheetFilters,
     markShiftAsNoShow,
 } from '../api/timesheets.supabase.api';
+import type { VerdictHit } from '@/modules/compliance';
 import { useScopeFilter, ScopeMode } from '@/platform/auth/useScopeFilter';
 import { GoldStandardHeader } from '@/modules/core/ui/components/GoldStandardHeader';
 import { PageLayout } from '@/modules/core/ui/layout/PageLayout';
@@ -68,6 +70,7 @@ const TimesheetPage: React.FC = () => {
     const [appliedFilters, setAppliedFilters] = useState<ActiveFilters>(EMPTY_FILTERS);
     const activeFilterCount = useMemo(() => countActiveFilters(appliedFilters) + (statusFilter !== 'all' ? 1 : 0), [appliedFilters, statusFilter]);
     const [shifts, setShifts] = useState<TimesheetShiftRow[]>([]);
+    const [completionWarningsByShift, setCompletionWarningsByShift] = useState<Record<string, VerdictHit[]>>({});
     const [loading, setLoading] = useState(false);
 
     const { toast } = useToast();
@@ -102,6 +105,20 @@ const TimesheetPage: React.FC = () => {
     useEffect(() => {
         if (selectedOrganizationId) loadShifts();
     }, [loadShifts, selectedOrganizationId]);
+
+    // Phase 4 Step 6 (Q5 / D3): evaluate post-shift completion compliance warnings
+    // from actual worked hours (never blocks timesheet approval).
+    useEffect(() => {
+        let cancelled = false;
+        if (shifts.length === 0) {
+            setCompletionWarningsByShift({});
+            return;
+        }
+        checkTimesheetCompletion(shifts).then((warningsMap) => {
+            if (!cancelled) setCompletionWarningsByShift(warningsMap);
+        });
+        return () => { cancelled = true; };
+    }, [shifts]);
 
     // ── Formatting helpers ─────────────────────────────────────────────────────
     const formatMinutes = (minutes: number): string => {
@@ -213,7 +230,8 @@ const TimesheetPage: React.FC = () => {
         toilMinutes: shift.toilMinutes,
         employmentType: shift.employmentType,
         isSecurityRole: shift.isSecurityRole,
-    })), [shifts, statusFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+        completionWarnings: completionWarningsByShift[shift.shiftId] ?? [],
+    })), [shifts, statusFilter, completionWarningsByShift]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ── Status counts for filter tabs ──────────────────────────────────────────
     const statusCounts = useMemo(() => {

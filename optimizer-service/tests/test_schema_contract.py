@@ -36,10 +36,12 @@ from model_builder import (
     EmployeeInput,
     ExistingShiftInput,
     OptimizerConstraints as OptimizerConstraintsDC,
+    OvertimeCapPolicy as OvertimeCapPolicyDC,
     PricingPolicy as PricingPolicyDC,
     ShiftInput,
     SolverParameters as SolverParametersDC,
     StrategyInput as StrategyInputDC,
+    WeeklyRestPolicy as WeeklyRestPolicyDC,
 )
 from ortools_runner import (
     AvailabilitySlotReq,
@@ -47,10 +49,12 @@ from ortools_runner import (
     ConstraintsReq,
     EmployeeReq,
     ExistingShiftReq,
+    OvertimeCapPolicyReq,
     PricingPolicyReq,
     ShiftReq,
     SolverParamsReq,
     StrategyReq,
+    WeeklyRestPolicyReq,
 )
 
 
@@ -78,6 +82,8 @@ PAIRS: list[tuple[type[BaseModel], type, str]] = [
     (ConstraintsReq, OptimizerConstraintsDC, "Constraints"),
     (PricingPolicyReq, PricingPolicyDC, "PricingPolicy"),
     (CompliancePolicyReq, CompliancePolicyDC, "CompliancePolicy"),
+    (OvertimeCapPolicyReq, OvertimeCapPolicyDC, "OvertimeCapPolicy"),
+    (WeeklyRestPolicyReq, WeeklyRestPolicyDC, "WeeklyRestPolicy"),
     (StrategyReq, StrategyInputDC, "Strategy"),
     (SolverParamsReq, SolverParametersDC, "SolverParameters"),
 ]

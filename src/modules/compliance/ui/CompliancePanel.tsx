@@ -339,7 +339,7 @@ function StatPill({ color, label }: { color: 'red' | 'amber' | 'emerald'; label:
 // =============================================================================
 
 function IdleRuleList() {
-    const rules = Object.values(RULE_METADATA).filter(r => r.id && !UI_VALIDATED_RULES.has(r.id));
+    const rules = Object.values(RULE_METADATA).filter(r => r.id && !r.optIn && !UI_VALIDATED_RULES.has(r.id));
     return (
         <div className="space-y-2">
             <p className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground/40 px-1">

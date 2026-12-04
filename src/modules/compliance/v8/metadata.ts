@@ -36,6 +36,8 @@ interface V8RuleMeta {
     name:        string;
     category:    V8RuleCategory;
     description: string;
+    /** See RuleSpec.optIn: never listed as checked or passed without the rule set. */
+    optIn:       boolean;
 }
 
 function isV8Category(c: RuleSpec['category']): c is V8RuleCategory {
@@ -60,6 +62,7 @@ export const V8_RULE_METADATA: Record<string, V8RuleMeta> = Object.freeze(
                 name:        r.name,
                 category:    r.category as V8RuleCategory,
                 description: r.description,
+                optIn:       r.optIn === true,
             }]),
     ),
 );

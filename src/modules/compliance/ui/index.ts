@@ -25,3 +25,4 @@ export type {
 
 export { default as RejectionsPage } from './pages/RejectionsPage';
 export { ComplianceRuleSetsSettings } from './settings/ComplianceRuleSetsSettings';
+export { ComplianceConsentsSection, ComplianceTeamConsentsView } from './consents/ComplianceConsentsSection';

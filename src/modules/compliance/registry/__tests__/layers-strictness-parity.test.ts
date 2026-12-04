@@ -16,7 +16,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import {
     RULE_REGISTRY,
     RULE_PARAM_SCHEMAS,
@@ -30,6 +30,18 @@ import {
 
 const STEP2A_MIGRATION = 'supabase/migrations/20261205100000_compliance_layers_lifecycle_merge.sql';
 const STEP2B_MIGRATION = 'supabase/migrations/20261205100100_sql_readers_use_layered_resolver.sql';
+
+/** The last migration whose text contains `marker`: the definition the database runs. */
+function latestMigrationWith(marker: string): string {
+    const dir = 'supabase/migrations';
+    const hits = readdirSync(dir).filter(f => f.endsWith('.sql')).sort()
+        .filter(f => readFileSync(`${dir}/${f}`, 'utf8').includes(marker));
+    if (hits.length === 0) throw new Error(`no migration contains ${marker}`);
+    return `${dir}/${hits[hits.length - 1]}`;
+}
+
+const LATEST_STRICTNESS_MIGRATION = latestMigrationWith('-- BEGIN GENERATED PARAM_STRICTNESS');
+const LATEST_REGISTERED_RULES_MIGRATION = latestMigrationWith('FUNCTION internal.compliance_registered_rules()');
 
 describe('Phase 3 Step 2: RULE_PARAM_STRICTNESS completeness', () => {
     const registryIds = Object.keys(RULE_REGISTRY).sort() as RegisteredRuleId[];
@@ -72,9 +84,17 @@ describe('Phase 3 Step 2: SQL strictness & layer parity', () => {
         const out = execFileSync(process.execPath, [
             'scripts/gen-compliance-strictness.mjs',
             '--check',
-            STEP2A_MIGRATION,
+            LATEST_STRICTNESS_MIGRATION,
         ], { encoding: 'utf8' });
         expect(out).toContain('matches RULE_PARAM_STRICTNESS');
+    });
+
+    it('registers exactly RULE_REGISTRY in the latest internal.compliance_registered_rules', () => {
+        const sql = readFileSync(LATEST_REGISTERED_RULES_MIGRATION, 'utf8');
+        const body = sql.match(/FUNCTION internal\.compliance_registered_rules\(\)[\s\S]*?\$function\$([\s\S]*?)\$function\$/);
+        expect(body, LATEST_REGISTERED_RULES_MIGRATION).not.toBeNull();
+        const sqlIds = [...body![1].matchAll(/"([A-Z0-9_]+)":/g)].map(m => m[1]).sort();
+        expect(sqlIds).toEqual(Object.keys(RULE_REGISTRY).sort());
     });
 
     it('matches PLATFORM_INVARIANT_RULE_IDS and POLICY_EDITABLE_RULE_IDS with 20261205100000', () => {

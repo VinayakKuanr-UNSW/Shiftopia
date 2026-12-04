@@ -60,12 +60,15 @@ import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { resolveJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 import { fetchOrganizationJurisdictions } from '@/modules/core/lib/organizationJurisdiction';
 import {
+    consentCovers,
     fetchComplianceRuleSet,
     isSecurityRole,
+    listConsents,
     resolveRuleCitation,
     shapeConfigFromRuleSet,
     v8ConfigFromRuleSet,
     type ComplianceRuleSet,
+    type V8Consent,
 } from '@/modules/compliance';
 import type {
     OptimizeRequest,
@@ -223,6 +226,12 @@ export function solverCompliancePolicy(ruleSet: ComplianceRuleSet): SolverCompli
         enforce_split_shift_gap: isEnabled('V8_SPLIT_SHIFT'),
         split_shift_gap_blocking: isBlocking('V8_SPLIT_SHIFT'),
         enforce_ft_one_shift_per_day: isBlocking('FT_ONE_SHIFT_PER_DAY'),
+        ...(isBlocking('V8_OVERTIME_CAP') && v8.extended?.V8_OVERTIME_CAP ? {
+            overtime_cap: { ...v8.extended.V8_OVERTIME_CAP },
+        } : {}),
+        ...(isBlocking('V8_WEEKLY_REST') && v8.extended?.V8_WEEKLY_REST ? {
+            weekly_rest: { ...v8.extended.V8_WEEKLY_REST },
+        } : {}),
     };
 }
 
@@ -1119,6 +1128,7 @@ interface ValidationContextMaps {
     leaveByEmployee?: ReadonlyMap<string, string[]>;
     workCycles?: ReadonlyMap<string, { ordinary_hours_cycle_weeks?: number; ordinary_hours_cycle_anchor?: string }>;
     securityRoleIds?: ReadonlySet<string>;
+    consentsByEmployee?: Record<string, V8Consent[]>;
 }
 
 /**
@@ -1492,6 +1502,7 @@ async function greedyFallback(
                     { 
                         mode: 'PARTIAL_APPLY',
                         ruleSet,
+                        consents: validationCtx?.consentsByEmployee,
                         injectedData: {
                             candidateShifts: shifts.filter(s => candidateIds.includes(s.id)) as any,
                             existingShifts: existing.map(e => ({
@@ -2090,6 +2101,34 @@ export class AutoSchedulerController {
 
         const windowRateSet = windowCard?.rateSet ?? resolveRateSet(dates[0]);
 
+        // Phase 4 (D5): when the rule set enables a consent-gated extended kind,
+        // load each employee's standing consents so the solver knows which dates
+        // allow overtime / rest-day work, and the proposal re-check evaluates the
+        // exact same consents. Without a consent on a date, the solver plans no
+        // overtime on it.
+        let consentsByEmployee: Record<string, V8Consent[]> | undefined;
+        const needsConsents =
+            complianceRuleSet.rules.V8_OVERTIME_CAP.enabled ||
+            complianceRuleSet.rules.V8_WEEKLY_REST.enabled ||
+            complianceRuleSet.rules.V8_WEEKEND_DAYS_CAP.enabled ||
+            complianceRuleSet.rules.V8_CONSECUTIVE_DAYS.enabled;
+        if (needsConsents && scopedEmployees.length > 0) {
+            try {
+                consentsByEmployee = await listConsents(scopedEmployees.map(e => e.id), orgId ?? null);
+            } catch (err) {
+                console.warn('[AutoScheduler] Could not load employee consents; treating all dates as unconsented (D5):', err);
+                consentsByEmployee = {};
+            }
+        }
+
+        const horizonDateSet = new Set<string>(dates);
+        for (const shifts of existingRoster.values()) {
+            for (const ex of shifts) {
+                if (ex.shift_date) horizonDateSet.add(ex.shift_date);
+            }
+        }
+        const consentEvalDates = [...horizonDateSet].sort();
+
         const optimizerEmployees: OptimizerEmployee[] = scopedEmployees.map(e => {
             const det = employeeDetails.get(e.id);
             const resolvedType = resolveEmploymentType(e.employment_status, e.contract_type);
@@ -2265,6 +2304,16 @@ export class AutoSchedulerController {
                         ...(exceptionsByEmployee.get(e.id) ?? []),
                     ],
                 ),
+                overtime_consent_dates: consentsByEmployee
+                    ? consentEvalDates.filter(d =>
+                        (consentsByEmployee![e.id] ?? []).some(c => consentCovers(c, 'overtime', d)),
+                    )
+                    : [],
+                rest_day_consent_dates: consentsByEmployee
+                    ? consentEvalDates.filter(d =>
+                        (consentsByEmployee![e.id] ?? []).some(c => consentCovers(c, 'work_on_rest_day', d)),
+                    )
+                    : [],
             };
         });
 
@@ -2326,6 +2375,7 @@ export class AutoSchedulerController {
             leaveByEmployee,
             workCycles,
             securityRoleIds,
+            consentsByEmployee,
         };
 
         let optimizerStatus: OptimizerStatus = 'UNKNOWN';
@@ -3047,6 +3097,7 @@ export class AutoSchedulerController {
                     { 
                         mode: 'PARTIAL_APPLY',
                         ruleSet,
+                        consents: validationCtx?.consentsByEmployee,
                         injectedData: {
                             candidateShifts: group.proposals.map(p => ({
                                 id: p.shiftId,
