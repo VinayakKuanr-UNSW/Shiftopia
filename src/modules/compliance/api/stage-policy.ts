@@ -9,6 +9,7 @@
 import type { ComplianceEngineId, Stage } from './types';
 import type { V8OperationType, V8Stage } from '../v8/orchestrator/types';
 import type { SolverConfig } from '../v8/swap-engine/types';
+import type { RuleTier } from '../registry/types';
 
 export interface StagePolicyEntry {
     engine: ComplianceEngineId;
@@ -109,4 +110,39 @@ export const STAGE_POLICY: Readonly<Record<Stage, StagePolicyEntry>> = Object.fr
         operationType: 'ASSIGN',
         includeV8Skeleton: true,
     },
+});
+
+// =============================================================================
+// DATABASE STAGES
+// =============================================================================
+
+/**
+ * The stages the database runs, through `compliance_check(stage, changes)`.
+ * `create_assigned` and `publish` are the app's server-engine stages above;
+ * `bid_place` is `sm_place_bid`, `commit` is `trg_shift_eba_compliance`.
+ */
+export type DatabaseStage = 'create_assigned' | 'publish' | 'bid_place' | 'commit';
+
+export interface DatabaseStagePolicyEntry {
+    /** `'all'`: every rule the engine evaluates; otherwise only these rule ids. */
+    rules: 'all' | readonly string[];
+    /** The tiers the stage reports. */
+    tiers: readonly RuleTier[];
+}
+
+/**
+ * Mirror of `internal.compliance_stage_policy` (migration
+ * 20261204170000_compliance_front_door.sql), compared entry by entry by
+ * `database-stage-policy-parity.test.ts`.
+ */
+export const DATABASE_STAGE_POLICY: Readonly<Record<DatabaseStage, DatabaseStagePolicyEntry>> = Object.freeze({
+    create_assigned: { rules: 'all', tiers: ['BLOCKING', 'WARNING'] },
+    publish: { rules: 'all', tiers: ['BLOCKING', 'WARNING'] },
+    // A bid is refused only for what can never become lawful; every other rule
+    // is checked when a winner is picked (bid_award).
+    bid_place: {
+        rules: ['V8_LEAVE_CONFLICT', 'V8_NO_OVERLAP', 'V8_QUALIFICATIONS', 'V8_QUALIFICATION_EXPIRED', 'V8_EMPLOYMENT_TARGET'],
+        tiers: ['BLOCKING'],
+    },
+    commit: { rules: 'all', tiers: ['BLOCKING'] },
 });
