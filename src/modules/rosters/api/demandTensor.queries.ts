@@ -46,7 +46,7 @@ export const demandTensorDbQueries = {
         if (rows.length === 0) return;
         const { error } = await supabase
             .from('demand_tensor')
-            .insert(rows);
+            .insert(rows.map((row) => ({ ...row, explanation: row.explanation ?? [] })));
         if (error) throw new Error(`demandTensor.insertBatch failed: ${error.message}`);
     },
 
