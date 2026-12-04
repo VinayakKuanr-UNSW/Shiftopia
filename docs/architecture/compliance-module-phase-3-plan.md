@@ -233,6 +233,31 @@ Trace how a contract reaches its rate card and instrument (`ask.py brief user_co
 `surface rate_card`). Write the finding into this doc before designing the contract →
 agreement link.
 
+**Finding (Verified 2026-12-05 against live DB `srfozdlphoempdattvtx` and graphify):**
+- `public.user_contracts` is a `security_invoker = on` view over `hr.user_contracts` (46 columns).
+  `public.shifts.user_contract_id` links each shift to its governing `hr.user_contracts` row.
+- Pay does **not** map a contract to its own rate card (`multi-organization.md` §11 R5 deferred
+  per-contract cards): `internal.shift_pay_terms(s)` resolves the rate card per organization and
+  date via `public.organization_rate_card(s.organization_id, s.shift_date)`, then reads
+  `hr.user_contracts` (and `hr.contract_pay_terms`) for `pay_basis` (`eba_level` / `salary`),
+  `remuneration_level`, `annual_salary`, `employment_status`, `contracted_weekly_hours`, and
+  apprentice/trainee/SWS flags.
+- Live `hr.user_contracts` holds 522 rows: ICC has 454 `eba_level` and 67 `salary` rows (all 67
+  carry `eba_exclusion_reason = 'above_threshold'`); BCEC has 1 `eba_level` row. Under ICC,
+  `pay_basis = 'salary'` contracts still evaluate under ICC's agreement with salaried-advisory
+  downgrades (pinned by parity scenarios #6 and #19), so `pay_basis = 'salary'` cannot be
+  overloaded to mean "no agreement".
+- **Contract → agreement link design:** Add two columns to `hr.user_contracts` (re-exposed on
+  `public.user_contracts` with `security_invoker = on`):
+  1. `agreement_rule_set_id uuid NULL REFERENCES public.compliance_rule_sets(id) ON DELETE RESTRICT`
+     — explicit published Agreement set governing this contract (`NULL` = fall back to the
+     organization's default Agreement mapping for the shift date).
+  2. `agreement_excluded boolean NOT NULL DEFAULT false` — when `true`, no Agreement applies to
+     this contract (e.g. BCEC cl 1.3 exclusions); the shift resolves **Statute ∘ Policy only**.
+  3. Invariant: `CHECK (NOT (agreement_excluded AND agreement_rule_set_id IS NOT NULL))`, plus a
+     trigger ensuring any non-null `agreement_rule_set_id` references a `published` set in layer
+     `'agreement'`. Existing rows default to `(NULL, false)`, leaving every ICC verdict unchanged.
+
 ### 2. Layers, lifecycle and merge in SQL (migrations)
 Tables and columns as above. Add the immutability trigger and `publish_compliance_rule_set(id)`,
 which refuses a set that is weaker than Statute and records who published it. Seed an AU
