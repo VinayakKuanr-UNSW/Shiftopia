@@ -3,7 +3,7 @@ import { Button } from '@/modules/core/ui/primitives/button';
 import { Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/modules/core/lib/utils';
 import { todayISO } from '@/modules/core/lib/date.utils';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { isSecurityRoleName } from '@/modules/compliance';
 import { useEbaRates } from '@/modules/payroll/state/useEbaRates';
 import { useReferenceData } from '../../hooks/useReferenceData';
 import {

@@ -30,7 +30,7 @@ import { useAuth } from '@/platform/auth/useAuth';
 import { useClockValue, isShiftPast, type ClockSnapshot } from '@/modules/core/hooks/useClock';
 import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { isSecurityRoleName } from '@/modules/compliance';
 import { resolveActionLockReason } from '@/modules/rosters/domain/shift-action-lock';
 import {
     resolveBillableSide,

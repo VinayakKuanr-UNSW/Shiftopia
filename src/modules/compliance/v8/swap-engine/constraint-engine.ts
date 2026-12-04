@@ -6,11 +6,11 @@ import { SwapScenario, SolverResult, ConstraintViolation, SolverConfig } from '.
 import { v8Engine, V8Engine } from '../engine';
 import { V8Config, V8ContractType, V8Employee, V8Shift } from '../types';
 import { normaliseCycleWeeks } from '../../ordinary-hours-cycle';
-import type { RateCardLoadings } from '@/modules/rosters/domain/projections/utils/cost/loadings';
+import type { ComplianceThresholds } from '../../api/types';
 
-/** Map a rate card's daily ordinary caps onto V8's SolverConfig (lockstep with Python PricingPolicy). */
+/** Map operational daily ordinary caps onto V8's SolverConfig (lockstep with Python PricingPolicy). */
 export function v8ConfigFromLoadings(
-    loadings: Pick<RateCardLoadings, 'ordinaryDailyCapHours' | 'securityOrdinaryCapHours'>,
+    loadings: Required<Pick<ComplianceThresholds, 'ordinaryDailyCapHours' | 'securityOrdinaryCapHours'>>,
 ): Pick<SolverConfig, 'max_daily_hours' | 'security_max_daily_hours'> {
     return {
         max_daily_hours: loadings.ordinaryDailyCapHours,
@@ -47,6 +47,7 @@ export class V8SwapEngine {
         if (config?.rest_gap_hours != null) overrides.min_rest_gap_minutes = config.rest_gap_hours * 60;
         if (config?.max_daily_hours != null) overrides.max_daily_hours = config.max_daily_hours;
         if (config?.security_max_daily_hours != null) overrides.security_max_daily_hours = config.security_max_daily_hours;
+        if (config?.enforce_ft_days_off != null) overrides.enforce_ft_days_off = config.enforce_ft_days_off;
         const engine = Object.keys(overrides).length > 0 ? new V8Engine(overrides) : v8Engine;
 
         // 1. Evaluate Party A
@@ -77,6 +78,7 @@ export class V8SwapEngine {
             is_salaried: scenario.partyA.is_salaried,
             pay_basis: scenario.partyA.pay_basis,
             contracts: scenario.partyA.contracts,
+            qualifications: scenario.partyA.qualifications,
         };
         const shiftsA: V8Shift[] = scenario.partyA.hypothetical_schedule.map(s => ({
             ...s,
@@ -114,6 +116,7 @@ export class V8SwapEngine {
                 is_salaried: scenario.partyB.is_salaried,
                 pay_basis: scenario.partyB.pay_basis,
                 contracts: scenario.partyB.contracts,
+                qualifications: scenario.partyB.qualifications,
             };
             const shiftsB: V8Shift[] = scenario.partyB.hypothetical_schedule.map(s => ({
                 ...s,

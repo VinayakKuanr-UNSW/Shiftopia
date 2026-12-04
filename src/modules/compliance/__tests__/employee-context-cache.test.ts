@@ -19,7 +19,7 @@ vi.mock('@/platform/supabase/client', () => ({
 import {
   fetchV8EmployeeContext,
   clearEmployeeContextCache,
-} from '../employee-context';
+} from '../context/employee-context';
 
 function makeBuilder(rows: any) {
   // The real supabase chain we mimic looks like:

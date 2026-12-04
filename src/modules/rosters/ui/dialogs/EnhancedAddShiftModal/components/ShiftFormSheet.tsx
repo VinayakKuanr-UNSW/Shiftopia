@@ -59,7 +59,7 @@ import { ShiftBottomSheet } from './ShiftBottomSheet';
 import { TemplateDaySelect, firstTemplateDay } from './TemplateDaySelect';
 import { SingleSelect } from './SingleSelect';
 import { BreaksEditor } from './BreaksEditor';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { isSecurityRoleName } from '@/modules/compliance';
 import { isValidUuid } from '@/modules/rosters/domain/shift.entity';
 import { hasFixedSubgroup, OFFICE_SYSTEM_KEY } from '@/modules/rosters/domain/subgroupRules';
 import type { RosterGroupStructure } from '@/modules/rosters/model/roster.types';

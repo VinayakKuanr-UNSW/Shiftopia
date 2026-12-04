@@ -10,7 +10,7 @@
  */
 
 import { getShiftDayType } from '@/modules/core/lib/holidays';
-import type { RateCardLoadings } from '@/modules/rosters/domain/projections/utils/cost/loadings';
+import type { ComplianceThresholds } from '../api/types';
 import { shiftDurationMinutes, parseTimeToMinutes } from '../v8/utils/time';
 import {
     DEFAULT_SHAPE_CONFIG,
@@ -21,16 +21,18 @@ import {
     ShapeResult,
 } from './types';
 
-/** Map a rate card's operational thresholds onto ShapeConfig (lockstep with Python PricingPolicy). */
+/** Map operational thresholds (from a rate card or rule set) onto ShapeConfig (lockstep with Python PricingPolicy). */
 export function shapeConfigFromLoadings(
-    loadings: Pick<
-        RateCardLoadings,
-        | 'ordinaryDailyCapHours'
-        | 'securityOrdinaryCapHours'
-        | 'minEngagementMinutes'
-        | 'minEngagementSundayMinutes'
-        | 'minEngagementPublicHolidayMinutes'
-        | 'minEngagementTrainingMinutes'
+    loadings: Required<
+        Pick<
+            ComplianceThresholds,
+            | 'ordinaryDailyCapHours'
+            | 'securityOrdinaryCapHours'
+            | 'minEngagementMinutes'
+            | 'minEngagementSundayMinutes'
+            | 'minEngagementPublicHolidayMinutes'
+            | 'minEngagementTrainingMinutes'
+        >
     >,
 ): Partial<ShapeConfig> {
     return {

@@ -13,7 +13,6 @@
  * spreads these values into its JSX.
  */
 
-import { ORD_CYCLE_ANCHOR_DEFAULT, ORD_CYCLE_WEEKS_DEFAULT } from '@/modules/compliance/ordinary-hours-cycle';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 // Deep import: `from 'lodash'` pulls the whole CJS bundle, which Rollup cannot
 // tree-shake and then hoists into the EAGER entry chunk (72 KB) because
@@ -41,13 +40,17 @@ import { formSchema, FormValues, EnhancedAddShiftModalProps, ShiftContext } from
 import { useShiftFormData } from './useShiftFormData';
 import { useHardValidation } from './useHardValidation';
 import { useComplianceRunner } from './useComplianceRunner';
-import type { V8OrchestratorInput } from '@/modules/compliance/v8/orchestrator/types';
-import { evaluateShiftShape, requiredMinEngagementMinutes, DEFAULT_SHAPE_CONFIG, breakSpanMinutes } from '@/modules/compliance/shape';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import {
+    checkCompliance,
+    requiredMinEngagementMinutes,
+    DEFAULT_SHAPE_CONFIG,
+    breakSpanMinutes,
+    isSecurityRoleName,
+    type CheckRequest,
+} from '@/modules/compliance';
 import { initialTargetEmploymentType } from '@/modules/core/model/employment.types';
 import { daysFromTemplateDay } from '../components/TemplateDaySelect';
-import { useCompliancePanel } from '@/modules/compliance/ui/useCompliancePanel';
-import { fetchV8EmployeeContext } from '@/modules/compliance/employee-context';
+import { useCompliancePanel } from '@/modules/compliance/ui';
 import { getAvailabilityView } from '@/modules/availability/api/availability-view.api';
 import { parseScheduledBreaks } from '@/modules/rosters/domain/break-items';
 
@@ -317,22 +320,33 @@ export function useShiftFormOrchestrator({
     });
 
     // ── Shift shape compliance ───────────────────────────────────────────────
-    const shape = useMemo(() => evaluateShiftShape({
-        shift_date: watchShiftDate ? format(watchShiftDate, 'yyyy-MM-dd') : todayISO(),
-        start_time: watchStart || '',
-        end_time:   watchEnd || '',
-        unpaid_break_minutes: unpaidBreak,
-        paid_break_minutes:   Number(watchPaidBreak) || 0,
-        break_start: resolvedBreaks[0]?.start || null,
-        break_end:   resolvedBreaks[0]?.end || null,
-        unpaid_breaks: resolvedBreaks,
-        is_training: watchIsTraining || false,
-        target_employment_type: watchTargetEmploymentType || 'Casual',
-        target_requires_flexible: watchTargetRequiresFlexible ?? false,
-        is_security: isSecurityShift,
-        jurisdiction: shiftJurisdiction,
-    }), [
-        watchShiftDate, watchStart, watchEnd, resolvedBreaks, isSecurityShift,
+    const shape = useMemo(() => checkCompliance.sync({
+        stage: editMode ? 'edit' : (isTemplateMode ? 'template_save' : 'create'),
+        changes: [
+            {
+                employeeId: '',
+                gains: [
+                    {
+                        shiftDate: watchShiftDate ? format(watchShiftDate, 'yyyy-MM-dd') : todayISO(),
+                        startTime: watchStart || '',
+                        endTime: watchEnd || '',
+                        unpaidBreakMinutes: unpaidBreak,
+                        paidBreakMinutes: Number(watchPaidBreak) || 0,
+                        breakStart: resolvedBreaks[0]?.start || null,
+                        breakEnd: resolvedBreaks[0]?.end || null,
+                        unpaidBreaks: resolvedBreaks,
+                        isTraining: watchIsTraining || false,
+                        targetEmploymentType: watchTargetEmploymentType || 'Casual',
+                        targetRequiresFlexible: watchTargetRequiresFlexible ?? false,
+                        isSecurity: isSecurityShift,
+                        jurisdiction: shiftJurisdiction,
+                    },
+                ],
+                loses: [],
+            },
+        ],
+    }).raw!.shape!, [
+        editMode, isTemplateMode, watchShiftDate, watchStart, watchEnd, resolvedBreaks, isSecurityShift,
         unpaidBreak, watchPaidBreak, watchIsTraining,
         watchTargetEmploymentType, watchTargetRequiresFlexible,
         watchV8RoleId, roles, shiftJurisdiction,
@@ -639,157 +653,68 @@ export function useShiftFormOrchestrator({
         shiftId: existingShift?.id,
     });
 
-    // ── Compliance v2 engine integration ─────────────────────────────────────
-
-    // Build the v2 V8OrchestratorInput from current form state.
-    // Returns null if required fields are missing.
-    const buildV2ComplianceInput = useCallback((): V8OrchestratorInput | null => {
-        // Base requirements for any check: times and role.
-        if (!watchStart || !watchEnd || !watchV8RoleId) {
-            return null;
-        }
-
-        // Rostered shifts REQUIRE a date and an employee.
-        // Templates do not (they use mocks if missing).
-        if (!isTemplateMode && (!watchEmployeeId || !watchShiftDate)) {
-            return null;
-        }
-
-        const shiftDateStr = watchShiftDate 
-            ? format(watchShiftDate, 'yyyy-MM-dd') 
-            : todayISO();
-
-        return {
-            employee_id: watchEmployeeId ?? '',
-            // employee_context is a placeholder — buildInputs replaces it with
-            // the real context fetched from fetchV8EmployeeContext()
-            employee_context: {
-                employee_id:             watchEmployeeId || 'unassigned',
-                contract_type:           'CASUAL',
-                contracted_weekly_hours: 0,
-                ordinary_hours_cycle_weeks:  ORD_CYCLE_WEEKS_DEFAULT,
-                ordinary_hours_cycle_anchor: ORD_CYCLE_ANCHOR_DEFAULT,
-                assigned_role_ids:       [],
-                contracts:               [],
-                qualifications:          [],
-            },
-            existing_shifts: (employeeExistingShifts || [])
-                .filter((s: any) => {
-                    // Only filter if we are in EDIT mode (existingShift has an ID)
-                    if (!existingShift?.id) return true;
-                    return s.shift_id !== existingShift.id && s.id !== existingShift.id;
-                })
-                .map((s: any) => ({
-                    id: s.shift_id || s.id || String(Math.random()),
-                    date: s.shift_date,
-                    shift_date: s.shift_date,
-                    start_time: (s.start_time || '').slice(0, 5),
-                    end_time: (s.end_time || '').slice(0, 5),
-                    role_id: s.role_id || watchV8RoleId || '',
-                    // The link governs a committed shift — the role fallback
-                    // above is the CANDIDATE's role, not this shift's.
-                    user_contract_id: s.user_contract_id ?? null,
-                    required_qualifications: [],
-                    break_minutes: s.unpaid_break_minutes || 0,
-                    unpaid_break_minutes: s.unpaid_break_minutes || 0,
-                    paid_break_minutes: s.paid_break_minutes || 0,
-                    is_training: s.is_training || false,
-                })),
-            candidate_changes: {
-                add_shifts: [{
-                    id:                existingShift?.id ?? `candidate-${Date.now()}`,
-                    date:              shiftDateStr,
-                    shift_date:        shiftDateStr,
-                    start_time:        (watchStart || '').slice(0, 5),
-                    end_time:          (watchEnd || '').slice(0, 5),
-                    role_id:           watchV8RoleId,
-                    // Org/dept hierarchy for R10 contract matching
-                    organization_id:   resolvedContext.organizationId ?? undefined,
-                    department_id:     resolvedContext.departmentId ?? undefined,
-                    sub_department_id: resolvedContext.subDepartmentId ?? undefined,
-                    required_qualifications: [],
-                    is_training: watchIsTraining || false,
-                    break_minutes:     0,
-                    unpaid_break_minutes: Number(unpaidBreak) || 0,
-                    paid_break_minutes: Number(watchPaidBreak) || 0,
-                }],
-                remove_shifts: existingShift?.id ? [existingShift.id] : [],
-            },
-            mode: 'SIMULATED',
-            operation_type: 'ASSIGN',
-            stage: 'DRAFT',
-            // config: min_shift_hours is not a V8Config field; omit to avoid type error
-            config: {},
-        };
-    }, [watchEmployeeId, watchStart, watchEnd, watchShiftDate, watchV8RoleId, unpaidBreak, watchPaidBreak, employeeExistingShifts, existingShift, resolvedContext, minShiftHours]);
+    // ── Compliance v2 engine integration (via checkCompliance front door) ────
 
     const compliancePanel = useCompliancePanel({
-        buildInputs: useCallback(async () => {
+        buildRequest: useCallback(async (): Promise<CheckRequest> => {
             if (isLoadingShifts) throw new Error('Fetching employee information...');
-            const input = buildV2ComplianceInput();
-            
-            if (!input) {
-                // If the form is incomplete, don't throw a red error. 
-                // Return a skeleton that the engine can process silently or that the UI can label as "Pending".
-                const mockDateStr = watchShiftDate ? format(watchShiftDate, 'yyyy-MM-dd') : todayISO();
-                return [{
-                    employee_id: watchEmployeeId || 'incomplete',
-                    employee_context: {
-                        employee_id: watchEmployeeId || 'incomplete',
-                        contract_type: 'CASUAL',
-                        contracted_weekly_hours: 0,
-                        ordinary_hours_cycle_weeks:  ORD_CYCLE_WEEKS_DEFAULT,
-                        ordinary_hours_cycle_anchor: ORD_CYCLE_ANCHOR_DEFAULT,
-                        assigned_role_ids: [],
-                        contracts: [],
-                        qualifications: [],
-                    },
-                    existing_shifts: [],
-                    candidate_changes: {
-                        add_shifts: [{
-                            id: 'skeleton',
-                            date: mockDateStr,
-                            shift_date: mockDateStr,
-                            start_time: watchStart || '09:00',
-                            end_time: watchEnd || '17:00',
-                            role_id: watchV8RoleId || 'unassigned',
-                            is_training: watchIsTraining || false,
-                            break_minutes: 0,
-                            unpaid_break_minutes: Number(unpaidBreak) || 0,
-                            paid_break_minutes: Number(watchPaidBreak) || 0,
-                            required_qualifications: [],
-                        }],
-                        remove_shifts: [],
-                    },
-                    mode: 'SIMULATED',
-                    operation_type: 'ASSIGN',
-                    stage: 'DRAFT',
-                }] as [V8OrchestratorInput];
-            }
-            // Fetch real employee context (contracts, qualifications, visa flag) from DB
-            const employeeCtx = await fetchV8EmployeeContext(input.employee_id);
 
-            // Fetch declared availability + assigned shifts so R_AVAILABILITY_MATCH can run
-            let availabilityData: V8OrchestratorInput['availability_data'] | undefined;
-            if (input.employee_id && watchShiftDate) {
+            const hasRequired =
+                Boolean(watchStart && watchEnd && watchV8RoleId) &&
+                (isTemplateMode || Boolean(watchEmployeeId && watchShiftDate));
+
+            if (!hasRequired) {
+                const mockDateStr = watchShiftDate ? format(watchShiftDate, 'yyyy-MM-dd') : todayISO();
+                return {
+                    stage: 'assign_preview',
+                    v8StageOverride: 'DRAFT',
+                    changes: [
+                        {
+                            employeeId: '',
+                            gains: [
+                                {
+                                    id: 'skeleton',
+                                    shiftDate: mockDateStr,
+                                    startTime: watchStart || '09:00',
+                                    endTime: watchEnd || '17:00',
+                                    roleId: watchV8RoleId || 'unassigned',
+                                    isTraining: watchIsTraining || false,
+                                    unpaidBreakMinutes: Number(unpaidBreak) || 0,
+                                    paidBreakMinutes: Number(watchPaidBreak) || 0,
+                                },
+                            ],
+                            loses: [],
+                            prefetched: { existingShifts: [] },
+                        },
+                    ],
+                };
+            }
+
+            const shiftDateStr = watchShiftDate
+                ? format(watchShiftDate, 'yyyy-MM-dd')
+                : todayISO();
+            const employeeId = watchEmployeeId ?? '';
+
+            let availabilityData: CheckRequest['changes'][number]['prefetched'] extends infer P
+                ? P extends { availabilityData?: infer A } ? A : undefined
+                : undefined;
+            if (employeeId && watchShiftDate) {
                 try {
-                    const shiftDateStr = format(watchShiftDate, 'yyyy-MM-dd');
-                    const avView = await getAvailabilityView(input.employee_id, shiftDateStr, shiftDateStr);
+                    const avView = await getAvailabilityView(employeeId, shiftDateStr, shiftDateStr);
                     availabilityData = {
                         declared_slots: avView.declaredSlots.map(s => ({
-                            slot_date:  s.slot_date,
+                            slot_date: s.slot_date,
                             start_time: s.start_time,
-                            end_time:   s.end_time,
+                            end_time: s.end_time,
                         })),
                         assigned_shifts: avView.assignedShifts
-                            // Exclude the shift being edited so we don't flag its own slot
                             .filter(s => s.id !== existingShift?.id)
                             .map(s => ({
-                                id:         s.id,
-                                date:       s.shift_date,
+                                id: s.id,
+                                date: s.shift_date,
                                 shift_date: s.shift_date,
                                 start_time: s.start_time,
-                                end_time:   s.end_time,
+                                end_time: s.end_time,
                             })),
                     };
                 } catch {
@@ -797,8 +722,57 @@ export function useShiftFormOrchestrator({
                 }
             }
 
-            return [{ ...input, employee_context: employeeCtx, availability_data: availabilityData }] as [V8OrchestratorInput];
-        }, [buildV2ComplianceInput, watchStart, watchEnd, watchShiftDate, watchV8RoleId, unpaidBreak, watchPaidBreak, existingShift?.id, minShiftHours, isLoadingShifts]),
+            const existingShifts = (employeeExistingShifts || [])
+                .filter((s: any) => {
+                    if (!existingShift?.id) return true;
+                    return s.shift_id !== existingShift.id && s.id !== existingShift.id;
+                })
+                .map((s: any) => ({
+                    id: s.shift_id || s.id || String(Math.random()),
+                    shiftDate: s.shift_date,
+                    startTime: (s.start_time || '').slice(0, 5),
+                    endTime: (s.end_time || '').slice(0, 5),
+                    roleId: s.role_id || watchV8RoleId || '',
+                    userContractId: s.user_contract_id ?? null,
+                    unpaidBreakMinutes: s.unpaid_break_minutes || 0,
+                    paidBreakMinutes: s.paid_break_minutes || 0,
+                    isTraining: s.is_training || false,
+                }));
+
+            return {
+                stage: 'assign_preview',
+                v8StageOverride: 'DRAFT',
+                changes: [
+                    {
+                        employeeId,
+                        gains: [
+                            {
+                                id: existingShift?.id ?? `candidate-${Date.now()}`,
+                                shiftDate: shiftDateStr,
+                                startTime: (watchStart || '').slice(0, 5),
+                                endTime: (watchEnd || '').slice(0, 5),
+                                roleId: watchV8RoleId,
+                                organizationId: resolvedContext.organizationId ?? undefined,
+                                departmentId: resolvedContext.departmentId ?? undefined,
+                                subDepartmentId: resolvedContext.subDepartmentId ?? undefined,
+                                isTraining: watchIsTraining || false,
+                                unpaidBreakMinutes: Number(unpaidBreak) || 0,
+                                paidBreakMinutes: Number(watchPaidBreak) || 0,
+                            },
+                        ],
+                        loses: existingShift?.id ? [existingShift.id] : [],
+                        prefetched: {
+                            existingShifts,
+                            availabilityData,
+                        },
+                    },
+                ],
+            };
+        }, [
+            isLoadingShifts, isTemplateMode, watchEmployeeId, watchStart, watchEnd,
+            watchShiftDate, watchV8RoleId, watchIsTraining, unpaidBreak, watchPaidBreak,
+            employeeExistingShifts, existingShift, resolvedContext,
+        ]),
         stage: 'DRAFT',
     });
 

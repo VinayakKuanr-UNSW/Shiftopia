@@ -4,7 +4,7 @@ import { shiftZone } from '@/modules/core/lib/venue';
 import { processInChunks, DEFAULT_CHUNK_CONCURRENCY } from '../domain/bulk-action-engine';
 import { Shift, isValidUuid, safeUuid, calculateMinutesBetweenTimes } from '../domain/shift.entity';
 import { CreateShiftData, UpdateShiftData } from './shifts.dto';
-import { complianceService } from '../services/compliance.service';
+import { checkCompliance, type Verdict } from '@/modules/compliance';
 import { callRpc, callAuthenticatedRpc, requireUser } from '@/platform/supabase/rpc/client';
 import { shiftsQueries, type PublishCheckRow } from './shifts.queries';
 import { ComplianceError, ComplianceUnavailableError } from '@/platform/supabase/rpc/errors';
@@ -68,9 +68,13 @@ async function readPublishedIds(ids: string[]): Promise<Set<string>> {
 }
 
 /** Why a shift failed its compliance check: the rules it broke, or that it was never checked. */
-function complianceFailureReason(v: { status: string; violations: string[] }): string {
-    if (v.violations.length > 0) return v.violations.join(', ');
-    return v.status === 'unavailable' ? COMPLIANCE_NOT_CHECKED : 'Failed a compliance check (no rule was named).';
+function complianceFailureReason(v: Verdict): string {
+    const violations = v.hits.filter(h => h.tier === 'BLOCKING').map(h => h.message);
+    if (violations.length > 0) return violations.join(', ');
+    if (v.status === 'UNCHECKED') {
+        return COMPLIANCE_NOT_CHECKED;
+    }
+    return 'Failed a compliance check (no rule was named).';
 }
 
 // ============================================================
@@ -189,22 +193,34 @@ export const shiftsCommands = {
                 calculateMinutesBetweenTimes(shiftData.start_time, shiftData.end_time)
                 - (shiftData.unpaid_break_minutes || 0);
 
-            const validation = await complianceService.validateShiftCompliance(
-                shiftData.assigned_employee_id,
-                shiftData.shift_date,
-                shiftData.start_time,
-                shiftData.end_time,
-                netMinutes
-            );
+            const verdict = await checkCompliance({
+                stage: 'create_assigned',
+                changes: [
+                    {
+                        employeeId: shiftData.assigned_employee_id,
+                        gains: [
+                            {
+                                shiftDate: shiftData.shift_date,
+                                startTime: shiftData.start_time,
+                                endTime: shiftData.end_time,
+                                netLengthMinutes: netMinutes,
+                                unpaidBreakMinutes: shiftData.unpaid_break_minutes ?? undefined,
+                            },
+                        ],
+                        loses: [],
+                    },
+                ],
+            });
 
             // An unreachable engine is not a pass: the local fallback sees only
             // past dates and start=end, so saving on it would roster someone
             // nobody checked. Say it was never checked, not that it failed a rule.
-            if (!validation.engineReached || validation.status === 'unavailable') {
+            if (verdict.status === 'UNCHECKED') {
                 throw new ComplianceUnavailableError(undefined, 'sm_create_shift');
             }
-            if (!validation.isValid) {
-                throw new ComplianceError(validation.violations, 'sm_create_shift');
+            if (verdict.status === 'BLOCKING') {
+                const violations = verdict.hits.filter(h => h.tier === 'BLOCKING').map(h => h.message);
+                throw new ComplianceError(violations, 'sm_create_shift');
             }
         }
 
@@ -651,18 +667,28 @@ export const shiftsCommands = {
                 const netMinutes =
                     calculateMinutesBetweenTimes(shift.start_time, shift.end_time)
                     - (shift.unpaid_break_minutes || 0);
-                const validation = await complianceService.validateShiftCompliance(
-                    shift.assigned_employee_id,
-                    shift.shift_date,
-                    shift.start_time,
-                    shift.end_time,
-                    netMinutes,
-                    id,
-                );
-                if (!validation.isValid) {
-                    return { id, pass: false as const, reason: complianceFailureReason(validation) };
+                const verdict = await checkCompliance({
+                    stage: 'publish',
+                    excludeShiftId: id,
+                    changes: [
+                        {
+                            employeeId: shift.assigned_employee_id,
+                            gains: [
+                                {
+                                    shiftDate: shift.shift_date,
+                                    startTime: shift.start_time,
+                                    endTime: shift.end_time,
+                                    netLengthMinutes: netMinutes,
+                                },
+                            ],
+                            loses: [id],
+                        },
+                    ],
+                });
+                if (verdict.status === 'BLOCKING') {
+                    return { id, pass: false as const, reason: complianceFailureReason(verdict) };
                 }
-                if (!validation.engineReached) {
+                if (verdict.status === 'UNCHECKED') {
                     return { id, pass: false as const, reason: COMPLIANCE_NOT_CHECKED };
                 }
                 return { id, pass: true as const, reason: '' };
@@ -990,21 +1016,31 @@ export const shiftsCommands = {
                     calculateMinutesBetweenTimes(shift.start_time, shift.end_time)
                     - (shift.unpaid_break_minutes || 0);
 
-                const validation = await complianceService.validateShiftCompliance(
-                    shift.assigned_employee_id,
-                    shift.shift_date,
-                    shift.start_time,
-                    shift.end_time,
-                    netMinutes,
-                    id,
-                );
+                const verdict = await checkCompliance({
+                    stage: 'publish',
+                    excludeShiftId: id,
+                    changes: [
+                        {
+                            employeeId: shift.assigned_employee_id,
+                            gains: [
+                                {
+                                    shiftDate: shift.shift_date,
+                                    startTime: shift.start_time,
+                                    endTime: shift.end_time,
+                                    netLengthMinutes: netMinutes,
+                                },
+                            ],
+                            loses: [id],
+                        },
+                    ],
+                });
 
-                if (!validation.isValid) {
-                    return { id, category: 'compliance_failed' as const, reason: complianceFailureReason(validation) };
+                if (verdict.status === 'BLOCKING') {
+                    return { id, category: 'compliance_failed' as const, reason: complianceFailureReason(verdict) };
                 }
                 // Same rule as bulkPublishShifts, so the preview never promises a
                 // publish that the write will then refuse.
-                if (!validation.engineReached) {
+                if (verdict.status === 'UNCHECKED') {
                     return { id, category: 'compliance_failed' as const, reason: COMPLIANCE_NOT_CHECKED };
                 }
 

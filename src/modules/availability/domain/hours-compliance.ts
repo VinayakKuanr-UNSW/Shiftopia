@@ -37,7 +37,7 @@ import {
     cycleIndexFor,
     cycleLabel,
     normaliseCycleAnchor,
-} from '@/modules/compliance/ordinary-hours-cycle';
+} from '@/modules/compliance';
 import { calculateMinutesBetweenTimes } from '@/modules/rosters/domain/shift.entity';
 import type {
     RawTeamShift,

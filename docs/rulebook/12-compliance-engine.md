@@ -12,46 +12,49 @@ Ch. 2 §9 presented the compliance engine as a single funnel: every caller → o
 
 **The "legal_hard » coverage » soft » guardrail » cost" lexicographic tiering referenced in earlier project history is real, but it describes the separate Python OR-Tools autoscheduler solver** (`optimizer-service/model_builder.py`), not this TypeScript rule engine — the solver locks each tier at its optimum via CP-SAT lexicographic optimization before considering the next. The one place this terminology appears in the TypeScript layer is a doc comment in `leave-conflict.ts` explaining that `V8_LEAVE_CONFLICT` is BLOCKING "mirroring the solver's legal_hard » coverage tiering" — an analogy, not a shared implementation. Treat these as two independent systems that happen to agree on one design principle (leave/legal constraints always win), not one system.
 
-### 1.2 Six real entry points, three rule sets, inconsistent audit logging
+### 1.2 Single front door (`checkCompliance`), `STAGE_POLICY`, and database enforcement
 
-> **Superseded 2026-10-26 — the database enforces the EBA itself.** `internal.eba_evaluate` (a pure SQL rule core) behind `public.eba_check_assignment` (guarded by `can_view_employee_schedule`) is checked at COMMIT on every shift write by the deferred trigger `trg_shift_eba_compliance` — whichever path wrote the row. The `evaluate-compliance` edge function and its fixed 4-check subset (11h rest, 48h week — house rules, not the EBA) are retired; `auto-assign-bids` calls the RPC, and `auto-approve-swaps` is no longer in the tree. V8 and the SQL core are held to one answer key: `src/modules/compliance/__tests__/eba-parity/scenarios.json` (V8 in CI; `node scripts/gen-eba-parity-sql.mjs` for the database). The table below is the pre-2026-10-26 picture of the *client-side* paths.
+Every application workflow enters compliance through one function — `checkCompliance` (and its pure synchronous variant `checkCompliance.sync` for in-memory callers) exported from `@/modules/compliance`. UI panels import only from `@/modules/compliance/ui`. Both module boundaries (no deep imports of `@/modules/compliance/<path>` from outside, and no `@/modules/rosters` imports from inside `src/modules/compliance/`) are enforced by `src/modules/compliance/__tests__/module-boundary.test.ts`.
+
+Inside the module, `src/modules/compliance/api/stage-policy.ts` (`STAGE_POLICY`) maps each workflow `Stage` to the engine it runs, `src/modules/compliance/context/` loads any missing employee, shift-history, availability, security-role, or jurisdiction facts, and `checkCompliance` returns a unified `Verdict` (`PASS | WARNING | BLOCKING | UNCHECKED`). When the server RPC (`eba_check_assignment`) is unreachable, `checkCompliance` returns `UNCHECKED` (never `PASS`) so neither write paths nor UI previews mistake a local fallback for a compliant check.
+
+At the database layer, `internal.eba_evaluate` (a pure SQL rule core) behind `public.eba_check_assignment` (guarded by `can_view_employee_schedule`) is enforced at COMMIT on every shift write by the deferred trigger `trg_shift_eba_compliance` — whichever path wrote the row. The `evaluate-compliance` edge function and `auto-approve-swaps` worker are retired; `auto-assign-bids` calls `eba_check_assignment`. V8 and the SQL core are held to one answer key: `src/modules/compliance/__tests__/eba-parity/scenarios.json` (V8 in CI; `node scripts/gen-eba-parity-sql.mjs` for the database).
 
 ```mermaid
 graph TB
-    subgraph FullEngine["Full 15-rule ACTIVE_RULES (v8/engine.ts)"]
-        Manual["Manual assign<br/>(assignShift.command.ts)"]
-        BidAccept["Bid accept/winner-select<br/>(OpenBidsView; planning-request.service.ts was deleted 2026-10-28)"]
-        SwapAccept["Swap accept/approve<br/>(swaps.api.ts validateSwapCompliance, x2 — one per party)"]
-        AutoCommit["Autoscheduler commit validation<br/>(bulk-assignment/compliance-evaluator.ts, via V8SwapEngine)"]
-    end
-    subgraph FixedSubset["Fixed 4-check subset: overlap + 48h weekly + 11h rest + qualification (Edge Function evaluate-compliance)"]
-        AutoApproveSwaps["auto-approve-swaps worker"]
-        AutoAssignBids["auto-assign-bids worker"]
-    end
-    subgraph SolverOwn["Own hard/soft/coverage/cost model (Python CP-SAT)"]
-        AutoPropose["Autoscheduler proposal generation<br/>(model_builder.py)"]
-    end
-    Manual --> Result1["runV8Orchestrator → compliance_rejections logged automatically on BLOCKING"]
-    BidAccept --> Result1
-    SwapAccept --> Result1
-    AutoCommit --> Result2["V8SwapEngine wrapper → same 15 rules, NOT logged to compliance_rejections"]
-    AutoApproveSwaps --> Result3["HTTP call, narrow subset, NOT logged to compliance_rejections"]
-    AutoAssignBids --> Result3
+    Callers["All workflows: roster create/edit/publish, templates,<br/>assignment, bidding, trading, AutoScheduler, synthesiser"]
+    FrontDoor["checkCompliance / checkCompliance.sync<br/>(@/modules/compliance — api/checkCompliance.ts)"]
+    Context["context/ (employee-context, input-builder, loader)"]
+    Policy["STAGE_POLICY (api/stage-policy.ts)"]
+
+    Shape["shape/ (employee-free shift shape)"]
+    V8Orch["v8/orchestrator (runV8Orchestrator → compliance_rejections on BLOCKING)"]
+    SwapEng["v8/swap-engine (V8SwapEngine — swap guards + full party/shift facts)"]
+    ServerRpc["engines/server (eba_check_assignment RPC; unreachable → UNCHECKED)"]
+    DbTrigger["DB COMMIT backstop: trg_shift_eba_compliance → internal.eba_evaluate"]
+    PySolver["Python CP-SAT autoscheduler (optimizer-service/model_builder.py)"]
+
+    Callers --> FrontDoor
+    FrontDoor --> Policy
+    FrontDoor --> Context
+    Policy -->|create, edit, template_save, synthesise| Shape
+    Policy -->|assign, assign_preview, bid_preview, bid_award, trade_preview| V8Orch
+    Policy -->|trade_accept, trade_approve, autoschedule_commit| SwapEng
+    Policy -->|create_assigned, publish| ServerRpc
+    ServerRpc --> DbTrigger
+    PySolver -.->|proposals re-checked via autoschedule_commit| FrontDoor
 ```
 
-| Path | Rule set | Writes `compliance_rejections`? |
+| Stage (`STAGE_POLICY`) | Engine | Writes `compliance_rejections`? |
 |---|---|---|
-| Manual assign | Full 15-rule `ACTIVE_RULES` | Yes, automatic |
-| Bid accept / winner-select | Full 15-rule `ACTIVE_RULES` | Yes, automatic |
-| Swap accept/approve | Full 15-rule `ACTIVE_RULES` (×2, one per party) | Yes, automatic |
-| Autoscheduler — commit-time re-validation | Full 15-rule `ACTIVE_RULES` (via `V8SwapEngine`, not the orchestrator) | **No** |
-| Autoscheduler — proposal generation | Separate Python CP-SAT hard/soft/coverage/cost model | No (different system entirely) |
-| `auto-approve-swaps` worker (Swap AutoPilot) | ~~Fixed 4-check subset via Edge Function `evaluate-compliance`~~ — worker no longer in the tree (2026-10-26) | No |
-| `auto-assign-bids` worker (Bid AutoPilot) | The database EBA engine, `eba_check_assignment` (2026-10-26; was the 4-check subset) | No |
-
-**✓ Finding (RESOLVED 2026-10-26 — see the note above):** the Edge Function subset covers roughly 4 of the 15 rules — daily-hours cap, 20-in-28, streak limit, spread-of-hours, split-shift, meal-break, min-engagement, multi-hire eligibility, student-visa, and leave-conflict are **not** enforced on the AutoPilot paths. Both AutoPilot workers' own READMEs explicitly call this out as an accepted v1 gap and warn that if a new BLOCKING rule is ever added to `ACTIVE_RULES`, nothing mechanically propagates it to the deployed Edge Function — no test or CI gate keeps them in sync.
-
-**⚠ Finding (RESOLVED 2026-10-28: deleted in the dead-code sweep; recover from git history if this lineage is revived):** `src/modules/compliance/v8/orchestrator/{batch,bidding,swapping,conflict-resolver}/` implement a genuinely sophisticated global-optimization layer — dependency-graph batch execution, greedy fairness-aware bid selection across all shifts simultaneously, structural swap-conflict resolution, and a resource-contention graph solver with GREEDY/SOLVER/HYBRID strategy selection. **None of it has any caller outside its own package** (confirmed by repo-wide grep) and none of it is re-exported from the module's public `index.ts`. The live bid-accept and swap-accept paths bypass this entirely, calling `runV8Orchestrator` per-employee directly instead. This is real, working, seemingly-tested-in-isolation code with zero production callers — worth confirming with the team whether it's future infrastructure being staged or safe to remove.
+| `create`, `edit`, `template_save` | `shape` (plus optional Layer-1 hard validation) | No (employee-free) |
+| `synthesise` | `shape` + V8 skeleton (`DRAFT`) | No (skeleton) |
+| `create_assigned`, `publish` | `server` (`eba_check_assignment` RPC; unreachable → `UNCHECKED`) | No (DB-side) |
+| `assign`, `assign_preview`, `bid_preview`, `bid_award`, `trade_preview` | `v8` (`runV8Orchestrator`) | Yes, automatic on BLOCKING |
+| `trade_accept`, `trade_approve` | `swap-engine` (`runSwapGuards` + `V8SwapEngine` with full party qualifications, contracts, and shift requirements) | No |
+| `autoschedule_commit` | `swap-engine` (`V8SwapEngine` via `checkCompliance.sync`, with rate-card `thresholds`) | No |
+| AutoScheduler proposal generation | Separate Python CP-SAT model (`optimizer-service/model_builder.py`) | No (different system) |
+| `auto-assign-bids` worker | Database EBA engine (`eba_check_assignment`) | No |
 
 ### 1.3 A global kill switch exists that can silently downgrade every BLOCKING result to WARNING
 
@@ -59,7 +62,7 @@ graph TB
 
 ### 1.4 Adapters are organized by protocol version, not by caller — corrects a Ch. 1 assumption
 
-`src/modules/compliance/v8/adapters/` contains exactly two files, `v1-to-v8.ts` (legacy flat-shape bridge, used by `bulk-engine.ts`) and `v2-to-v8.ts` (the richer orchestrator-shape bridge, used by the live `runV8Orchestrator` path) — not one adapter per calling module as earlier notes assumed. The actual **per-caller, hypothetical-scenario input builders** live at `src/modules/planning/unified/compliance/input-builder.ts`: `buildAssignInput` (manual assign), `buildBidInput` (pure gain — add the candidate shift), and `buildSwapInputs` (builds **two independent one-sided hypotheticals**, one per party — "if I gave up shift X and got shift Y" — evaluated as two separate engine runs and combined afterward via worst-of-two, not a single joint simulation).
+`src/modules/compliance/v8/adapters/` contains exactly two files, `v1-to-v8.ts` (legacy flat-shape bridge, used by `bulk-engine.ts`) and `v2-to-v8.ts` (the richer orchestrator-shape bridge, used by the live `runV8Orchestrator` path) — not one adapter per calling module as earlier notes assumed. The per-caller, hypothetical-scenario input builders live inside the module at `src/modules/compliance/context/input-builder.ts` alongside `employee-context.ts` and `loader.ts`: `buildAssignInput` (manual assign), `buildBidInput` (pure gain — add the candidate shift), `buildSkeletonInput` (synthesiser), and `buildSwapInputs` (builds two independent one-sided hypotheticals, one per party — "if I gave up shift X and got shift Y" — evaluated as two separate engine runs and combined afterward via worst-of-two).
 
 ---
 

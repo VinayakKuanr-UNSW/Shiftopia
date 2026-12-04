@@ -1,7 +1,7 @@
 import { v8Engine, V8Engine } from '../engine';
 import { V8Employee, V8Shift } from '../types';
 import { ComplianceCheckInput, ComplianceCheckResult, ComplianceStatus, ComplianceResult } from '../../types';
-import { fetchV8EmployeeContext } from '../../employee-context';
+import { fetchV8EmployeeContext } from '../../context/employee-context';
 
 /**
  * Adapter: V1 Input -> V8 Engine (Full Mapping)

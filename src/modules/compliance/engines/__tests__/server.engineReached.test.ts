@@ -19,7 +19,7 @@ vi.mock('@/platform/supabase/client', async () => {
     return { supabase: { rpc: async (...a: any[]) => engineRowsFor(await h.invoke(...a)) } };
 });
 
-import { complianceService } from '../compliance.service';
+import { complianceService } from '../server';
 
 const EMP = '11111111-1111-4111-8111-111111111111';
 const FUTURE = '2099-11-20';

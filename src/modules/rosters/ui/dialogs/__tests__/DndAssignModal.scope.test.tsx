@@ -71,7 +71,7 @@ vi.mock('@/modules/availability/state/useAvailabilityMode', () => ({
     },
 }));
 
-vi.mock('@/modules/compliance/ui/useCompliancePanel', () => ({
+vi.mock('@/modules/compliance/ui', () => ({
     useCompliancePanel: () => ({
         run: () => { h.runCalls += 1; },
         state: 'idle',
@@ -79,19 +79,7 @@ vi.mock('@/modules/compliance/ui/useCompliancePanel', () => ({
         canProceed: true,
         hasWarnings: false,
     }),
-}));
-vi.mock('@/modules/compliance/ui/CompliancePanel', () => ({
     CompliancePanel: () => <div data-testid="compliance-panel" />,
-}));
-vi.mock('@/modules/availability/api/availability-view.api', () => ({
-    getAssignedShiftsForAvailability: () => Promise.resolve([]),
-}));
-vi.mock('@/modules/compliance/employee-context', () => ({
-    fetchV8EmployeeContext: () => Promise.resolve({}),
-    fetchEmployeeShiftsV2: () => Promise.resolve([]),
-}));
-vi.mock('@/modules/planning/unified/compliance/input-builder', () => ({
-    buildAssignInput: (x: unknown) => x,
 }));
 vi.mock('@/modules/rosters/domain/availability-check', () => ({
     evaluateShiftAvailabilityFromSlots: () => ({ isWarning: false, message: '' }),

@@ -4,7 +4,7 @@ import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
     AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle
 } from '@/modules/core/ui/primitives/alert-dialog';
-import type { ComplianceResult } from '@/modules/rosters/services/compliance.service';
+import type { ServerComplianceResult as ComplianceResult } from '@/modules/compliance';
 
 interface Props {
     open: boolean;

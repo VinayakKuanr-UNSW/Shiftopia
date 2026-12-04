@@ -57,7 +57,7 @@ import { getLeaveGrossPayInputs } from './leaveGrossPay';
 import { getToilPeriodFacts } from './toilGrossPay';
 import { createRateCardScheduleCache, type RateCardScheduleCache } from './ebaRates.read.api';
 import { resolveCardOn, type RateCardSchedule } from '../../rosters/domain/projections/utils/cost/rate-card-resolver';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { isSecurityRoleName } from '@/modules/compliance';
 import {
   classificationForLevel,
   contractPayTermsOn,

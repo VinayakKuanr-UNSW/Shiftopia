@@ -23,8 +23,7 @@ import { supabase as prodSupabase } from '@/platform/supabase/client';
 import type { AvailabilityOverrideRef, ExistingShiftRef, OptimizerEmployee } from '../types';
 import type { ShiftMeta, EmployeeMeta } from '../optimizer/solution-parser';
 import { isFullTimeEmployee } from '@/modules/core/model/employment.types';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
-import { normaliseCycleAnchor, resolveGoverningCycleWeeks } from '@/modules/compliance/ordinary-hours-cycle';
+import { isSecurityRoleName, normaliseCycleAnchor, resolveGoverningCycleWeeks } from '@/modules/compliance';
 
 // =============================================================================
 // SHARED UTILITIES — pure functions, no I/O

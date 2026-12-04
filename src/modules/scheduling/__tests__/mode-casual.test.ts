@@ -73,9 +73,7 @@ import {
 import type { EmployeeMeta, ShiftMeta } from '../optimizer/solution-parser';
 import { optimizerClient } from '@/modules/scheduling/optimizer/optimizer.client';
 import { fairnessLedgerService } from '@/modules/rosters/services/fairnessLedger.service';
-import { evaluateShiftShape } from '@/modules/compliance/shape';
-import { v8Engine } from '@/modules/compliance/v8/engine';
-import type { V8Employee, V8Shift } from '@/modules/compliance/v8/types';
+import { checkCompliance, type ShiftFacts } from '@/modules/compliance';
 
 const mockOptimize = optimizerClient.optimize as ReturnType<typeof vi.fn>;
 const mockReadLedger = fairnessLedgerService.getStandingsWithStatus as ReturnType<typeof vi.fn>;
@@ -318,52 +316,70 @@ describe('AutoSchedulerController in CASUAL mode', () => {
 });
 
 describe('Casual V8 and Shape Compliance Parity', () => {
-    it('validates casual shape rules against evaluateShiftShape', () => {
+    it('validates casual shape rules through checkCompliance (create stage)', () => {
         // Standard weekday 3h shift passes shape
-        const stdEval = evaluateShiftShape({
-            shift_date: '2026-11-09',
-            start_time: '09:00',
-            end_time: '12:00',
-            unpaid_break_minutes: 0,
-            paid_break_minutes: 0,
-            target_employment_type: 'Casual',
+        const stdEval = checkCompliance.sync({
+            stage: 'create',
+            changes: [{
+                employeeId: '',
+                gains: [{
+                    shiftDate: '2026-11-09',
+                    startTime: '09:00',
+                    endTime: '12:00',
+                    unpaidBreakMinutes: 0,
+                    paidBreakMinutes: 0,
+                    targetEmploymentType: 'Casual',
+                }],
+                loses: [],
+            }],
         });
-        expect(stdEval.hits.filter(v => v.rule_id === 'SHAPE_MIN_ENGAGEMENT')).toHaveLength(0);
+        expect(stdEval.hits.filter(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT')).toHaveLength(0);
 
         // Sub-3h standard weekday shift (2.5h) fails SHAPE_MIN_ENGAGEMENT
-        const shortEval = evaluateShiftShape({
-            shift_date: '2026-11-09',
-            start_time: '09:00',
-            end_time: '11:30',
-            unpaid_break_minutes: 0,
-            paid_break_minutes: 0,
-            target_employment_type: 'Casual',
+        const shortEval = checkCompliance.sync({
+            stage: 'create',
+            changes: [{
+                employeeId: '',
+                gains: [{
+                    shiftDate: '2026-11-09',
+                    startTime: '09:00',
+                    endTime: '11:30',
+                    unpaidBreakMinutes: 0,
+                    paidBreakMinutes: 0,
+                    targetEmploymentType: 'Casual',
+                }],
+                loses: [],
+            }],
         });
-        expect(shortEval.hits.some(v => v.rule_id === 'SHAPE_MIN_ENGAGEMENT')).toBe(true);
+        expect(shortEval.hits.some(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT')).toBe(true);
     });
 
-    it('evaluates casual EBA rules in V8 Engine', () => {
-        const emp: V8Employee = {
-            id: 'cas_v8',
-            name: 'Casual V8 Worker',
-            contract_type: 'CASUAL',
-            contracted_weekly_hours: 0,
+    it('evaluates casual EBA rules through checkCompliance (autoschedule_commit stage)', () => {
+        const candidate: ShiftFacts = {
+            id: 's1',
+            shiftDate: '2026-11-09',
+            startTime: '09:00',
+            endTime: '13:00',
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 15,
         };
 
-        const shifts: V8Shift[] = [
-            {
-                id: 's1',
-                shift_date: '2026-11-09',
-                date: '2026-11-09',
-                start_time: '09:00',
-                end_time: '13:00',
-                unpaid_break_minutes: 0,
-                paid_break_minutes: 15,
-                is_candidate: true,
-            },
-        ];
-
-        const report = v8Engine.evaluate(emp, shifts);
-        expect(report.hits.filter(h => h.status === 'BLOCKING')).toHaveLength(0);
+        const report = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'cas_v8',
+                employeeName: 'Casual V8 Worker',
+                gains: [candidate],
+                loses: [],
+                prefetched: {
+                    existingShifts: [],
+                    employeeProfile: {
+                        contractType: 'CASUAL',
+                        contractedWeeklyHours: 0,
+                    },
+                },
+            }],
+        });
+        expect(report.hits.filter(h => h.tier === 'BLOCKING')).toHaveLength(0);
     });
 });

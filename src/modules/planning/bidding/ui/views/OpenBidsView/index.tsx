@@ -37,11 +37,7 @@ import { Badge } from '@/modules/core/ui/primitives/badge';
 import { Avatar, AvatarFallback } from '@/modules/core/ui/primitives/avatar';
 import { Separator } from '@/modules/core/ui/primitives/separator';
 import { ScrollArea } from '@/modules/core/ui/primitives/scroll-area';
-import { runV8Orchestrator } from '@/modules/compliance/v8';
-import { buildBidInput } from '@/modules/planning/unified/compliance/input-builder';
-import type { V8Hit } from '@/modules/compliance/v8/types';
-import { fetchV8EmployeeContext } from '@/modules/compliance/employee-context';
-import { validateCompliance } from '@/modules/rosters/services/compliance.service';
+import { checkCompliance, type V8Hit } from '@/modules/compliance';
 import { calculateTimeRemaining } from './utils';
 import type { BidToggle, ManagerBidShift, EmployeeBid, ToggleCounts } from './types';
 import { useManagerBidShifts } from './useOpenShifts';
@@ -51,8 +47,13 @@ import { biddingApi } from '@/modules/planning/bidding/api/bidding.api';
 import { ShiftCard } from './ShiftCard';
 import { useTimeTicker } from './useTimeTicker';
 import { getAvailabilitySlots } from '@/modules/availability/api/availability.api';
-import { classifyBuckets, getBucketSummary } from '@/modules/compliance/ui/bucket-map';
-import type { UseCompliancePanelReturn, PanelStatus, PanelResult } from '@/modules/compliance/ui/useCompliancePanel';
+import {
+  classifyBuckets,
+  getBucketSummary,
+  type UseCompliancePanelReturn,
+  type PanelStatus,
+  type PanelResult,
+} from '@/modules/compliance/ui';
 import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 
@@ -135,44 +136,38 @@ export function useBidsCompliancePanel(
       const existingShifts = (existingRaw || [])
         .filter((s: any) => s.id !== expandedShift.id)
         .map((s: any, idx: number) => ({
-          id:                      s.id || `s-${idx}`,
-          date:                    s.shift_date,
-          start_time:              (s.start_time || '').replace(/:\d{2}$/, ''),
-          end_time:                (s.end_time   || '').replace(/:\d{2}$/, ''),
-          role_id:                 '',
-          required_qualifications: [],
-          break_minutes:           s.unpaid_break_minutes || 0,
-          unpaid_break_minutes:    s.unpaid_break_minutes || 0,
+          id:                     s.id || `s-${idx}`,
+          shiftDate:              s.shift_date,
+          startTime:              (s.start_time || '').replace(/:\d{2}$/, ''),
+          endTime:                (s.end_time   || '').replace(/:\d{2}$/, ''),
+          roleId:                 '',
+          requiredQualifications: [] as string[],
+          unpaidBreakMinutes:     s.unpaid_break_minutes || 0,
         }));
 
-      // Fetch real employee context (contracted role_ids, qualifications, visa flag)
-      const employeeCtx = await fetchV8EmployeeContext(selectedBid.employeeId);
-
-      // Build v2 input
-      const v2Input = buildBidInput({
-        employeeId: selectedBid.employeeId,
-        employeeContext: employeeCtx,
-        existingShifts,
-        candidateShift: {
-          id:                      expandedShift.id,
-          date:                    expandedShift.date,
-          shift_date:              expandedShift.date,
-          start_time:              expandedShift.startTime,
-          end_time:                expandedShift.endTime,
-          role_id:                 expandedShift.roleId || '',
-          organization_id:         expandedShift.organizationId,
-          department_id:           expandedShift.departmentId,
-          sub_department_id:       expandedShift.subDepartmentId,
-          required_qualifications: [],
-          break_minutes:           0,
-          unpaid_break_minutes:    expandedShift.unpaidBreak || 0,
-        },
-        stage: 'DRAFT',
+      const v8Verdict = await checkCompliance({
+        stage: 'bid_preview',
+        changes: [{
+          employeeId: selectedBid.employeeId,
+          gains: [{
+            id:                     expandedShift.id,
+            shiftDate:              expandedShift.date,
+            startTime:              expandedShift.startTime,
+            endTime:                expandedShift.endTime,
+            roleId:                 expandedShift.roleId || '',
+            organizationId:         expandedShift.organizationId,
+            departmentId:           expandedShift.departmentId,
+            subDepartmentId:        expandedShift.subDepartmentId,
+            requiredQualifications: [],
+            unpaidBreakMinutes:     expandedShift.unpaidBreak || 0,
+          }],
+          loses: [],
+          prefetched: { existingShifts },
+        }],
       });
 
-      // Run v2 engine
-      const v2Result = runV8Orchestrator(v2Input);
-      const allHits: V8Hit[] = [...(v2Result.hits || [])];
+      const v2Result = v8Verdict.raw?.v8?.[selectedBid.employeeId];
+      const allHits: V8Hit[] = [...(v2Result?.hits || [])];
 
       // Server-side qual/eligibility check → convert to V8Hit
       try {
@@ -182,56 +177,87 @@ export function useBidsCompliancePanel(
         const _dur  = _eMin > _sMin ? _eMin - _sMin : _eMin + 1440 - _sMin;
         const _net  = Math.max(1, _dur - (expandedShift.unpaidBreak || 0));
 
-        const bucketAResult = await validateCompliance({
-          employeeId:       selectedBid.employeeId,
-          shiftDate:        expandedShift.date,
-          startTime:        expandedShift.startTime + ':00',
-          endTime:          expandedShift.endTime   + ':00',
-          netLengthMinutes: _net,
-          shiftId:          expandedShift.id,
-          excludeV8ShiftId:   expandedShift.id,
+        const serverVerdict = await checkCompliance({
+          stage: 'bid_preview',
+          engineOverride: 'server',
+          excludeShiftId: expandedShift.id,
+          changes: [{
+            employeeId: selectedBid.employeeId,
+            gains: [{
+              id:                 expandedShift.id,
+              shiftDate:          expandedShift.date,
+              startTime:          expandedShift.startTime + ':00',
+              endTime:            expandedShift.endTime   + ':00',
+              netLengthMinutes:   _net,
+              unpaidBreakMinutes: expandedShift.unpaidBreak || 0,
+            }],
+            loses: [],
+          }],
         });
+        const bucketAResult = serverVerdict.raw?.server;
 
-        (bucketAResult.qualificationViolations ?? []).forEach((v: any) => {
+        if (serverVerdict.status === 'UNCHECKED' || !bucketAResult) {
           allHits.push({
-            rule_id:         'V8_QUALIFICATIONS',
-            rule_name:       'Qualifications',
-            status:          'BLOCKING',
-            summary:         v.message || 'Missing required qualification.',
-            details:         'Employee must hold all required qualifications.',
-            affected_shifts: [expandedShift.id],
-            blocking:        true,
-          });
-        });
-
-        (bucketAResult.violations || []).filter((v: string) =>
-          v.toLowerCase().includes('contract') || v.toLowerCase().includes('role')
-        ).forEach((v: string) => {
-          allHits.push({
-            rule_id:         'V8_QUALIFICATIONS',
-            rule_name:       'Qualifications',
-            status:          'BLOCKING',
-            summary:         v,
-            details:         'Ensure employee is contracted for the required role.',
-            affected_shifts: [expandedShift.id],
-            blocking:        true,
-          } as V8Hit);
-        });
-
-        (bucketAResult.warnings || []).filter((w: string) =>
-          w.toLowerCase().includes('availability') || w.toLowerCase().includes('locked')
-        ).forEach((w: string) => {
-          allHits.push({
-            rule_id:         'V8_AVAILABILITY_CONFLICT',
-            rule_name:       'Availability Conflict',
+            rule_id:         'SERVER_UNCHECKED',
+            rule_name:       'Server Eligibility Check',
             status:          'WARNING',
-            summary:         w,
-            details:         '',
+            summary:         'Not checked — compliance engine unreachable.',
+            details:         'Server role and qualification eligibility could not be checked. The database still enforces compliance on award.',
             affected_shifts: [expandedShift.id],
             blocking:        false,
           } as V8Hit);
-        });
-      } catch { /* server check optional */ }
+        } else {
+          (bucketAResult.qualificationViolations ?? []).forEach((v: any) => {
+            allHits.push({
+              rule_id:         'V8_QUALIFICATIONS',
+              rule_name:       'Qualifications',
+              status:          'BLOCKING',
+              summary:         v.message || 'Missing required qualification.',
+              details:         'Employee must hold all required qualifications.',
+              affected_shifts: [expandedShift.id],
+              blocking:        true,
+            });
+          });
+
+          (bucketAResult.violations || []).filter((v: string) =>
+            v.toLowerCase().includes('contract') || v.toLowerCase().includes('role')
+          ).forEach((v: string) => {
+            allHits.push({
+              rule_id:         'V8_QUALIFICATIONS',
+              rule_name:       'Qualifications',
+              status:          'BLOCKING',
+              summary:         v,
+              details:         'Ensure employee is contracted for the required role.',
+              affected_shifts: [expandedShift.id],
+              blocking:        true,
+            } as V8Hit);
+          });
+
+          (bucketAResult.warnings || []).filter((w: string) =>
+            w.toLowerCase().includes('availability') || w.toLowerCase().includes('locked')
+          ).forEach((w: string) => {
+            allHits.push({
+              rule_id:         'V8_AVAILABILITY_CONFLICT',
+              rule_name:       'Availability Conflict',
+              status:          'WARNING',
+              summary:         w,
+              details:         '',
+              affected_shifts: [expandedShift.id],
+              blocking:        false,
+            } as V8Hit);
+          });
+        }
+      } catch {
+        allHits.push({
+          rule_id:         'SERVER_UNCHECKED',
+          rule_name:       'Server Eligibility Check',
+          status:          'WARNING',
+          summary:         'Not checked — compliance engine unreachable.',
+          details:         'Server role and qualification eligibility could not be checked. The database still enforces compliance on award.',
+          affected_shifts: [expandedShift.id],
+          blocking:        false,
+        } as V8Hit);
+      }
 
       // Availability check: lightweight inline overlap test against the
       // employee's declared slots for the shift date. The deeper, V8-engine
@@ -277,7 +303,7 @@ export function useBidsCompliancePanel(
         buckets,
         summary,
         evaluatedAt: new Date(),
-        rawResult:   v2Result,
+        rawResult:   v2Result!,
       });
       setStatus('results');
     } catch (e: unknown) {

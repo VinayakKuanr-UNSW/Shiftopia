@@ -107,11 +107,27 @@ vi.mock('../shifts.queries', () => ({
     },
 }));
 
-vi.mock('../../services/compliance.service', () => ({
-    complianceService: {
-        validateShiftCompliance: async () => ({ isValid: true, violations: [] }),
-    },
-}));
+vi.mock('@/modules/compliance', async (importOriginal) => {
+    const orig = await importOriginal<typeof import('@/modules/compliance')>();
+    return {
+        ...orig,
+        checkCompliance: Object.assign(
+            async (req: Parameters<typeof orig.checkCompliance>[0]) => {
+                if (req.stage === 'create' || req.stage === 'edit') {
+                    return orig.checkCompliance(req);
+                }
+                return {
+                    status: 'PASS' as const,
+                    hits: [],
+                    perEmployee: {},
+                    engine: 'server' as const,
+                    raw: { server: { status: 'passed' as const, violations: [], warnings: [], qualificationViolations: [], checksPerformed: [], checksSkipped: [], engineReached: true } },
+                };
+            },
+            { sync: orig.checkCompliance.sync },
+        ),
+    };
+});
 
 import { shiftsCommands } from '../shifts.commands';
 

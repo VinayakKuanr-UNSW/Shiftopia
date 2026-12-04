@@ -28,8 +28,7 @@
  * apply mutation runs before it calls the RPC.
  */
 
-import { evaluateShiftShape, type ShapeHit } from '@/modules/compliance/shape';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { checkCompliance, isSecurityRoleName, type ShapeHit } from '@/modules/compliance';
 import { getShiftDayType } from '@/modules/core/lib/holidays';
 import type { Group, TemplateShift } from './templates.types';
 
@@ -52,25 +51,36 @@ interface TemplateShapeFailure {
 
 /** Evaluate one template shift. Day-typed rules are scoped as described above. */
 export function evaluateTemplateShiftShape(shift: TemplateShift) {
-    return evaluateShiftShape({
-        shift_date:               NO_DATE,
-        start_time:               shift.startTime,
-        end_time:                 shift.endTime,
-        unpaid_break_minutes:     shift.unpaidBreakDuration ?? 0,
-        paid_break_minutes:       shift.paidBreakDuration ?? 0,
-        break_start:              shift.breakStart ?? null,
-        break_end:                shift.breakEnd ?? null,
-        unpaid_breaks:            shift.unpaidBreaks ?? null,
-        target_employment_type:   shift.targetEmploymentType ?? 'Casual',
-        target_requires_flexible: shift.targetRequiresFlexible ?? false,
-        // The role name rides along on the template shift, so Schedule 3 is
-        // resolvable here with no lookup.
-        is_security:              isSecurityRoleName(shift.roleName),
-        // A stated Sunday is checked as one. "Any day" is not treated as Sunday
-        // — see the header. Public holidays are unreachable from a weekday.
-        is_sunday:                shift.dayOfWeek === 0,
-        is_public_holiday:        false,
-    });
+    return checkCompliance.sync({
+        stage: 'template_save',
+        changes: [
+            {
+                employeeId: '',
+                gains: [
+                    {
+                        shiftDate: NO_DATE,
+                        startTime: shift.startTime,
+                        endTime: shift.endTime,
+                        unpaidBreakMinutes: shift.unpaidBreakDuration ?? 0,
+                        paidBreakMinutes: shift.paidBreakDuration ?? 0,
+                        breakStart: shift.breakStart ?? null,
+                        breakEnd: shift.breakEnd ?? null,
+                        unpaidBreaks: shift.unpaidBreaks ?? null,
+                        targetEmploymentType: shift.targetEmploymentType ?? 'Casual',
+                        targetRequiresFlexible: shift.targetRequiresFlexible ?? false,
+                        // The role name rides along on the template shift, so Schedule 3 is
+                        // resolvable here with no lookup.
+                        isSecurity: isSecurityRoleName(shift.roleName),
+                        // A stated Sunday is checked as one. "Any day" is not treated as Sunday
+                        // — see the header. Public holidays are unreachable from a weekday.
+                        isSunday: shift.dayOfWeek === 0,
+                        isPublicHoliday: false,
+                    },
+                ],
+                loses: [],
+            },
+        ],
+    }).raw!.shape!;
 }
 
 /**
@@ -235,22 +245,33 @@ export function validateTemplateApplication(
         if (!isSunday && !isPublicHoliday) continue;
 
         const shift = item.shift;
-        const result = evaluateShiftShape({
-            shift_date:               item.date,
-            start_time:               shift.startTime,
-            end_time:                 shift.endTime,
-            unpaid_break_minutes:     shift.unpaidBreakDuration ?? 0,
-            paid_break_minutes:       shift.paidBreakDuration ?? 0,
-            break_start:              shift.breakStart ?? null,
-            break_end:                shift.breakEnd ?? null,
-            unpaid_breaks:            shift.unpaidBreaks ?? null,
-            target_employment_type:   shift.targetEmploymentType ?? 'Casual',
-            target_requires_flexible: shift.targetRequiresFlexible ?? false,
-            is_security:              isSecurityRoleName(shift.roleName),
-            is_sunday:                isSunday,
-            is_public_holiday:        isPublicHoliday,
-            jurisdiction,
-        });
+        const result = checkCompliance.sync({
+            stage: 'template_save',
+            changes: [
+                {
+                    employeeId: '',
+                    gains: [
+                        {
+                            shiftDate: item.date,
+                            startTime: shift.startTime,
+                            endTime: shift.endTime,
+                            unpaidBreakMinutes: shift.unpaidBreakDuration ?? 0,
+                            paidBreakMinutes: shift.paidBreakDuration ?? 0,
+                            breakStart: shift.breakStart ?? null,
+                            breakEnd: shift.breakEnd ?? null,
+                            unpaidBreaks: shift.unpaidBreaks ?? null,
+                            targetEmploymentType: shift.targetEmploymentType ?? 'Casual',
+                            targetRequiresFlexible: shift.targetRequiresFlexible ?? false,
+                            isSecurity: isSecurityRoleName(shift.roleName),
+                            isSunday,
+                            isPublicHoliday,
+                            jurisdiction,
+                        },
+                    ],
+                    loses: [],
+                },
+            ],
+        }).raw!.shape!;
         if (!result.blocking) continue;
 
         failures.push({

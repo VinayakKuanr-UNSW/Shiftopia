@@ -2,7 +2,7 @@
  * V8 Compliance Engine — Swap Engine Types
  */
 
-import { V8Shift, ContractRecordV2 } from '../types';
+import { V8Shift, ContractRecordV2, QualificationV2 } from '../types';
 
 export type RosterShift = V8Shift;
 
@@ -38,6 +38,8 @@ export interface SwapParty {
     /** The party's active contracts — lets rules find the contract each shift
      *  is worked under (governing-contract.ts). Absent ⇒ person-wide facts. */
     contracts?:                ContractRecordV2[];
+    /** Rich qualification records with expiry dates (V8_QUALIFICATIONS / V8_QUALIFICATION_EXPIRED). */
+    qualifications?:           QualificationV2[];
 }
 
 export interface SwapScenario {
@@ -66,12 +68,16 @@ export interface SwapPartyInput {
     leave_days?:               string[];
     /** EBA Schedule 3 §3 — see V8Employee.is_security_role (audit H-5). */
     is_security_role?:         boolean;
+    /** Raw per-contract employment statuses — feeds V8_EMPLOYMENT_TARGET. */
+    employment_statuses?:      string[];
     /** Salaried employee (outside EBA per cl 2.2). */
     is_salaried?:              boolean;
     pay_basis?:                string | null;
     /** The party's active contracts — lets rules find the contract each shift
      *  is worked under (governing-contract.ts). Absent ⇒ person-wide facts. */
     contracts?:                ContractRecordV2[];
+    /** Rich qualification records with expiry dates (V8_QUALIFICATIONS / V8_QUALIFICATION_EXPIRED). */
+    qualifications?:           QualificationV2[];
 }
 
 export interface SwapEvaluationInput {
@@ -89,6 +95,7 @@ export interface SolverConfig {
     student_visa_enforcement?: boolean;
     public_holiday_dates?:     string[];
     candidate_is_training?:    boolean;
+    enforce_ft_days_off?:      boolean;
     action_type?:              'add' | 'assign' | 'bid' | 'swap';
 }
 

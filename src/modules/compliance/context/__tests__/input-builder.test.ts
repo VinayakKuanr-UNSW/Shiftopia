@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   V8EmployeeContext,
   V8OrchestratorShift,
-} from '@/modules/compliance/v8/orchestrator/types';
+} from '../../v8/orchestrator/types';
 import {
   buildAssignInput,
   buildBidInput,
   buildSkeletonInput,
   buildSwapInputs,
-} from '../../compliance/input-builder';
+} from '../input-builder';
 
 const employeeContext = (
   employeeId: string,

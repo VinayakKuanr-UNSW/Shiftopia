@@ -46,7 +46,7 @@ import { getTodayInTimezone } from '@/modules/core/lib/date.utils';
 import { useMinuteTick } from '@/modules/core/hooks/useMinuteTick';
 import { swapsApi } from '../../api/swaps.api';
 import { shiftsApi } from '@/modules/rosters';
-import { validateCompliance, QualificationViolation } from '@/modules/rosters/services/compliance.service';
+import { checkCompliance, type QualificationViolation } from '@/modules/compliance';
 import { getSwapTimer } from '../swap-timing';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
 import { GROUP_TONE_BOX, groupToneStyle } from '@/modules/shift-groups/domain/palette';
@@ -66,6 +66,7 @@ interface UnifiedSwapModalProps {
 
 interface EligibilityResult {
     eligible: boolean;
+    unchecked?: boolean;
     reasons: string[];
     warnings: string[];
 }
@@ -193,14 +194,22 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
 
             // For each of my shifts, check if I'm eligible to RECEIVE the requester's shift
             const results = await Promise.allSettled(
-                myShifts.map(s => validateCompliance({
-                    employeeId: offererId,
-                    shiftDate: theirShift.shift_date,
-                    startTime: (theirShift.start_time || '00:00').slice(0, 5) + ':00',
-                    endTime: (theirShift.end_time || '00:00').slice(0, 5) + ':00',
-                    netLengthMinutes: calcNetMinutes(theirShift),
-                    shiftId: theirShift.id,
-                    excludeV8ShiftId: s.id, // Exclude the shift I'm giving away
+                myShifts.map(s => checkCompliance({
+                    stage: 'trade_preview',
+                    engineOverride: 'server',
+                    excludeShiftId: s.id, // Exclude the shift I'm giving away
+                    changes: [{
+                        employeeId: offererId,
+                        gains: [{
+                            id: theirShift.id,
+                            shiftDate: theirShift.shift_date,
+                            startTime: (theirShift.start_time || '00:00').slice(0, 5) + ':00',
+                            endTime: (theirShift.end_time || '00:00').slice(0, 5) + ':00',
+                            netLengthMinutes: calcNetMinutes(theirShift),
+                            unpaidBreakMinutes: theirShift.unpaid_break_minutes ?? 0,
+                        }],
+                        loses: [s.id],
+                    }],
                 }))
             );
 
@@ -208,8 +217,9 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                 const result = results[i];
                 // Only casual shifts trade; the database refuses the rest (CASUAL_ONLY).
                 const casualBlock = s.target_employment_type === 'Casual' ? [] : ['Only casual shifts can be traded'];
-                if (result.status === 'fulfilled') {
-                    const qv: QualificationViolation[] = result.value.qualificationViolations;
+                if (result.status === 'fulfilled' && result.value.status !== 'UNCHECKED') {
+                    const serverRes = result.value.raw?.server;
+                    const qv: QualificationViolation[] = serverRes?.qualificationViolations ?? [];
                     const hardBlocks: string[] = [...casualBlock];
                     const softWarnings: string[] = [];
 
@@ -223,8 +233,8 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                     }
 
                     // Availability warnings (NON-BLOCKING)
-                    softWarnings.push(...(result.value.warnings || []));
-                    for (const v of result.value.violations || []) {
+                    softWarnings.push(...(serverRes?.warnings || []));
+                    for (const v of serverRes?.violations || []) {
                         if (v.toLowerCase().includes('overlap')) softWarnings.push('Schedule overlap detected');
                         else if (v.toLowerCase().includes('weekly') || v.toLowerCase().includes('hours')) softWarnings.push('May exceed weekly hours');
                         else if (v.toLowerCase().includes('rest') || v.toLowerCase().includes('fatigue')) softWarnings.push('Fatigue risk');
@@ -232,12 +242,18 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
 
                     newMap.set(s.id, {
                         eligible: hardBlocks.length === 0,
+                        unchecked: false,
                         reasons: hardBlocks,
                         warnings: softWarnings,
                     });
                 } else {
-                    // Edge function unreachable → fail-open (optimistic pass)
-                    newMap.set(s.id, { eligible: casualBlock.length === 0, reasons: casualBlock, warnings: [] });
+                    // Server compliance engine unreachable — never show as verified/compliant.
+                    newMap.set(s.id, {
+                        eligible: casualBlock.length === 0,
+                        unchecked: true,
+                        reasons: casualBlock,
+                        warnings: [],
+                    });
                 }
             });
 
@@ -268,6 +284,7 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
         created: true,
         selection: !!selectedV8ShiftId,
         eligible: selectedV8ShiftId ? (selectedEligibility?.eligible ?? null) : null,
+        unchecked: selectedV8ShiftId ? Boolean(selectedEligibility?.unchecked) : false,
         sent: false,
     };
 
@@ -320,6 +337,7 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
 
                                     const elig = eligibilityMap.get(shift.id);
                                     const isIneligible = elig?.eligible === false;
+                                    const isUnchecked = Boolean(elig?.unchecked);
                                     const hasWarnings = (elig?.warnings?.length || 0) > 0;
 
                                     const isUnavailable = isOfferedHere || isOfferedElsewhere || isLocked;
@@ -332,6 +350,8 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                         <Badge className="text-[11px] h-3.5 px-1 font-black uppercase tracking-widest border-none bg-slate-500/10 text-slate-500">Elsewhere</Badge>
                                     ) : isIneligible ? (
                                         <Badge className="text-[11px] h-3.5 px-1 font-black uppercase tracking-widest border-none bg-amber-500/10 text-amber-500">Ineligible</Badge>
+                                    ) : isUnchecked ? (
+                                        <Badge className="text-[11px] h-3.5 px-1 font-black uppercase tracking-widest border-none bg-amber-500/10 text-amber-400">Not checked</Badge>
                                     ) : hasWarnings ? (
                                         <Badge className="text-[11px] h-3.5 px-1 font-black uppercase tracking-widest border-none bg-amber-500/10 text-amber-400">
                                             <AlertTriangle className="w-2 h-2 mr-0.5 inline" />Warning
@@ -488,8 +508,19 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                             </div>
                                         )}
 
+                                        {/* Server unreachable — not checked */}
+                                        {selectedEligibility.eligible && selectedEligibility.unchecked && (
+                                            <div className="flex items-start gap-3 p-4 rounded-2xl bg-amber-500/5 border border-amber-500/15">
+                                                <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                                                <div>
+                                                    <p className="text-[11px] font-black text-amber-400 mb-0.5">Eligibility not checked</p>
+                                                    <p className="text-[11px] text-amber-400/70 leading-relaxed">Compliance engine unreachable — eligibility could not be verified. Full compliance will still be enforced on acceptance and approval.</p>
+                                                </div>
+                                            </div>
+                                        )}
+
                                         {/* All clear */}
-                                        {selectedEligibility.eligible && selectedEligibility.warnings.length === 0 && (
+                                        {selectedEligibility.eligible && !selectedEligibility.unchecked && selectedEligibility.warnings.length === 0 && (
                                             <div className="flex items-center gap-3 p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/15">
                                                 <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                                                 <p className="text-[11px] font-bold text-emerald-400">Eligible — no conflicts detected</p>
@@ -563,7 +594,7 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                 {([
                                     { id: 'created',    label: 'Market Entry',      icon: Check,       active: timeline.created,    desc: 'Request is live in exchange.' },
                                     { id: 'selection',  label: 'Shift Selection',    icon: Building,    active: timeline.selection,  desc: 'Choose your offer shift.' },
-                                    { id: 'eligible',   label: 'Eligibility Check',  icon: ShieldCheck, active: timeline.eligible === true, desc: timeline.eligible === false ? 'Not eligible for this trade.' : timeline.eligible === true ? 'Eligible — no hard blocks.' : 'Auto-verified on selection.' },
+                                    { id: 'eligible',   label: 'Eligibility Check',  icon: ShieldCheck, active: timeline.eligible === true && !timeline.unchecked, desc: timeline.eligible === false ? 'Not eligible for this trade.' : timeline.unchecked ? 'Not checked — compliance engine unreachable.' : timeline.eligible === true ? 'Eligible — no hard blocks.' : 'Auto-verified on selection.' },
                                     { id: 'sent',       label: 'Proposal Sent',      icon: Send,        active: timeline.sent,       desc: 'Awaiting teammate approval.' },
                                 ] as const).map(item => (
                                     <div key={item.id} className="relative">

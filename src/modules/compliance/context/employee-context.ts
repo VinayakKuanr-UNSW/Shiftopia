@@ -10,13 +10,13 @@
 
 import { supabase } from '@/platform/supabase/client';
 import { format, addDays, subDays, parseISO } from 'date-fns';
-import type { ContractRecordV2, QualificationV2, ContractType } from './v8/types';
-import type { V8EmployeeContext, V8OrchestratorShift } from './v8/orchestrator/types';
-import { isSecurityRoleName } from './security-role';
+import type { ContractRecordV2, QualificationV2, ContractType } from '../v8/types';
+import type { V8EmployeeContext, V8OrchestratorShift } from '../v8/orchestrator/types';
+import { isSecurityRoleName } from '../security-role';
 import {
     normaliseCycleAnchor,
     resolveGoverningCycleWeeks,
-} from './ordinary-hours-cycle';
+} from '../ordinary-hours-cycle';
 
 // =============================================================================
 // SESSION-SCOPED CACHE  (TTL: 5 minutes per entry)

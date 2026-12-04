@@ -59,9 +59,7 @@ import {
 import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { resolveJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 import { fetchOrganizationJurisdictions } from '@/modules/core/lib/organizationJurisdiction';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
-import { v8ConfigFromLoadings } from '@/modules/compliance/v8/swap-engine/constraint-engine';
-import type { SolverConfig } from '@/modules/compliance/v8/swap-engine/types';
+import { isSecurityRoleName, type ComplianceThresholds } from '@/modules/compliance';
 import type {
     OptimizeRequest,
     OptimizeResponse,
@@ -1160,7 +1158,12 @@ async function greedyFallback(
     const dailyCapMins = (isSec: boolean) => cardLoadings
         ? Math.round((isSec ? cardLoadings.securityOrdinaryCapHours : cardLoadings.ordinaryDailyCapHours) * 60)
         : FT_MAX_DAILY_NET_MINUTES;
-    const solverConfig: SolverConfig | undefined = cardLoadings ? v8ConfigFromLoadings(cardLoadings) : undefined;
+    const solverConfig: ComplianceThresholds | undefined = cardLoadings
+        ? {
+            ordinaryDailyCapHours: cardLoadings.ordinaryDailyCapHours,
+            securityOrdinaryCapHours: cardLoadings.securityOrdinaryCapHours,
+        }
+        : undefined;
     // Resolve strategy once here with the same defaults used when building
     // the Python optimizer request (see OptimizeRequest construction below).
     // This ensures the greedy fallback honours UI slider values instead of
@@ -1866,7 +1869,12 @@ export class AutoSchedulerController {
                 );
             }
         }
-        const v8SolverConfig: SolverConfig | undefined = windowCard ? v8ConfigFromLoadings(windowCard.loadings) : undefined;
+        const v8SolverConfig: ComplianceThresholds | undefined = windowCard
+            ? {
+                ordinaryDailyCapHours: windowCard.loadings.ordinaryDailyCapHours,
+                securityOrdinaryCapHours: windowCard.loadings.securityOrdinaryCapHours,
+            }
+            : undefined;
 
         const orgJurisdictions = await fetchOrganizationJurisdictions([
             input.organizationId,
@@ -2804,7 +2812,7 @@ export class AutoSchedulerController {
         constraints: OptimizerConstraints;
         budgetSeconds: number;
         signal?: AbortSignal;
-        solverConfig?: SolverConfig;
+        solverConfig?: ComplianceThresholds;
     }): Promise<ValidatedProposal[]> {
         const {
             proposals, optimizerShifts, optimizerEmployees, inputShifts, inputEmployees,
@@ -2927,7 +2935,7 @@ export class AutoSchedulerController {
         existingRoster: Map<string, ExistingShiftRef[]>,
         employeeMap?: Map<string, EmployeeMeta>,
         validationCtx?: ValidationContextMaps,
-        solverConfig?: SolverConfig,
+        solverConfig?: ComplianceThresholds,
     ): Promise<ValidatedProposal[]> {
         const all: ValidatedProposal[] = [];
 

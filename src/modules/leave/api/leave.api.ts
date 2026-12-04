@@ -18,7 +18,7 @@ import type {
 } from '../model/leave.types';
 import { LEAVE_POLICIES } from '../domain/leave-policy';
 import type { EmployeeUnit } from '../domain/leave-approval';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { isSecurityRoleName } from '@/modules/compliance';
 
 // ── Balances ─────────────────────────────────────────────────────────────────
 

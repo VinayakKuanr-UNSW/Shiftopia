@@ -29,8 +29,8 @@ import {
 } from 'lucide-react';
 
 import type { Shift } from '@/modules/rosters/domain/shift.entity';
-import { parseTimeToMinutes } from '@/modules/compliance/utils';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { parseTimeToMinutes } from '@/modules/rosters/domain/projections/utils/duration';
+import { isSecurityRoleName } from '@/modules/compliance';
 import {
   Dialog,
   DialogContent,

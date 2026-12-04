@@ -42,14 +42,14 @@ import {
 } from 'lucide-react';
 import { Switch } from '@/modules/core/ui/primitives/switch';
 import { Button } from '@/modules/core/ui/primitives/button';
-import { CompliancePanel } from '@/modules/compliance/ui/CompliancePanel';
+import { CompliancePanel } from '@/modules/compliance/ui';
 import { MultiSelect } from './MultiSelect';
 import { TemplateDaySelect, firstTemplateDay } from './TemplateDaySelect';
 import { FIELD_CARD, FIELD_INPUT, FIELD_LABEL } from '@/modules/core/ui/components/PickerField';
 import { SingleSelect } from './SingleSelect';
 import { EmployeeSelect } from './EmployeeSelect';
 import { BreaksEditor } from './BreaksEditor';
-import { isSecurityRoleName } from '@/modules/compliance/security-role';
+import { isSecurityRoleName } from '@/modules/compliance';
 import { isValidUuid } from '@/modules/rosters/domain/shift.entity';
 import { hasFixedSubgroup, OFFICE_SYSTEM_KEY } from '@/modules/rosters/domain/subgroupRules';
 import type { RosterGroupStructure } from '@/modules/rosters/model/roster.types';

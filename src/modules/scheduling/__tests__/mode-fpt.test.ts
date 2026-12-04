@@ -73,9 +73,7 @@ import type { EmployeeMeta, ShiftMeta } from '../optimizer/solution-parser';
 import { optimizerClient } from '@/modules/scheduling/optimizer/optimizer.client';
 import { rosterFetcher } from '@/modules/scheduling/data/roster-fetcher';
 import { fairnessLedgerService } from '@/modules/rosters/services/fairnessLedger.service';
-import { evaluateShiftShape } from '@/modules/compliance/shape';
-import { v8Engine } from '@/modules/compliance/v8/engine';
-import type { V8Employee, V8Shift } from '@/modules/compliance/v8/types';
+import { checkCompliance, type ShiftFacts } from '@/modules/compliance';
 
 const mockOptimize = optimizerClient.optimize as ReturnType<typeof vi.fn>;
 const mockReadLedger = fairnessLedgerService.getStandingsWithStatus as ReturnType<typeof vi.fn>;
@@ -243,182 +241,203 @@ describe('AutoSchedulerController.run({ mode: "FPT" })', () => {
     });
 
     it('enforces cl 35.3(g) 10-consecutive-day cap: 10 days pass, 11th consecutive day triggers V8_STREAK_LIMIT', () => {
-        const emp: V8Employee = {
-            id: 'fpt_streak_emp',
-            name: 'FPT Streak Worker',
-            contract_type: 'FLEXI_PART_TIME',
-            contracted_weekly_hours: 12,
+        const fptProfile = {
+            contractType: 'FLEXI_PART_TIME' as const,
+            contractedWeeklyHours: 12,
         };
 
         const anchor = '2027-06-01'; // Tuesday
         // Build 10 consecutive days of 4h shifts
-        const tenDaysShifts: V8Shift[] = [];
+        const tenDaysShifts: ShiftFacts[] = [];
         for (let i = 0; i < 10; i++) {
             tenDaysShifts.push({
                 id: `shift_d${i}`,
-                date: addDaysISO(anchor, i),
-                shift_date: addDaysISO(anchor, i),
-                start_time: '09:00',
-                end_time: '13:00',
-                unpaid_break_minutes: 0,
-                paid_break_minutes: 0,
-                is_candidate: i === 9,
+                shiftDate: addDaysISO(anchor, i),
+                startTime: '09:00',
+                endTime: '13:00',
+                unpaidBreakMinutes: 0,
+                paidBreakMinutes: 0,
             });
         }
 
         // 10 consecutive days MUST PASS
-        const res10 = v8Engine.evaluate(emp, tenDaysShifts);
-        const streakHits10 = res10.hits.filter(h => h.rule_id === 'V8_STREAK_LIMIT');
+        const res10 = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'fpt_streak_emp',
+                employeeName: 'FPT Streak Worker',
+                gains: [tenDaysShifts[9]],
+                loses: [],
+                prefetched: { existingShifts: tenDaysShifts.slice(0, 9), employeeProfile: fptProfile },
+            }],
+        });
+        const streakHits10 = res10.hits.filter(h => h.ruleId === 'V8_STREAK_LIMIT');
         expect(streakHits10).toHaveLength(0);
 
         // Add 11th consecutive day without a day off -> MUST BLOCK under cl 35.3(g)
-        const elevenDaysShifts: V8Shift[] = [
-            ...tenDaysShifts.map(s => ({ ...s, is_candidate: false })),
-            {
-                id: 'shift_d10',
-                date: addDaysISO(anchor, 10),
-                shift_date: addDaysISO(anchor, 10),
-                start_time: '09:00',
-                end_time: '13:00',
-                unpaid_break_minutes: 0,
-                paid_break_minutes: 0,
-                is_candidate: true,
-            },
-        ];
+        const eleventhShift: ShiftFacts = {
+            id: 'shift_d10',
+            shiftDate: addDaysISO(anchor, 10),
+            startTime: '09:00',
+            endTime: '13:00',
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 0,
+        };
 
-        const res11 = v8Engine.evaluate(emp, elevenDaysShifts);
-        const streakHits11 = res11.hits.filter(h => h.rule_id === 'V8_STREAK_LIMIT');
+        const res11 = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'fpt_streak_emp',
+                employeeName: 'FPT Streak Worker',
+                gains: [eleventhShift],
+                loses: [],
+                prefetched: { existingShifts: tenDaysShifts, employeeProfile: fptProfile },
+            }],
+        });
+        const streakHits11 = res11.hits.filter(h => h.ruleId === 'V8_STREAK_LIMIT');
         expect(streakHits11.length).toBeGreaterThan(0);
-        expect(streakHits11[0].status).toBe('BLOCKING');
+        expect(streakHits11[0].tier).toBe('BLOCKING');
     });
 
     it('enforces cl 12.4(c) minimum engagement tiers on shift shape', () => {
+        const evalShape = (shift: ShiftFacts) =>
+            checkCompliance.sync({ stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
+
         // Training shift on non-event day: 2.0h is valid (cl 12.4(c)(i), cl 35.3(f)(i))
-        const train2h = evaluateShiftShape({
-            shift_date: '2027-06-07',
-            start_time: '09:00',
-            end_time: '11:00',
-            is_training: true,
-            unpaid_break_minutes: 0,
-            paid_break_minutes: 0,
-            target_employment_type: 'PT',
-            target_requires_flexible: true,
+        const train2h = evalShape({
+            shiftDate: '2027-06-07',
+            startTime: '09:00',
+            endTime: '11:00',
+            isTraining: true,
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 0,
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: true,
         });
-        expect(train2h.hits.filter(v => v.status === 'BLOCKING')).toHaveLength(0);
+        expect(train2h.hits.filter(v => v.tier === 'BLOCKING')).toHaveLength(0);
 
         // Training shift under 2.0h (1.5h) fails minimum engagement
-        const train1_5h = evaluateShiftShape({
-            shift_date: '2027-06-07',
-            start_time: '09:00',
-            end_time: '10:30',
-            is_training: true,
-            unpaid_break_minutes: 0,
-            paid_break_minutes: 0,
-            target_employment_type: 'PT',
-            target_requires_flexible: true,
+        const train1_5h = evalShape({
+            shiftDate: '2027-06-07',
+            startTime: '09:00',
+            endTime: '10:30',
+            isTraining: true,
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 0,
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: true,
         });
-        expect(train1_5h.hits.some(v => v.rule_id === 'SHAPE_MIN_ENGAGEMENT')).toBe(true);
+        expect(train1_5h.hits.some(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT')).toBe(true);
 
         // Standard weekday (2027-06-07 is Monday): 3.0h minimum
-        const weekday3h = evaluateShiftShape({
-            shift_date: '2027-06-07',
-            start_time: '09:00',
-            end_time: '12:00',
-            unpaid_break_minutes: 0,
-            paid_break_minutes: 0,
-            target_employment_type: 'PT',
-            target_requires_flexible: true,
+        const weekday3h = evalShape({
+            shiftDate: '2027-06-07',
+            startTime: '09:00',
+            endTime: '12:00',
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 0,
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: true,
         });
-        expect(weekday3h.hits.filter(v => v.status === 'BLOCKING')).toHaveLength(0);
+        expect(weekday3h.hits.filter(v => v.tier === 'BLOCKING')).toHaveLength(0);
 
         // Standard weekday: 2.0h violates 3.0h minimum
-        const weekday2h = evaluateShiftShape({
-            shift_date: '2027-06-07',
-            start_time: '09:00',
-            end_time: '11:00',
-            unpaid_break_minutes: 0,
-            paid_break_minutes: 0,
-            target_employment_type: 'PT',
-            target_requires_flexible: true,
+        const weekday2h = evalShape({
+            shiftDate: '2027-06-07',
+            startTime: '09:00',
+            endTime: '11:00',
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 0,
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: true,
         });
-        expect(weekday2h.hits.some(v => v.rule_id === 'SHAPE_MIN_ENGAGEMENT')).toBe(true);
+        expect(weekday2h.hits.some(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT')).toBe(true);
 
         // Sunday (2027-06-13): 4.0h minimum (cl 12.4(c)(iii), cl 35.3(f)(iii))
-        const sunday4h = evaluateShiftShape({
-            shift_date: '2027-06-13',
-            start_time: '09:00',
-            end_time: '13:00',
-            is_sunday: true,
-            unpaid_break_minutes: 0,
-            paid_break_minutes: 15,
-            target_employment_type: 'PT',
-            target_requires_flexible: true,
+        const sunday4h = evalShape({
+            shiftDate: '2027-06-13',
+            startTime: '09:00',
+            endTime: '13:00',
+            isSunday: true,
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 15,
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: true,
         });
-        expect(sunday4h.hits.filter(v => v.rule_id === 'SHAPE_MIN_ENGAGEMENT')).toHaveLength(0);
+        expect(sunday4h.hits.filter(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT')).toHaveLength(0);
 
         // Sunday: 3.0h violates 4.0h Sunday minimum
-        const sunday3h = evaluateShiftShape({
-            shift_date: '2027-06-13',
-            start_time: '09:00',
-            end_time: '12:00',
-            is_sunday: true,
-            unpaid_break_minutes: 0,
-            paid_break_minutes: 0,
-            target_employment_type: 'PT',
-            target_requires_flexible: true,
+        const sunday3h = evalShape({
+            shiftDate: '2027-06-13',
+            startTime: '09:00',
+            endTime: '12:00',
+            isSunday: true,
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 0,
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: true,
         });
-        expect(sunday3h.hits.some(v => v.rule_id === 'SHAPE_MIN_ENGAGEMENT')).toBe(true);
+        expect(sunday3h.hits.some(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT')).toBe(true);
     });
 
     it('validates 4-week ordinary hours cycle cap (152h) under cl 35.3(e)', () => {
-        const emp: V8Employee = {
-            id: 'fpt_cycle_emp',
-            name: 'FPT Cycle Employee',
-            contract_type: 'FLEXI_PART_TIME',
-            contracted_weekly_hours: 12,
-            ordinary_hours_cycle_weeks: 4,
-            ordinary_hours_cycle_anchor: '2027-06-07',
+        const cycleProfile = {
+            contractType: 'FLEXI_PART_TIME' as const,
+            contractedWeeklyHours: 12,
+            ordinaryHoursCycleWeeks: 4,
+            ordinaryHoursCycleAnchor: '2027-06-07',
         };
 
         // 19 days of 8h = 152h within 4 weeks (152h cap)
-        const shifts152: V8Shift[] = [];
+        const shifts152: ShiftFacts[] = [];
         for (let i = 0; i < 19; i++) {
             const dayOffset = Math.floor(i * 1.4);
             shifts152.push({
                 id: `s_cyc_${i}`,
-                date: addDaysISO('2027-06-07', dayOffset),
-                shift_date: addDaysISO('2027-06-07', dayOffset),
-                start_time: '09:00',
-                end_time: '17:30',
-                unpaid_break_minutes: 30, // 8h net
-                paid_break_minutes: 0,
-                is_candidate: i === 18,
+                shiftDate: addDaysISO('2027-06-07', dayOffset),
+                startTime: '09:00',
+                endTime: '17:30',
+                unpaidBreakMinutes: 30, // 8h net
+                paidBreakMinutes: 0,
             });
         }
 
-        const res152 = v8Engine.evaluate(emp, shifts152);
-        const avgHits152 = res152.hits.filter(h => h.rule_id === 'V8_ORD_HOURS_AVG');
+        const res152 = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'fpt_cycle_emp',
+                employeeName: 'FPT Cycle Employee',
+                gains: [shifts152[18]],
+                loses: [],
+                prefetched: { existingShifts: shifts152.slice(0, 18), employeeProfile: cycleProfile },
+            }],
+        });
+        const avgHits152 = res152.hits.filter(h => h.ruleId === 'V8_ORD_HOURS_AVG');
         expect(avgHits152).toHaveLength(0);
 
         // Add 1 extra 8h shift -> 160h > 152h cap -> MUST BLOCK under V8_ORD_HOURS_AVG
-        const shifts160: V8Shift[] = [
-            ...shifts152.map(s => ({ ...s, is_candidate: false })),
-            {
-                id: 's_cyc_extra',
-                date: addDaysISO('2027-06-07', 27),
-                shift_date: addDaysISO('2027-06-07', 27),
-                start_time: '09:00',
-                end_time: '17:30',
-                unpaid_break_minutes: 30,
-                paid_break_minutes: 0,
-                is_candidate: true,
-            },
-        ];
+        const extraShift: ShiftFacts = {
+            id: 's_cyc_extra',
+            shiftDate: addDaysISO('2027-06-07', 27),
+            startTime: '09:00',
+            endTime: '17:30',
+            unpaidBreakMinutes: 30,
+            paidBreakMinutes: 0,
+        };
 
-        const res160 = v8Engine.evaluate(emp, shifts160);
-        const avgHits160 = res160.hits.filter(h => h.rule_id === 'V8_ORD_HOURS_AVG');
+        const res160 = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'fpt_cycle_emp',
+                employeeName: 'FPT Cycle Employee',
+                gains: [extraShift],
+                loses: [],
+                prefetched: { existingShifts: shifts152, employeeProfile: cycleProfile },
+            }],
+        });
+        const avgHits160 = res160.hits.filter(h => h.ruleId === 'V8_ORD_HOURS_AVG');
         expect(avgHits160.length).toBeGreaterThan(0);
-        expect(avgHits160[0].status).toBe('BLOCKING');
+        expect(avgHits160[0].tier).toBe('BLOCKING');
     });
 
     it('falls back gracefully to greedy fallback in FPT mode with correct daily and streak rules', async () => {

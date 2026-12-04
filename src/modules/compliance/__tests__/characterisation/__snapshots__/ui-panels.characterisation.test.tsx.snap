@@ -1,0 +1,664 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`characterisation: UI compliance panel DOM dumps > ComplianceTabContent: renders identical DOM for fixed PASS and BLOCKING rule results > ComplianceTabContent-BLOCKING 1`] = `
+"<div data-testid="tab-root">
+  <div>
+    <div>
+      <div>
+      <div>
+        <div>
+          <div>
+          <div>
+            <h3>
+              "Compliance Failed"
+            <p>
+              "1 blocking issue prevents saving"
+        <button>
+          "Run Checks"
+      <div>
+        <div>
+          <div>
+          "1"
+          "Blocking"
+        <div>
+          <div>
+          "2"
+          "Passed"
+        <div>
+          <div>
+          "23"
+          "Pending"
+    <div>
+      <div>
+        <h4>
+          "Eligibility"
+        <div>
+      <div>
+        <div>
+          <div>
+            <div>
+              <div>
+              <div>
+                <div>
+                  "Position Contract Match"
+                  <span>
+                    "PASS"
+                  <span>
+                    "SERVER"
+                <div>
+                  "Employee has a matching role contract"
+            <div>
+        <div>
+          <div>
+            <div>
+              <div>
+              <div>
+                <div>
+                  "Qualification Match"
+                  <span>
+                    "PENDING"
+                  <span>
+                    "SERVER"
+                <div>
+                  "Employee must hold all required active skills and licences for this shift."
+            <div>
+              <button>
+                "Run All""
+`;
+
+exports[`characterisation: UI compliance panel DOM dumps > ComplianceTabContent: renders identical DOM for fixed PASS and BLOCKING rule results > ComplianceTabContent-PASS 1`] = `
+"<div data-testid="tab-root">
+  <div>
+    <div>
+      <div>
+      <div>
+        <div>
+          <div>
+          <div>
+            <h3>
+              "Compliance Passed"
+            <p>
+              "Run compliance checks to validate this shift"
+        <button>
+          "Run Checks"
+      <div>
+        <div>
+          <div>
+          "3"
+          "Passed"
+        <div>
+          <div>
+          "23"
+          "Pending"
+    <div>
+      <div>
+        <h4>
+          "Eligibility"
+        <div>
+      <div>
+        <div>
+          <div>
+            <div>
+              <div>
+              <div>
+                <div>
+                  "Position Contract Match"
+                  <span>
+                    "PASS"
+                  <span>
+                    "SERVER"
+                <div>
+                  "Employee has a matching role contract"
+            <div>
+        <div>
+          <div>
+            <div>
+              <div>
+              <div>
+                <div>
+                  "Qualification Match"
+                  <span>
+                    "PENDING"
+                  <span>
+                    "SERVER"
+                <div>
+                  "Employee must hold all required active skills and licences for this shift."
+            <div>
+              <button>
+                "Run All""
+`;
+
+exports[`characterisation: UI compliance panel DOM dumps > DndAssignModal: renders identical compliance panel DOM for PASS and BLOCKING fixtures > DndAssignModal-BLOCKING 1`] = `
+"<div role="dialog">
+  <div>
+    <h2>
+      "Assign Employee"
+    <p>
+      "Review compliance before confirming assignment"
+  <div>
+    <div>
+      <div>
+      <div>
+        <p>
+          "Employee"
+        <p>
+          "Alice Casual"
+    <div>
+      <div>
+      <div>
+        <p>
+          "Role"
+        <p>
+          "Event Attendant"
+    <div>
+      <div>
+      <div>
+        <p>
+          "Date"
+        <p>
+          "Tue, 3 Nov 2026"
+    <div>
+      <div>
+      <div>
+        <p>
+          "Time"
+        <p>
+          "8:00 AM"
+          "–"
+          "12:00 PM"
+  <div>
+    <div>
+      <div>
+        <div>
+          <div>
+            <div>
+            <div>
+              <h3>
+                "Compliance Failed"
+              <p>
+                "1 blocking issue prevent proceeding"
+          <button>
+            "Re-run"
+        <div>
+          <div>
+            <div>
+            "1 Blocking"
+          <div>
+            <div>
+            "21 Passed"
+      <div>
+        <div>
+          <div>
+            <div>
+              <span>
+                "A"
+              <span>
+                "Blockers"
+              <span>
+                "1"
+            <div>
+              <div>
+                <div>
+                  <button>
+                    <div>
+                      <div>
+                        <span>
+                          "R07"
+                        <p>
+                          "At least 10 hours between shifts; 8 by written agreement, and 8 after a multi-hire engagement."
+                      <p>
+                        "Insufficient rest between days (9h)"
+                <div>
+                  <p>
+                    "Only 9h rest between the shift on 2026-11-02 and the shift on 2026-11-03. Minimum required is 10h."
+          <div>
+            <button>
+              <span>
+                <span>
+                  "C"
+                "21"
+                "Passed"
+              <div>
+  <div>
+    <button>
+      "Cancel"
+    <button disabled>
+      "Assign"
+  <button>
+    <span>
+      "Close""
+`;
+
+exports[`characterisation: UI compliance panel DOM dumps > DndAssignModal: renders identical compliance panel DOM for PASS and BLOCKING fixtures > DndAssignModal-PASS 1`] = `
+"<div role="dialog">
+  <div>
+    <h2>
+      "Assign Employee"
+    <p>
+      "Review compliance before confirming assignment"
+  <div>
+    <div>
+      <div>
+      <div>
+        <p>
+          "Employee"
+        <p>
+          "Alice Casual"
+    <div>
+      <div>
+      <div>
+        <p>
+          "Role"
+        <p>
+          "Event Attendant"
+    <div>
+      <div>
+      <div>
+        <p>
+          "Date"
+        <p>
+          "Tue, 3 Nov 2026"
+    <div>
+      <div>
+      <div>
+        <p>
+          "Time"
+        <p>
+          "9:00 AM"
+          "–"
+          "1:00 PM"
+  <div>
+    <div>
+      <div>
+        <div>
+          <div>
+            <div>
+            <div>
+              <h3>
+                "Compliance Passed"
+              <p>
+                "22 rules passed"
+          <button>
+            "Re-run"
+        <div>
+          <div>
+            <div>
+            "22 Passed"
+      <div>
+        <div>
+          <div>
+            <button>
+              <span>
+                <span>
+                  "C"
+                "22"
+                "Passed"
+              <div>
+  <div>
+    <button>
+      "Cancel"
+    <button>
+      "Assign"
+  <button>
+    <span>
+      "Close""
+`;
+
+exports[`characterisation: UI compliance panel DOM dumps > ManagerComplianceApprovalModal: renders identical compliance panel DOM for PASS and BLOCKING swap fixtures > ManagerComplianceApprovalModal-BLOCKING 1`] = `
+"<div role="dialog">
+  <div>
+    <div>
+    <div>
+      <div>
+        <div>
+          <div>
+            <h2>
+              "Compliance Gate"
+          <h1>
+            "Swap Approval Review"
+        <button>
+    <div>
+      <div>
+        <div>
+        <div>
+          <span>
+            <span>
+              "AL"
+          <div>
+            <div>
+              "Alice"
+            <div>
+              "Requester"
+        <div>
+        <div>
+        <div>
+        <div>
+          <span>
+            <span>
+              "BO"
+          <div>
+            <div>
+              "Bob"
+            <div>
+              "Offerer"
+    <div>
+      <div>
+        <button>
+          "Live Analysis"
+        <button>
+          "Acceptance Snapshot"
+          <span>
+            "none"
+    <div>
+      <div>
+        <div>
+          <div>
+            <div>
+              <div>
+                <div>
+                <div>
+                  <h3>
+                    "Compliance Failed"
+                  <p>
+                    "1 blocking issue prevent proceeding"
+              <button>
+                "Re-run"
+            <div>
+              <div>
+                <div>
+                "1 Blocking"
+              <div>
+                <div>
+                "21 Passed"
+          <div>
+            <div>
+              <span>
+                "Rule Check"
+              <span>
+                "Alice"
+              <span>
+                "Bob"
+            <div>
+              <div>
+                <div>
+                  <span>
+                    "A"
+                  <span>
+                    "Blockers"
+                  <span>
+                    "1"
+                <div>
+                  <div>
+                    <div>
+                      <button>
+                        <div>
+                          <div>
+                            <span>
+                              "R07"
+                            <p>
+                              "At least 10 hours between shifts; 8 by written agreement, and 8 after a multi-hire engagement."
+                          <p>
+                            "Insufficient rest between days (9h)"
+                      <div>
+                        <span>
+                          "FAIL"
+                      <div>
+                        <span>
+                          "PASS"
+                    <div>
+                      <p>
+                        "Only 9h rest between the shift on 2026-11-02 and the shift on 2026-11-03. Minimum required is 10h."
+              <div>
+                <button>
+                  <span>
+                    <span>
+                      "C"
+                    "21"
+                    "Passed"
+                  <div>
+    <div>
+      <div>
+      <div>
+        <div>
+          <div>
+            <button>
+              "Reject Instead"
+          <div>
+            <button disabled>
+              "Compliance Failed""
+`;
+
+exports[`characterisation: UI compliance panel DOM dumps > ManagerComplianceApprovalModal: renders identical compliance panel DOM for PASS and BLOCKING swap fixtures > ManagerComplianceApprovalModal-PASS 1`] = `
+"<div role="dialog">
+  <div>
+    <div>
+    <div>
+      <div>
+        <div>
+          <div>
+            <h2>
+              "Compliance Gate"
+          <h1>
+            "Swap Approval Review"
+        <button>
+    <div>
+      <div>
+        <div>
+        <div>
+          <span>
+            <span>
+              "AL"
+          <div>
+            <div>
+              "Alice"
+            <div>
+              "Requester"
+        <div>
+        <div>
+        <div>
+        <div>
+          <span>
+            <span>
+              "BO"
+          <div>
+            <div>
+              "Bob"
+            <div>
+              "Offerer"
+    <div>
+      <div>
+        <button>
+          "Live Analysis"
+        <button>
+          "Acceptance Snapshot"
+          <span>
+            "none"
+    <div>
+      <div>
+        <div>
+          <div>
+            <div>
+              <div>
+                <div>
+                <div>
+                  <h3>
+                    "Compliance Passed"
+                  <p>
+                    "22 rules passed"
+              <button>
+                "Re-run"
+            <div>
+              <div>
+                <div>
+                "22 Passed"
+          <div>
+            <div>
+              <span>
+                "Rule Check"
+              <span>
+                "Alice"
+              <span>
+                "Bob"
+            <div>
+              <div>
+                <button>
+                  <span>
+                    <span>
+                      "C"
+                    "22"
+                    "Passed"
+                  <div>
+    <div>
+      <div>
+      <div>
+        <div>
+          <div>
+            <button>
+              "Reject Instead"
+          <div>
+            <button>
+              "Approve Swap""
+`;
+
+exports[`characterisation: UI compliance panel DOM dumps > OpenBidsView: renders identical compliance panel DOM for PASS, WARNING, and BLOCKING fixtures > OpenBidsView-BLOCKING 1`] = `
+"<div data-testid="bids-panel-root">
+  <div>
+    <div>
+      <div>
+        <div>
+          <div>
+          <div>
+            <h3>
+              "Compliance Failed"
+            <p>
+              "1 blocking issue prevent proceeding"
+        <button>
+          "Re-run"
+      <div>
+        <div>
+          <div>
+          "1 Blocking"
+        <div>
+          <div>
+          "21 Passed"
+    <div>
+      <div>
+        <div>
+          <div>
+            <span>
+              "D"
+            <span>
+              "System"
+            <span>
+              "1"
+          <div>
+            <div>
+              <div>
+                <button>
+                  <div>
+                    <div>
+                      <span>
+                        "R11"
+                      <p>
+                        "The employee must hold every qualification the shift requires."
+                    <p>
+                      "Missing RSA"
+        <div>
+          <button>
+            <span>
+              <span>
+                "C"
+              "21"
+              "Passed"
+            <div>"
+`;
+
+exports[`characterisation: UI compliance panel DOM dumps > OpenBidsView: renders identical compliance panel DOM for PASS, WARNING, and BLOCKING fixtures > OpenBidsView-PASS 1`] = `
+"<div data-testid="bids-panel-root">
+  <div>
+    <div>
+      <div>
+        <div>
+          <div>
+          <div>
+            <h3>
+              "Compliance Passed"
+            <p>
+              "22 rules passed"
+        <button>
+          "Re-run"
+      <div>
+        <div>
+          <div>
+          "22 Passed"
+    <div>
+      <div>
+        <div>
+          <button>
+            <span>
+              <span>
+                "C"
+              "22"
+              "Passed"
+            <div>"
+`;
+
+exports[`characterisation: UI compliance panel DOM dumps > OpenBidsView: renders identical compliance panel DOM for PASS, WARNING, and BLOCKING fixtures > OpenBidsView-WARNING 1`] = `
+"<div data-testid="bids-panel-root">
+  <div>
+    <div>
+      <div>
+        <div>
+          <div>
+          <div>
+            <h3>
+              "Warnings Detected"
+            <p>
+              "1 warning — acknowledge to proceed"
+        <button>
+          "Re-run"
+      <div>
+        <div>
+          <div>
+          "1 Warning"
+        <div>
+          <div>
+          "21 Passed"
+    <div>
+      <div>
+        <div>
+          <div>
+            <span>
+              "B"
+            <span>
+              "Warnings"
+            <span>
+              "1"
+          <div>
+            <div>
+              <div>
+                <button>
+                  <div>
+                    <div>
+                      <span>
+                        "AV"
+                      <p>
+                        "A shift should fall inside the employee’s declared availability and clear of any stated unavailability."
+                    <p>
+                      "Shift falls outside declared availability."
+        <label>
+          <input type="checkbox" checked=false>
+          <div>
+            <p>
+              "Acknowledge Warnings"
+            <p>
+              "I understand the warnings and wish to proceed"
+        <div>
+          <button>
+            <span>
+              <span>
+                "C"
+              "21"
+              "Passed"
+            <div>"
+`;

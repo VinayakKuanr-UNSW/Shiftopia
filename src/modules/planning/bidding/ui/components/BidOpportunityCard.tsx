@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { XCircle, Ban, CheckCircle, Clock, ThumbsUp, Loader2 } from 'lucide-react';
+import { XCircle, Ban, CheckCircle, Clock, ThumbsUp, Loader2, AlertTriangle } from 'lucide-react';
 import { getBiddingClosesAt } from '../utils/bid-participation';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
@@ -67,18 +67,25 @@ export const BidOpportunityCard: React.FC<Props> = ({
 
             {participationStatus === 'not_participated' && (
                 opp.isEligible ? (
-                    <Button
-                        className="w-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-900/20 font-bold h-10 transition-all"
-                        onClick={() => onQuickBid(opp)}
-                        disabled={isPlacingBid}
-                    >
-                        {isPlacingBid && placingBidId === opp.id ? (
-                            <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                        ) : (
-                            <ThumbsUp className="mr-1.5 h-4 w-4" />
+                    <>
+                        {opp.eligibilityUnchecked && (
+                            <div className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-amber-700 dark:text-amber-400 text-[11px] font-medium">
+                                <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Eligibility not checked
+                            </div>
                         )}
-                        {isPlacingBid && placingBidId === opp.id ? 'Placing…' : 'Bid Now'}
-                    </Button>
+                        <Button
+                            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-900/20 font-bold h-10 transition-all"
+                            onClick={() => onQuickBid(opp)}
+                            disabled={isPlacingBid}
+                        >
+                            {isPlacingBid && placingBidId === opp.id ? (
+                                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                            ) : (
+                                <ThumbsUp className="mr-1.5 h-4 w-4" />
+                            )}
+                            {isPlacingBid && placingBidId === opp.id ? 'Placing…' : 'Bid Now'}
+                        </Button>
+                    </>
                 ) : (
                     <TooltipProvider>
                         <Tooltip>
