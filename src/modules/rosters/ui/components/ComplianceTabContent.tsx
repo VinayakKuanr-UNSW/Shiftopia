@@ -146,7 +146,8 @@ export function ComplianceTabContent({
         const passed = results.filter(r => r.status === 'pass').length + (results.length > 0 && hardPassed ? 1 : 0);
         const notRun = rules.filter(r => !ruleResults[r.id]).length
             + SERVER_RULES.filter(r => !ruleResults[r.id]).length;
-        return { blockingFails, warnings, passed, notRun };
+        const hasUnchecked = results.some(r => /not checked/i.test(r.summary ?? ''));
+        return { blockingFails, warnings, passed, notRun, hasUnchecked };
     }, [ruleResults, hardValidation, rules]);
 
     const canProceed = hardValidation.passed &&
@@ -199,8 +200,28 @@ export function ComplianceTabContent({
                             },
                         ],
                     });
-                    const serverResult = serverVerdict.raw!.server!;
+                    const serverResult = serverVerdict.raw?.server;
 
+                    if (serverVerdict.status === 'UNCHECKED' || !serverResult) {
+                        newResults['ROLE_CONTRACT_MATCH'] = {
+                            rule_id: 'ROLE_CONTRACT_MATCH',
+                            rule_name: 'Position Contract Match',
+                            status: 'warning',
+                            summary: 'Not checked — compliance engine unreachable',
+                            details: 'Server compliance engine could not be reached. Role contract eligibility was not checked.',
+                            calculation: { existing_hours: 0, candidate_hours: 0, total_hours: 0, limit: 0 },
+                            blocking: false,
+                        };
+                        newResults['QUALIFICATION_MATCH'] = {
+                            rule_id: 'QUALIFICATION_MATCH',
+                            rule_name: 'Qualification Match',
+                            status: 'warning',
+                            summary: 'Not checked — compliance engine unreachable',
+                            details: 'Server compliance engine could not be reached. Qualification eligibility was not checked.',
+                            calculation: { existing_hours: 0, candidate_hours: 0, total_hours: 0, limit: 0 },
+                            blocking: false,
+                        };
+                    } else {
                     // Authoritative overlap overrides client result
                     if (serverResult.checksPerformed.includes('overlap')) {
                         const hasOverlap = serverResult.violations.some(v => v.toLowerCase().includes('overlap'));
@@ -264,8 +285,26 @@ export function ComplianceTabContent({
                             blocking: true
                         };
                     }
+                    }
                 } catch {
-                    // Server unavailable — client results stand as best-effort
+                    newResults['ROLE_CONTRACT_MATCH'] = {
+                        rule_id: 'ROLE_CONTRACT_MATCH',
+                        rule_name: 'Position Contract Match',
+                        status: 'warning',
+                        summary: 'Not checked — compliance engine unreachable',
+                        details: 'Server compliance engine could not be reached. Role contract eligibility was not checked.',
+                        calculation: { existing_hours: 0, candidate_hours: 0, total_hours: 0, limit: 0 },
+                        blocking: false,
+                    };
+                    newResults['QUALIFICATION_MATCH'] = {
+                        rule_id: 'QUALIFICATION_MATCH',
+                        rule_name: 'Qualification Match',
+                        status: 'warning',
+                        summary: 'Not checked — compliance engine unreachable',
+                        details: 'Server compliance engine could not be reached. Qualification eligibility was not checked.',
+                        calculation: { existing_hours: 0, candidate_hours: 0, total_hours: 0, limit: 0 },
+                        blocking: false,
+                    };
                 }
             }
 
@@ -309,20 +348,24 @@ export function ComplianceTabContent({
                         <div>
                             <h3 className={cn(
                                 "text-[17px] font-black tracking-tight uppercase",
-                                canProceed ? "text-emerald-700 dark:text-emerald-400"
-                                    : summaryStats.blockingFails > 0 ? "text-red-700 dark:text-red-400"
-                                        : "text-foreground"
+                                summaryStats.blockingFails > 0 ? "text-red-700 dark:text-red-400"
+                                    : summaryStats.hasUnchecked ? "text-amber-700 dark:text-amber-400"
+                                        : canProceed ? "text-emerald-700 dark:text-emerald-400"
+                                            : "text-foreground"
                             )}>
-                                {canProceed ? "Compliance Passed"
-                                    : summaryStats.blockingFails > 0 ? "Compliance Failed"
-                                        : "Validation Required"}
+                                {summaryStats.blockingFails > 0 ? "Compliance Failed"
+                                    : summaryStats.hasUnchecked ? "Not Checked"
+                                        : canProceed ? "Compliance Passed"
+                                            : "Validation Required"}
                             </h3>
                             <p className="text-[13px] text-muted-foreground mt-1 font-medium">
                                 {summaryStats.blockingFails > 0
                                     ? `${summaryStats.blockingFails} blocking issue${summaryStats.blockingFails > 1 ? 's' : ''} prevents saving`
-                                    : summaryStats.notRun > 0
-                                        ? "Run compliance checks to validate this shift"
-                                        : "All checks passed successfully"}
+                                    : summaryStats.hasUnchecked
+                                        ? "Server eligibility could not be checked — compliance engine unreachable"
+                                        : summaryStats.notRun > 0
+                                            ? "Run compliance checks to validate this shift"
+                                            : "All checks passed successfully"}
                             </p>
                         </div>
                     </div>

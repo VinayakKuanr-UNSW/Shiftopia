@@ -71,7 +71,7 @@ async function readPublishedIds(ids: string[]): Promise<Set<string>> {
 function complianceFailureReason(v: Verdict): string {
     const violations = v.hits.filter(h => h.tier === 'BLOCKING').map(h => h.message);
     if (violations.length > 0) return violations.join(', ');
-    if (v.status === 'UNCHECKED' || v.raw?.server?.engineReached === false) {
+    if (v.status === 'UNCHECKED') {
         return COMPLIANCE_NOT_CHECKED;
     }
     return 'Failed a compliance check (no rule was named).';
@@ -215,9 +215,7 @@ export const shiftsCommands = {
             // An unreachable engine is not a pass: the local fallback sees only
             // past dates and start=end, so saving on it would roster someone
             // nobody checked. Say it was never checked, not that it failed a rule.
-            const engineReached =
-                verdict.status !== 'UNCHECKED' && verdict.raw?.server?.engineReached !== false;
-            if (!engineReached) {
+            if (verdict.status === 'UNCHECKED') {
                 throw new ComplianceUnavailableError(undefined, 'sm_create_shift');
             }
             if (verdict.status === 'BLOCKING') {
@@ -687,12 +685,10 @@ export const shiftsCommands = {
                         },
                     ],
                 });
-                const engineReached =
-                    verdict.status !== 'UNCHECKED' && verdict.raw?.server?.engineReached !== false;
                 if (verdict.status === 'BLOCKING') {
                     return { id, pass: false as const, reason: complianceFailureReason(verdict) };
                 }
-                if (!engineReached) {
+                if (verdict.status === 'UNCHECKED') {
                     return { id, pass: false as const, reason: COMPLIANCE_NOT_CHECKED };
                 }
                 return { id, pass: true as const, reason: '' };
@@ -1039,14 +1035,12 @@ export const shiftsCommands = {
                     ],
                 });
 
-                const engineReached =
-                    verdict.status !== 'UNCHECKED' && verdict.raw?.server?.engineReached !== false;
                 if (verdict.status === 'BLOCKING') {
                     return { id, category: 'compliance_failed' as const, reason: complianceFailureReason(verdict) };
                 }
                 // Same rule as bulkPublishShifts, so the preview never promises a
                 // publish that the write will then refuse.
-                if (!engineReached) {
+                if (verdict.status === 'UNCHECKED') {
                     return { id, category: 'compliance_failed' as const, reason: COMPLIANCE_NOT_CHECKED };
                 }
 

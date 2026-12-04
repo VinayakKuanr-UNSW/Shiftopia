@@ -125,8 +125,26 @@ export function useComplianceRunner({
                             },
                         ],
                     });
-                    const serverResult = serverVerdict.raw!.server!;
+                    const serverResult = serverVerdict.raw?.server;
 
+                    const markServerRulesUnchecked = () => {
+                        const uncheckedRule = (ruleId: string, name: string): ComplianceResult => ({
+                            rule_id: ruleId,
+                            rule_name: name,
+                            status: 'warning',
+                            summary: 'Not checked — compliance engine unreachable',
+                            details: 'Server compliance engine could not be reached. Eligibility was not checked.',
+                            calculation: { existing_hours: 0, candidate_hours: 0, total_hours: 0, limit: 0 },
+                            blocking: false,
+                        });
+                        newResults['ROLE_CONTRACT_MATCH'] = uncheckedRule('ROLE_CONTRACT_MATCH', 'Role Contract Match');
+                        newResults['QUALIFICATION_MATCH'] = uncheckedRule('QUALIFICATION_MATCH', 'Qualification & Certification');
+                        newResults['QUALIFICATION_EXPIRY'] = uncheckedRule('QUALIFICATION_EXPIRY', 'Qualification Expiry');
+                    };
+
+                    if (serverVerdict.status === 'UNCHECKED' || !serverResult) {
+                        markServerRulesUnchecked();
+                    } else {
                     if (serverResult.checksPerformed.includes('overlap')) {
                         const hasOverlap = serverResult.violations.some(v =>
                             v.toLowerCase().includes('overlap')
@@ -198,8 +216,20 @@ export function useComplianceRunner({
                             blocking: true,
                         };
                     }
-                } catch (err) {
-                    // Server unavailable — keep client-side result as best-effort
+                    }
+                } catch {
+                    const uncheckedRule = (ruleId: string, name: string): ComplianceResult => ({
+                        rule_id: ruleId,
+                        rule_name: name,
+                        status: 'warning',
+                        summary: 'Not checked — compliance engine unreachable',
+                        details: 'Server compliance engine could not be reached. Eligibility was not checked.',
+                        calculation: { existing_hours: 0, candidate_hours: 0, total_hours: 0, limit: 0 },
+                        blocking: false,
+                    });
+                    newResults['ROLE_CONTRACT_MATCH'] = uncheckedRule('ROLE_CONTRACT_MATCH', 'Role Contract Match');
+                    newResults['QUALIFICATION_MATCH'] = uncheckedRule('QUALIFICATION_MATCH', 'Qualification & Certification');
+                    newResults['QUALIFICATION_EXPIRY'] = uncheckedRule('QUALIFICATION_EXPIRY', 'Qualification Expiry');
                 }
             }
 

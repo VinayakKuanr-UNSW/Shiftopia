@@ -29,6 +29,8 @@ export interface ShiftData {
     assignedTo: string | null;
     isEligible: boolean;
     ineligibilityReason?: string;
+    /** True when the server compliance engine was unreachable during eligibility scan. */
+    eligibilityUnchecked?: boolean;
     groupId?: string | null;
     groupType?: string | null;
     biddingWindowOpens?: string | null;

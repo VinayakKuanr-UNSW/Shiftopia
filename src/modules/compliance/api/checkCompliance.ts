@@ -688,10 +688,11 @@ async function runServerPath(request: CheckRequest): Promise<Verdict> {
         })),
     ];
 
-    // Phase 1 Steps 2–5 preserve today's exact status mapping from validateCompliance.
-    // Step 6 flips fallback verdicts (!engineReached) to 'UNCHECKED' with a regression test.
+    // Step 6: "never answered" is never a pass. When the remote engine was not
+    // reached, the local fallback sees only past dates and zero-length shifts,
+    // so the front-door verdict is always UNCHECKED (never PASS).
     let status: VerdictStatus = 'PASS';
-    if (res.status === 'unavailable') status = 'UNCHECKED';
+    if (!engineReached || res.status === 'unavailable') status = 'UNCHECKED';
     else if (res.status === 'violated') status = 'BLOCKING';
     else if (res.status === 'warned') status = 'WARNING';
 

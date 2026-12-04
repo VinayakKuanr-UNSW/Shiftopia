@@ -203,6 +203,21 @@ export function BidComplianceModal({
             : {};
 
         // 2. Server-side checks
+        const markUnchecked = () => {
+            const unchecked = (ruleId: string, name: string): ComplianceResult => ({
+                rule_id: ruleId,
+                rule_name: name,
+                status: 'warning',
+                summary: 'Not checked — compliance engine unreachable',
+                details: 'Server compliance engine could not be reached. Eligibility was not checked.',
+                blocking: false,
+                calculation: { existing_hours: 0, candidate_hours: 0, total_hours: 0, limit: 0 },
+            });
+            newResults['ROLE_CONTRACT_MATCH'] = unchecked('ROLE_CONTRACT_MATCH', 'Role Contract Match');
+            newResults['QUALIFICATION_MATCH'] = unchecked('QUALIFICATION_MATCH', 'Qualification & Certification');
+            newResults['QUALIFICATION_EXPIRY'] = unchecked('QUALIFICATION_EXPIRY', 'Qualification Expiry');
+        };
+
         try {
             const serverVerdict = await checkCompliance({
                 stage: 'bid_preview',
@@ -221,49 +236,51 @@ export function BidComplianceModal({
                 }],
             });
             const serverResult = serverVerdict.raw?.server;
-            if (!serverResult) throw new Error('Missing server compliance payload');
+            if (serverVerdict.status === 'UNCHECKED' || !serverResult) {
+                markUnchecked();
+            } else {
+                // Rules 1–3: update with server results
+                const updateServerRule = (ruleId: string, name: string) => {
+                    const violations = serverResult.qualificationViolations.filter(v => 
+                        ruleId === 'ROLE_CONTRACT_MATCH' ? v.type === 'ROLE_MISMATCH' :
+                        ruleId === 'QUALIFICATION_MATCH' ? (v.type === 'LICENSE_MISSING' || v.type === 'SKILL_MISSING') :
+                        v.type === 'LICENSE_EXPIRED' || v.type === 'SKILL_EXPIRED'
+                    );
 
-            // Rules 1–3: update with server results
-            const updateServerRule = (ruleId: string, name: string) => {
-                const violations = serverResult.qualificationViolations.filter(v => 
-                    ruleId === 'ROLE_CONTRACT_MATCH' ? v.type === 'ROLE_MISMATCH' :
-                    ruleId === 'QUALIFICATION_MATCH' ? (v.type === 'LICENSE_MISSING' || v.type === 'SKILL_MISSING') :
-                    v.type === 'LICENSE_EXPIRED' || v.type === 'SKILL_EXPIRED'
-                );
-
-                newResults[ruleId] = {
-                    rule_id: ruleId,
-                    rule_name: name,
-                    status: violations.length > 0 ? 'fail' : 'pass',
-                    summary: violations.length > 0
-                        ? `${violations.length} issue(s) detected`
-                        : 'Rule passed successfully',
-                    details: violations.length > 0
-                        ? violations.map(v => v.message).join('\n')
-                        : 'Validation confirmed by server.',
-                    blocking: true,
-                    calculation: { existing_hours: 0, candidate_hours: 0, total_hours: 0, limit: 0, violations }
+                    newResults[ruleId] = {
+                        rule_id: ruleId,
+                        rule_name: name,
+                        status: violations.length > 0 ? 'fail' : 'pass',
+                        summary: violations.length > 0
+                            ? `${violations.length} issue(s) detected`
+                            : 'Rule passed successfully',
+                        details: violations.length > 0
+                            ? violations.map(v => v.message).join('\n')
+                            : 'Validation confirmed by server.',
+                        blocking: true,
+                        calculation: { existing_hours: 0, candidate_hours: 0, total_hours: 0, limit: 0, violations }
+                    };
                 };
-            };
 
-            updateServerRule('ROLE_CONTRACT_MATCH', 'Role Contract Match');
-            updateServerRule('QUALIFICATION_MATCH', 'Qualification & Certification');
-            updateServerRule('QUALIFICATION_EXPIRY', 'Qualification Expiry');
+                updateServerRule('ROLE_CONTRACT_MATCH', 'Role Contract Match');
+                updateServerRule('QUALIFICATION_MATCH', 'Qualification & Certification');
+                updateServerRule('QUALIFICATION_EXPIRY', 'Qualification Expiry');
 
-            // Override overlap with server result for accuracy if available
-            if (serverResult.checksPerformed.includes('overlap')) {
-                const hasOverlap = serverResult.violations.some(v => v.toLowerCase().includes('overlap'));
-                newResults['NO_OVERLAP'] = {
-                    ...newResults['NO_OVERLAP']!,
-                    status: hasOverlap ? 'fail' : 'pass',
-                    summary: hasOverlap ? 'Overlap detected by server' : 'No overlap confirmed',
-                    details: hasOverlap ? 'The server confirms this employee is already scheduled during this time.' : 'Server verified schedule availability.',
-                    blocking: true
-                };
+                // Override overlap with server result for accuracy if available
+                if (serverResult.checksPerformed.includes('overlap')) {
+                    const hasOverlap = serverResult.violations.some(v => v.toLowerCase().includes('overlap'));
+                    newResults['NO_OVERLAP'] = {
+                        ...newResults['NO_OVERLAP']!,
+                        status: hasOverlap ? 'fail' : 'pass',
+                        summary: hasOverlap ? 'Overlap detected by server' : 'No overlap confirmed',
+                        details: hasOverlap ? 'The server confirms this employee is already scheduled during this time.' : 'Server verified schedule availability.',
+                        blocking: true
+                    };
+                }
             }
-
         } catch (err) {
             console.error('[BidComplianceModal] Server check failed:', err);
+            markUnchecked();
         }
 
         setRuleResults(newResults);

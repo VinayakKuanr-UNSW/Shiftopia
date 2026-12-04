@@ -196,46 +196,68 @@ export function useBidsCompliancePanel(
         });
         const bucketAResult = serverVerdict.raw?.server;
 
-        (bucketAResult?.qualificationViolations ?? []).forEach((v: any) => {
+        if (serverVerdict.status === 'UNCHECKED' || !bucketAResult) {
           allHits.push({
-            rule_id:         'V8_QUALIFICATIONS',
-            rule_name:       'Qualifications',
-            status:          'BLOCKING',
-            summary:         v.message || 'Missing required qualification.',
-            details:         'Employee must hold all required qualifications.',
-            affected_shifts: [expandedShift.id],
-            blocking:        true,
-          });
-        });
-
-        (bucketAResult?.violations || []).filter((v: string) =>
-          v.toLowerCase().includes('contract') || v.toLowerCase().includes('role')
-        ).forEach((v: string) => {
-          allHits.push({
-            rule_id:         'V8_QUALIFICATIONS',
-            rule_name:       'Qualifications',
-            status:          'BLOCKING',
-            summary:         v,
-            details:         'Ensure employee is contracted for the required role.',
-            affected_shifts: [expandedShift.id],
-            blocking:        true,
-          } as V8Hit);
-        });
-
-        (bucketAResult?.warnings || []).filter((w: string) =>
-          w.toLowerCase().includes('availability') || w.toLowerCase().includes('locked')
-        ).forEach((w: string) => {
-          allHits.push({
-            rule_id:         'V8_AVAILABILITY_CONFLICT',
-            rule_name:       'Availability Conflict',
+            rule_id:         'SERVER_UNCHECKED',
+            rule_name:       'Server Eligibility Check',
             status:          'WARNING',
-            summary:         w,
-            details:         '',
+            summary:         'Not checked — compliance engine unreachable.',
+            details:         'Server role and qualification eligibility could not be checked. The database still enforces compliance on award.',
             affected_shifts: [expandedShift.id],
             blocking:        false,
           } as V8Hit);
-        });
-      } catch { /* server check optional */ }
+        } else {
+          (bucketAResult.qualificationViolations ?? []).forEach((v: any) => {
+            allHits.push({
+              rule_id:         'V8_QUALIFICATIONS',
+              rule_name:       'Qualifications',
+              status:          'BLOCKING',
+              summary:         v.message || 'Missing required qualification.',
+              details:         'Employee must hold all required qualifications.',
+              affected_shifts: [expandedShift.id],
+              blocking:        true,
+            });
+          });
+
+          (bucketAResult.violations || []).filter((v: string) =>
+            v.toLowerCase().includes('contract') || v.toLowerCase().includes('role')
+          ).forEach((v: string) => {
+            allHits.push({
+              rule_id:         'V8_QUALIFICATIONS',
+              rule_name:       'Qualifications',
+              status:          'BLOCKING',
+              summary:         v,
+              details:         'Ensure employee is contracted for the required role.',
+              affected_shifts: [expandedShift.id],
+              blocking:        true,
+            } as V8Hit);
+          });
+
+          (bucketAResult.warnings || []).filter((w: string) =>
+            w.toLowerCase().includes('availability') || w.toLowerCase().includes('locked')
+          ).forEach((w: string) => {
+            allHits.push({
+              rule_id:         'V8_AVAILABILITY_CONFLICT',
+              rule_name:       'Availability Conflict',
+              status:          'WARNING',
+              summary:         w,
+              details:         '',
+              affected_shifts: [expandedShift.id],
+              blocking:        false,
+            } as V8Hit);
+          });
+        }
+      } catch {
+        allHits.push({
+          rule_id:         'SERVER_UNCHECKED',
+          rule_name:       'Server Eligibility Check',
+          status:          'WARNING',
+          summary:         'Not checked — compliance engine unreachable.',
+          details:         'Server role and qualification eligibility could not be checked. The database still enforces compliance on award.',
+          affected_shifts: [expandedShift.id],
+          blocking:        false,
+        } as V8Hit);
+      }
 
       // Availability check: lightweight inline overlap test against the
       // employee's declared slots for the shift date. The deeper, V8-engine

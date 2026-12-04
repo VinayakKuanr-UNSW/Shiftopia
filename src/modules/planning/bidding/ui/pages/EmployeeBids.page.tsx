@@ -154,10 +154,10 @@ const EmployeeBidsPage: React.FC = () => {
     // ========================================================================
     const eligibilityQueryKey = rawAvailableShifts.map(s => s.id).join('|');
 
-    const { data: eligibilityMap = new Map<string, { eligible: boolean; reasons: string[] }>(), isPending: eligibilityPending, isFetching: eligibilityLoading } = useQuery({
+    const { data: eligibilityMap = new Map<string, { eligible: boolean; unchecked?: boolean; reasons: string[] }>(), isPending: eligibilityPending, isFetching: eligibilityLoading } = useQuery({
         queryKey: ['bidEligibilityScan', eligibilityQueryKey, user?.id],
-        queryFn: async (): Promise<Map<string, { eligible: boolean; reasons: string[] }>> => {
-            const newMap = new Map<string, { eligible: boolean; reasons: string[] }>();
+        queryFn: async (): Promise<Map<string, { eligible: boolean; unchecked?: boolean; reasons: string[] }>> => {
+            const newMap = new Map<string, { eligible: boolean; unchecked?: boolean; reasons: string[] }>();
             const results = await Promise.allSettled(
                 rawAvailableShifts.map(s => checkCompliance({
                     stage: 'bid_preview',
@@ -184,7 +184,7 @@ const EmployeeBidsPage: React.FC = () => {
             );
             rawAvailableShifts.forEach((s, i) => {
                 const result = results[i];
-                if (result.status === 'fulfilled') {
+                if (result.status === 'fulfilled' && result.value.status !== 'UNCHECKED') {
                     const serverRes = result.value.raw?.server;
                     const qv: QualificationViolation[] = serverRes?.qualificationViolations || [];
                     const blockingViolations: string[] = serverRes?.violations || [];
@@ -205,13 +205,18 @@ const EmployeeBidsPage: React.FC = () => {
                         }
                         newMap.set(s.id, {
                             eligible: false,
+                            unchecked: false,
                             reasons,
                         });
                     } else {
-                        newMap.set(s.id, { eligible: true, reasons: [] });
+                        newMap.set(s.id, { eligible: true, unchecked: false, reasons: [] });
                     }
                 } else {
-                    newMap.set(s.id, { eligible: true, reasons: [] });
+                    newMap.set(s.id, {
+                        eligible: true,
+                        unchecked: true,
+                        reasons: ['Eligibility not checked — compliance engine unreachable'],
+                    });
                 }
             });
             return newMap;
@@ -293,6 +298,7 @@ const EmployeeBidsPage: React.FC = () => {
                 remunerationLevel: (s.roles as any)?.remuneration_level ? `Level-${(s.roles as any).remuneration_level}` : (s as any).remuneration_levels?.level_name || 'Level-4',
                 assignedTo: s.assigned_employee_id,
                 isEligible: eligibilityMap.get(s.id)?.eligible ?? true,
+                eligibilityUnchecked: eligibilityMap.get(s.id)?.unchecked ?? false,
                 ineligibilityReason: eligibilityMap.get(s.id)?.reasons.join(' · ') ?? undefined,
                 groupType: groupId ?? group,
                 biddingWindowOpens: (s as any).bidding_open_at || null,
@@ -474,6 +480,14 @@ const EmployeeBidsPage: React.FC = () => {
                         loses: [],
                     }],
                 }).then(verdict => {
+                    if (verdict.status === 'UNCHECKED') {
+                        toast({
+                            title: 'Eligibility not checked',
+                            description: 'Compliance engine unreachable — eligibility was not checked.',
+                            variant: 'default',
+                        });
+                        return;
+                    }
                     const result = verdict.raw?.server;
                     if (!result) return;
                     const hasNonEligibilityIssues =
