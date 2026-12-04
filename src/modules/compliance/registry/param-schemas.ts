@@ -35,7 +35,6 @@ export const RULE_PARAM_SCHEMAS = {
         standard_minutes: posInt,
         sunday_minutes: posInt,
         training_minutes: posInt,
-        casual_event_security_minutes: posInt,
     }).strict(),
     SHAPE_MIN_ENGAGEMENT_PH: z.object({
         min_minutes: posInt,
@@ -75,7 +74,6 @@ export const RULE_PARAM_SCHEMAS = {
     V8_EMPLOYMENT_TARGET: emptyParams,
     V8_MIN_REST_GAP: z.object({
         min_minutes: posInt,
-        agreement_min_minutes: posInt,
         multi_hire_min_minutes: posInt,
     }).strict(),
     V8_MAX_DAILY_HOURS: z.object({

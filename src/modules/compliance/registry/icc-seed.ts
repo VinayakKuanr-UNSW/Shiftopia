@@ -1,8 +1,9 @@
 /**
  * ICC Sydney Enterprise Agreement 2025 — Seed Definition (`ICC_SEED`)
  *
- * Built programmatically from the Phase 1 constants so the database seed and
- * the original constants cannot drift by a typo. Consumed by:
+ * The one place ICC's numbers live in the app. They were moved here from the
+ * Phase 1 runtime defaults and rule-file constants, which no longer exist.
+ * Consumed by:
  *   - `scripts/gen-compliance-seed.mjs` (emits SQL seed statements)
  *   - unit / parity / characterisation tests
  *
@@ -10,23 +11,6 @@
  * the database and fail loudly (UNCHECKED) when one is absent.
  */
 
-import { DEFAULT_SHAPE_CONFIG } from '../shape/types';
-import { DEFAULT_V8_CONFIG } from '../v8/types';
-import {
-    MAX_CONSECUTIVE_DAYS_FLEXI_PT,
-    MAX_WORKDAYS_PER_28,
-} from '../v8/rules/consecutive-days';
-import {
-    DAILY_MEAL_BREAK_MIN_MINUTES,
-    DAILY_MEAL_BREAK_THRESHOLD_MINUTES,
-} from '../v8/rules/daily-meal-break';
-import {
-    CASUAL_SECURITY_MIN_ENGAGEMENT_MINUTES,
-    DAILY_SPREAD_LIMIT_MINUTES,
-} from '../v8/rules/daily-spread';
-import { CASUAL_MAX_DAILY_ENGAGEMENTS } from '../v8/rules/max-daily-engagements';
-import { SPLIT_SHIFT_MAX_GAP_MINUTES } from '../v8/rules/split-shift';
-import { MULTI_HIRE_MIN_REST_MINUTES } from '../v8/utils/rest-gap';
 import { RULE_REGISTRY } from './rules';
 import {
     type ComplianceRuleSet,
@@ -103,8 +87,8 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_MAX_DURATION'),
         params: {
-            max_minutes: DEFAULT_SHAPE_CONFIG.max_shift_minutes,
-            security_max_minutes: DEFAULT_SHAPE_CONFIG.security_max_shift_minutes ?? DEFAULT_SHAPE_CONFIG.max_shift_minutes,
+            max_minutes: 720,
+            security_max_minutes: 720,
         },
         citation: 'ICC EBA cl 35.1(d)',
     },
@@ -112,7 +96,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_SPREAD_GUARDRAIL'),
         params: {
-            max_spread_minutes: DEFAULT_SHAPE_CONFIG.max_spread_minutes,
+            max_spread_minutes: 720, // house guideline, not cl 39.2
         },
         citation: 'ICC Sydney scheduling guideline',
     },
@@ -120,7 +104,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_FT_MIN_DAY'),
         params: {
-            min_minutes: DEFAULT_SHAPE_CONFIG.ft_min_ordinary_day_minutes,
+            min_minutes: 456, // 7.6h = 38h / 5
         },
         citation: 'ICC EBA cl 35.1(c)',
     },
@@ -128,10 +112,9 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_MIN_ENGAGEMENT'),
         params: {
-            standard_minutes: DEFAULT_SHAPE_CONFIG.min_engagement_minutes,
-            sunday_minutes: DEFAULT_SHAPE_CONFIG.min_engagement_sunday_minutes,
-            training_minutes: DEFAULT_SHAPE_CONFIG.min_engagement_training_minutes,
-            casual_event_security_minutes: 240, // Sch 3 §5.3(e) — 4h Event Security casual floor
+            standard_minutes: 180,
+            sunday_minutes: 240,
+            training_minutes: 120,
         },
         citation: 'ICC EBA cl 12.4(c)/12.5(c)',
     },
@@ -139,7 +122,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_MIN_ENGAGEMENT_PH'),
         params: {
-            min_minutes: DEFAULT_SHAPE_CONFIG.public_holiday_min_engagement_minutes,
+            min_minutes: 240,
         },
         citation: 'ICC EBA cl 56.2',
     },
@@ -147,7 +130,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_BREAK_WINDOW'),
         params: {
-            increment_minutes: DEFAULT_SHAPE_CONFIG.rest_pause_minutes,
+            increment_minutes: 15,
         },
         citation: 'ICC EBA cl 36.1',
     },
@@ -155,8 +138,8 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_MEAL_BREAK'),
         params: {
-            threshold_minutes: DEFAULT_SHAPE_CONFIG.meal_break_threshold_minutes,
-            min_minutes: DEFAULT_SHAPE_CONFIG.meal_break_min_minutes,
+            threshold_minutes: 300,
+            min_minutes: 30,
         },
         citation: 'ICC EBA cl 36.1',
     },
@@ -164,8 +147,8 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_MEAL_BREAK_CEILING'),
         params: {
-            max_minutes: DEFAULT_SHAPE_CONFIG.meal_break_max_minutes,
-            ft_security_max_minutes: DEFAULT_SHAPE_CONFIG.meal_break_min_minutes,
+            max_minutes: 60,
+            ft_security_max_minutes: 30,
         },
         citation: 'ICC EBA cl 36.1',
     },
@@ -173,7 +156,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_MEAL_BREAK_TIMING'),
         params: {
-            latest_minutes: DEFAULT_SHAPE_CONFIG.meal_break_latest_minutes,
+            latest_minutes: 300,
         },
         citation: 'ICC EBA cl 36.2',
     },
@@ -187,7 +170,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_REST_PAUSE_INCREMENT'),
         params: {
-            increment_minutes: DEFAULT_SHAPE_CONFIG.rest_pause_minutes,
+            increment_minutes: 15,
         },
         citation: 'ICC EBA cl 37.1 / cl 37.2',
     },
@@ -195,8 +178,8 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_REST_PAUSE_1'),
         params: {
-            threshold_minutes: DEFAULT_SHAPE_CONFIG.rest_pause_1_threshold_minutes,
-            duration_minutes: DEFAULT_SHAPE_CONFIG.rest_pause_minutes,
+            threshold_minutes: 240,
+            duration_minutes: 15,
         },
         citation: 'ICC EBA cl 37.1',
     },
@@ -204,8 +187,8 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('SHAPE_REST_PAUSE_2'),
         params: {
-            threshold_minutes: DEFAULT_SHAPE_CONFIG.rest_pause_2_threshold_minutes,
-            total_duration_minutes: DEFAULT_SHAPE_CONFIG.rest_pause_minutes * 2,
+            threshold_minutes: 480,
+            total_duration_minutes: 30,
         },
         citation: 'ICC EBA cl 37.2',
     },
@@ -245,9 +228,8 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_MIN_REST_GAP'),
         params: {
-            min_minutes: DEFAULT_V8_CONFIG.min_rest_gap_minutes,
-            agreement_min_minutes: MULTI_HIRE_MIN_REST_MINUTES,
-            multi_hire_min_minutes: MULTI_HIRE_MIN_REST_MINUTES,
+            min_minutes: 600,
+            multi_hire_min_minutes: 480, // cl 40.3
         },
         citation: 'ICC EBA cl 40.1',
     },
@@ -255,10 +237,8 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_MAX_DAILY_HOURS'),
         params: {
-            max_minutes: Math.round(DEFAULT_V8_CONFIG.max_daily_hours * 60),
-            security_max_minutes: Math.round(
-                (DEFAULT_V8_CONFIG.security_max_daily_hours ?? DEFAULT_V8_CONFIG.max_daily_hours) * 60,
-            ),
+            max_minutes: 720,
+            security_max_minutes: 720,
         },
         citation: 'ICC EBA cl 35.1(d)',
     },
@@ -266,7 +246,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_SPLIT_SHIFT_SPREAD'),
         params: {
-            max_spread_minutes: DAILY_SPREAD_LIMIT_MINUTES,
+            max_spread_minutes: 720,
         },
         citation: 'ICC EBA cl 39.2',
     },
@@ -274,7 +254,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_CASUAL_SECURITY_SPREAD'),
         params: {
-            max_spread_minutes: DAILY_SPREAD_LIMIT_MINUTES,
+            max_spread_minutes: 720,
         },
         citation: 'ICC EBA Sch 3 §5.3(g)',
     },
@@ -282,7 +262,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_CASUAL_SECURITY_ENGAGEMENT'),
         params: {
-            min_minutes: CASUAL_SECURITY_MIN_ENGAGEMENT_MINUTES,
+            min_minutes: 180,
         },
         citation: 'ICC EBA Sch 3 §5.3(g)',
     },
@@ -290,7 +270,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_SPLIT_SHIFT'),
         params: {
-            max_gap_minutes: SPLIT_SHIFT_MAX_GAP_MINUTES,
+            max_gap_minutes: 180,
         },
         citation: 'ICC EBA cl 39.4',
     },
@@ -304,7 +284,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_MAX_DAILY_ENGAGEMENTS'),
         params: {
-            max_engagements: CASUAL_MAX_DAILY_ENGAGEMENTS,
+            max_engagements: 2,
         },
         citation: 'ICC EBA cl 35.4(f)',
     },
@@ -312,8 +292,8 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_DAILY_MEAL_BREAK'),
         params: {
-            threshold_minutes: DAILY_MEAL_BREAK_THRESHOLD_MINUTES,
-            min_minutes: DAILY_MEAL_BREAK_MIN_MINUTES,
+            threshold_minutes: 300,
+            min_minutes: 30,
         },
         citation: 'ICC EBA cl 36.1',
     },
@@ -321,7 +301,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_20_IN_28'),
         params: {
-            max_workdays: MAX_WORKDAYS_PER_28,
+            max_workdays: 20,
             window_days: 28,
         },
         citation: 'ICC EBA cl 35.1(e)',
@@ -330,7 +310,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_STREAK_LIMIT'),
         params: {
-            max_consecutive_days: MAX_CONSECUTIVE_DAYS_FLEXI_PT,
+            max_consecutive_days: 10,
         },
         citation: 'ICC EBA cl 35.3(g)',
     },
@@ -338,7 +318,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_STUDENT_VISA_LIMIT'),
         params: {
-            max_hours: DEFAULT_V8_CONFIG.student_visa_fortnightly_limit,
+            max_hours: 48,
             window_days: 14,
         },
         citation: 'Migration Act 1958 (Cth), visa condition 8105',
@@ -347,10 +327,10 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_ORD_HOURS_AVG'),
         params: {
-            cycle_weeks: DEFAULT_V8_CONFIG.ord_avg_cycle_weeks,
-            weekly_limit_hours: DEFAULT_V8_CONFIG.ord_avg_weekly_limit,
-            security_cycle_weeks: DEFAULT_V8_CONFIG.security_ord_avg_cycle_weeks,
-            security_weekly_limit_hours: DEFAULT_V8_CONFIG.security_ord_avg_weekly_limit,
+            cycle_weeks: 4,
+            weekly_limit_hours: 38,
+            security_cycle_weeks: 8,
+            security_weekly_limit_hours: 42, // 38 ordinary + 4 reasonable additional
         },
         citation: 'ICC EBA cl 35',
     },
@@ -374,7 +354,7 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         enabled: true,
         tier: ruleTier('V8_FT_DAYS_OFF'),
         params: {
-            enforce: DEFAULT_V8_CONFIG.enforce_ft_days_off,
+            enforce: false,
             pair_length_days: 2,
             min_observable_window_days: 14,
         },
