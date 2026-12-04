@@ -30,6 +30,46 @@
 --
 -- Requires 20261204140000_compliance_rule_sets.sql.
 
+-- Every SQL engine refuses a rule set it cannot honour yet: one whose rules it
+-- reads are absent, disabled, or on another tier. One pass finds the first such
+-- rule; the per-rule helpers then raise the precise error for it.
+CREATE OR REPLACE FUNCTION internal.compliance_require_rules(
+    p_rules    jsonb,
+    p_blocking text[],
+    p_warning  text[] DEFAULT '{}'
+)
+RETURNS void
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+    v_rule text;
+BEGIN
+    SELECT g.id INTO v_rule
+      FROM unnest(p_blocking || p_warning) WITH ORDINALITY g(id, n)
+     WHERE (p_rules -> g.id ->> 'enabled') IS DISTINCT FROM 'true'
+        OR (p_rules -> g.id ->> 'tier')
+           IS DISTINCT FROM (CASE WHEN g.id = ANY (p_warning) THEN 'WARNING' ELSE 'BLOCKING' END)
+     ORDER BY g.n
+     LIMIT 1;
+
+    IF v_rule IS NULL THEN
+        RETURN;
+    END IF;
+    IF NOT internal.compliance_rule_enabled(p_rules, v_rule) THEN
+        RAISE EXCEPTION 'Compliance rule set disables %; disabling a rule is not supported yet', v_rule
+            USING ERRCODE = '0A000';
+    END IF;
+    PERFORM internal.compliance_rule_tier(p_rules, v_rule);
+    RAISE EXCEPTION 'Compliance rule set changes the tier of %; changing a rule''s tier is not supported yet', v_rule
+        USING ERRCODE = '0A000';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION internal.compliance_require_rules(jsonb, text[], text[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION internal.compliance_require_rules(jsonb, text[], text[]) TO authenticated, service_role;
+
 DROP FUNCTION internal.eba_evaluate(jsonb, jsonb);
 
 CREATE FUNCTION internal.eba_evaluate(p_facts jsonb, p_shifts jsonb, p_params jsonb DEFAULT NULL)
@@ -55,7 +95,6 @@ DECLARE
     v_cycle_hours numeric;
     -- The rule set, and the numbers this function reads from it.
     v_rules        jsonb;
-    v_rule         text;
     v_rest_req     integer;
     v_rest_multi   integer;
     v_daily_max    integer;
@@ -81,21 +120,11 @@ BEGIN
                         internal.compliance_rule_set_for(NULLIF(p_facts->>'organization_id', '')::uuid, v_cand.shift_date));
 
     -- Phase 2 reads parameters and citations only; refuse what it cannot honour.
-    FOREACH v_rule IN ARRAY ARRAY['V8_NO_OVERLAP', 'V8_MIN_REST_GAP', 'V8_MAX_DAILY_HOURS', 'V8_MAX_DAILY_ENGAGEMENTS',
-                                  'V8_SPLIT_SHIFT_SPREAD', 'V8_SPLIT_SHIFT', 'V8_CASUAL_SECURITY_SPREAD',
-                                  'V8_CASUAL_SECURITY_ENGAGEMENT', 'V8_DAILY_MEAL_BREAK', 'V8_20_IN_28',
-                                  'V8_STREAK_LIMIT', 'V8_STUDENT_VISA_LIMIT', 'V8_ORD_HOURS_AVG']
-    LOOP
-        IF NOT internal.compliance_rule_enabled(v_rules, v_rule) THEN
-            RAISE EXCEPTION 'Compliance rule set disables %; disabling a rule is not supported yet', v_rule
-                USING ERRCODE = '0A000';
-        END IF;
-        IF internal.compliance_rule_tier(v_rules, v_rule)
-           <> (CASE WHEN v_rule = 'V8_SPLIT_SHIFT' THEN 'WARNING' ELSE 'BLOCKING' END) THEN
-            RAISE EXCEPTION 'Compliance rule set changes the tier of %; changing a rule''s tier is not supported yet', v_rule
-                USING ERRCODE = '0A000';
-        END IF;
-    END LOOP;
+    PERFORM internal.compliance_require_rules(v_rules,
+        ARRAY['V8_NO_OVERLAP', 'V8_MIN_REST_GAP', 'V8_MAX_DAILY_HOURS', 'V8_MAX_DAILY_ENGAGEMENTS',
+              'V8_SPLIT_SHIFT_SPREAD', 'V8_CASUAL_SECURITY_SPREAD', 'V8_CASUAL_SECURITY_ENGAGEMENT',
+              'V8_DAILY_MEAL_BREAK', 'V8_20_IN_28', 'V8_STREAK_LIMIT', 'V8_STUDENT_VISA_LIMIT', 'V8_ORD_HOURS_AVG'],
+        ARRAY['V8_SPLIT_SHIFT']);
 
     v_rest_req     := internal.compliance_rule_param_int(v_rules, 'V8_MIN_REST_GAP',
                                                          CASE WHEN v_rest_8h THEN 'agreement_min_minutes' ELSE 'min_minutes' END);

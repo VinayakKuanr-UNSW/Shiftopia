@@ -13,10 +13,10 @@ const requiredMinEngagementMinutes = (input: Parameters<typeof requiredMinEngage
 /**
  * The DAY-TYPED backstop must agree with the shape layer — in both directions.
  *
- * `db-backstop-parity.test.ts` guards the eight rules carried as CHECK
- * constraints, where the requirement is only "never STRICTER than the
- * application": a CHECK sees one row, cannot resolve a role name and cannot
- * read a calendar, so where it cannot see it must accept.
+ * `db-backstop-parity.test.ts` guards the rules carried by the row guard
+ * `fn_shift_shape_guard` (once CHECK constraints), where the requirement is only
+ * "never STRICTER than the application": it sees one row, does not resolve a
+ * role and does not read a calendar, so where it cannot see it must accept.
  *
  * `trg_shift_shape_3_day_typed` is different, and the difference is why this is
  * a separate file. A trigger CAN do a subquery — it resolves Schedule 3 from
@@ -31,8 +31,15 @@ const requiredMinEngagementMinutes = (input: Parameters<typeof requiredMinEngage
  * source can. Same technique as `solver-threshold-parity.test.ts`.
  */
 
+/** Where the trigger and its column list were created. */
 const MIGRATION = '20260819120000_shift_shape_day_typed_backstop.sql';
 const raw = readMigrationFile(MIGRATION);
+
+/**
+ * Where the predicate now lives: compliance Phase 2 gave it the organization's
+ * rule set, so its thresholds are parameters rather than ICC's four hours.
+ */
+const PREDICATE_MIGRATION = '20261204160000_shift_shape_guard_reads_rule_set.sql';
 
 /**
  * The migration with `--` comments stripped.
@@ -43,12 +50,14 @@ const raw = readMigrationFile(MIGRATION);
  * This file is heavily commented and names every rule it handles in prose, so
  * a naive match would succeed on a migration that implemented none of them.
  */
-const sql = raw.replace(/--.*$/gm, '');
+const strip = (text: string) => text.replace(/--.*$/gm, '');
+const sql = strip(raw);
 
 /** Body of the shared predicate function, comments already stripped. */
 const predicate = (() => {
-    const m = /CREATE OR REPLACE FUNCTION public\.shift_day_typed_shortfall\(([\s\S]*?)\n\$\$;/.exec(sql);
-    expect(m, `shift_day_typed_shortfall is not defined in ${MIGRATION}`).not.toBeNull();
+    const m = /CREATE FUNCTION public\.shift_day_typed_shortfall\(([\s\S]*?)\n\$function\$;/
+        .exec(strip(readMigrationFile(PREDICATE_MIGRATION)));
+    expect(m, `shift_day_typed_shortfall is not defined in ${PREDICATE_MIGRATION}`).not.toBeNull();
     return m![1];
 })();
 
@@ -70,7 +79,7 @@ describe('the day-typed backstop carries exactly the rules the CHECK backstop co
         // someone ever "simplifies" this into a constraint it silently stops
         // being able to read the calendar.
         expect(sql).toMatch(/CREATE TRIGGER trg_shift_shape_3_day_typed/);
-        expect(sql).toMatch(/public\.shift_day_typed_shortfall[\s\S]*?\bSTABLE\b/);
+        expect(predicate).toMatch(/^[^)]*p_rules jsonb\)\s*RETURNS text\s*LANGUAGE plpgsql\s*STABLE\b/);
     });
 
     it('fires after the trigger that resolves target_employment_type', () => {
@@ -96,16 +105,21 @@ describe('the day-typed backstop carries exactly the rules the CHECK backstop co
     });
 });
 
-describe('the SQL thresholds equal the ones the application uses', () => {
-    it('uses cl 56.2’s four hours for public holidays', () => {
-        expect(ICC_SHAPE_CONFIG.public_holiday_min_engagement_minutes).toBe(240);
-        expect(predicate).toContain('v_is_ph AND v_net < 240');
+describe('the SQL thresholds are the parameters the application uses', () => {
+    it('reads the public-holiday minimum from the set (cl 56.2 in ICC’s)', () => {
+        expect(predicate).toContain("v_ph_min     := internal.compliance_rule_param_int(p_rules, 'SHAPE_MIN_ENGAGEMENT_PH', 'min_minutes')");
+        expect(predicate).toContain('v_is_ph AND v_net < v_ph_min');
     });
 
-    it('uses the same four hours for the Sunday tier', () => {
+    it('reads the Sunday minimum from the set, the parameter the TS tier uses', () => {
         const { requiredMins } = requiredMinEngagementMinutes({ target: 'Casual', isSunday: true });
-        expect(requiredMins).toBe(240);
-        expect(predicate).toContain('v_net < 240');
+        expect(requiredMins).toBe(ICC_SHAPE_CONFIG.min_engagement_sunday_minutes);
+        expect(predicate).toContain("v_sunday_min := internal.compliance_rule_param_int(p_rules, 'SHAPE_MIN_ENGAGEMENT', 'sunday_minutes')");
+        expect(predicate).toContain('v_net < v_sunday_min');
+    });
+
+    it('carries no ICC number', () => {
+        expect(predicate).not.toMatch(/\b240\b/);
     });
 
     it('exempts full-time from both limbs, as evaluate.ts does', () => {
