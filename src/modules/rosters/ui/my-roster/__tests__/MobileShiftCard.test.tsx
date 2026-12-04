@@ -59,4 +59,19 @@ describe('MobileShiftCard — compacted layout matching template_shifts', () => 
     await user.keyboard('{Enter}');
     expect(onClick).toHaveBeenCalledTimes(2);
   });
+
+  it('marks a shift held in a trade (S6/S7), and nothing otherwise', () => {
+    const { rerender } = render(
+      <MobileShiftCard shiftData={{ ...sampleShiftData, shift: { ...sampleShiftData.shift, trading_status: 'TradeRequested' } }} />,
+    );
+    expect(screen.getByText('Swap requested')).toBeInTheDocument();
+
+    rerender(
+      <MobileShiftCard shiftData={{ ...sampleShiftData, shift: { ...sampleShiftData.shift, trading_status: 'TradeAccepted' } }} />,
+    );
+    expect(screen.getByText('Swap awaiting approval')).toBeInTheDocument();
+
+    rerender(<MobileShiftCard shiftData={sampleShiftData} />);
+    expect(screen.queryByText(/^Swap /)).not.toBeInTheDocument();
+  });
 });

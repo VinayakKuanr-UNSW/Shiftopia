@@ -1,0 +1,71 @@
+{
+  "$comment": "Executable form of docs/rulebook/attendance-rules.md. All numbers are MINUTES relative to the scheduled start (so DST cannot move them). The TS engine (Phase 3) and the SQL mirrors (Phase 4) must both reproduce every `expect`. Defaults: lifecycle Published, assigned true, cancelled false. clockIn/clockOut are offsets from start; null = no punch.",
+  "constants": {
+    "graceMin": 7.5,
+    "checkInWindowMin": 60,
+    "autoClockOutMin": 750,
+    "urgentMin": 1440,
+    "durationMin": 450
+  },
+  "rules": [
+    "PL-1", "PL-2", "PL-4", "PL-5",
+    "AR-1", "AR-2", "AR-3", "AR-4", "AR-5", "AR-6", "AR-7",
+    "DP-1", "DP-2", "DP-3", "DP-4", "DP-5", "DP-6",
+    "FN-1", "FN-2", "FN-3"
+  ],
+  "cases": [
+    { "id": "pl1-standard-24h01m", "rule": "PL-1", "now": -1441, "expect": { "lane": "Standard", "arrival": "Scheduled", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "pl2-urgent-exactly-24h", "rule": "PL-2", "now": -1440, "expect": { "lane": "Urgent", "arrival": "Scheduled", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "pl2-urgent-just-over-4h", "rule": "PL-2", "now": -241, "expect": { "lane": "Urgent", "arrival": "Scheduled", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "pl2-urgent-exactly-4h", "rule": "PL-2", "now": -240, "expect": { "lane": "Urgent", "arrival": "Scheduled", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "pl2-urgent-1m-before", "rule": "PL-2", "now": -61, "expect": { "lane": "Urgent", "arrival": "Scheduled", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "pl2-urgent-published-on-bidding-unassigned", "rule": "PL-2", "shift": { "lifecycle": "Published", "assigned": false }, "now": -1000, "expect": { "lane": "Urgent", "arrival": null, "departure": null, "finished": false, "reviewable": false } },
+    { "id": "pl4-draft-unassigned-before-start-shows-nothing", "rule": "PL-4", "shift": { "lifecycle": "Draft", "assigned": false }, "now": -300, "expect": { "lane": null, "arrival": null, "departure": null, "finished": false, "reviewable": false, "excluded": false } },
+    { "id": "pl4-draft-assigned-before-start-shows-nothing", "rule": "PL-4", "shift": { "lifecycle": "Draft", "assigned": true }, "now": -200, "expect": { "lane": null, "arrival": null, "departure": null, "finished": false, "reviewable": false, "excluded": false } },
+
+    { "id": "pl4-draft-unassigned-at-start-is-dead", "rule": "PL-4", "shift": { "lifecycle": "Draft", "assigned": false }, "now": 0, "expect": { "lane": null, "arrival": null, "departure": null, "finished": false, "reviewable": false, "excluded": true } },
+    { "id": "pl4-draft-assigned-at-start-is-dead", "rule": "PL-4", "shift": { "lifecycle": "Draft", "assigned": true }, "now": 0, "expect": { "lane": null, "arrival": null, "departure": null, "finished": false, "reviewable": false, "excluded": true } },
+    { "id": "pl5-assigned-draft-past-end-is-not-no-show", "rule": "PL-5", "shift": { "lifecycle": "Draft", "assigned": true }, "now": 500, "expect": { "lane": null, "arrival": null, "departure": null, "finished": false, "reviewable": false, "excluded": true } },
+
+    { "id": "ar1-scheduled-90m-before", "rule": "AR-1", "now": -90, "expect": { "lane": "Urgent", "arrival": "Scheduled", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar2-awaiting-window-opens-at-minus-60", "rule": "AR-2", "now": -60, "expect": { "lane": "Urgent", "arrival": "Awaiting Check-In", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar2-awaiting-at-start", "rule": "AR-2", "now": 0, "expect": { "lane": "Live", "arrival": "Awaiting Check-In", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar2-awaiting-exactly-plus-7.5", "rule": "AR-2", "now": 7.5, "expect": { "lane": "Live", "arrival": "Awaiting Check-In", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar3-missing-just-after-plus-7.5", "rule": "AR-3", "now": 7.51, "expect": { "lane": "Live", "arrival": "Missing", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar3-missing-1m-before-end", "rule": "AR-3", "now": 449, "expect": { "lane": "Live", "arrival": "Missing", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar4-no-show-exactly-at-end", "rule": "AR-4", "now": 450, "expect": { "lane": "Closed", "arrival": "No Show", "departure": null, "finished": true, "reviewable": true } },
+    { "id": "ar4-no-show-after-end", "rule": "AR-4", "now": 451, "expect": { "lane": "Closed", "arrival": "No Show", "departure": null, "finished": true, "reviewable": true } },
+
+    { "id": "ar5-early-in-just-over-grace", "rule": "AR-5", "clockIn": -7.51, "now": -6.51, "expect": { "lane": "Live", "arrival": "Early In", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar6-on-time-in-exactly-minus-7.5", "rule": "AR-6", "clockIn": -7.5, "now": -6.5, "expect": { "lane": "Live", "arrival": "On Time In", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar6-on-time-in-at-start", "rule": "AR-6", "clockIn": 0, "now": 1, "expect": { "lane": "Live", "arrival": "On Time In", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar6-on-time-in-exactly-plus-7.5", "rule": "AR-6", "clockIn": 7.5, "now": 8.5, "expect": { "lane": "Live", "arrival": "On Time In", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar7-late-in-just-over-grace", "rule": "AR-7", "clockIn": 7.51, "now": 8.51, "expect": { "lane": "Live", "arrival": "Late In", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "ar7-late-in-1h", "rule": "AR-7", "clockIn": 60, "now": 61, "expect": { "lane": "Live", "arrival": "Late In", "departure": null, "finished": false, "reviewable": false } },
+
+    { "id": "dp1-early-out-just-over-grace", "rule": "DP-1", "clockIn": 0, "clockOut": 442.49, "now": 443.49, "expect": { "lane": "Closed", "arrival": "On Time In", "departure": "Early Out", "finished": true, "reviewable": true } },
+    { "id": "dp1-early-out-halfway", "rule": "DP-1", "clockIn": 0, "clockOut": 240, "now": 241, "expect": { "lane": "Closed", "arrival": "On Time In", "departure": "Early Out", "finished": true, "reviewable": true } },
+    { "id": "dp2-on-time-out-exactly-minus-7.5", "rule": "DP-2", "clockIn": 0, "clockOut": 442.5, "now": 443.5, "expect": { "lane": "Closed", "arrival": "On Time In", "departure": "On Time Out", "finished": true, "reviewable": true } },
+    { "id": "dp2-on-time-out-at-end", "rule": "DP-2", "clockIn": 0, "clockOut": 450, "now": 451, "expect": { "lane": "Closed", "arrival": "On Time In", "departure": "On Time Out", "finished": true, "reviewable": true } },
+    { "id": "dp2-on-time-out-exactly-plus-7.5", "rule": "DP-2", "clockIn": 0, "clockOut": 457.5, "now": 458.5, "expect": { "lane": "Closed", "arrival": "On Time In", "departure": "On Time Out", "finished": true, "reviewable": true } },
+    { "id": "dp3-late-out-just-over-grace", "rule": "DP-3", "clockIn": 0, "clockOut": 457.51, "now": 458.51, "expect": { "lane": "Closed", "arrival": "On Time In", "departure": "Late Out", "finished": true, "reviewable": true } },
+
+    { "id": "dp4-mid-shift-no-departure", "rule": "DP-4", "clockIn": 0, "now": 225, "expect": { "lane": "Live", "arrival": "On Time In", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "dp4-at-end-no-departure-yet", "rule": "DP-4", "clockIn": 0, "now": 450, "expect": { "lane": "Live", "arrival": "On Time In", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "dp4-exactly-end-plus-7.5-still-none", "rule": "DP-4", "clockIn": 0, "now": 457.5, "expect": { "lane": "Live", "arrival": "On Time In", "departure": null, "finished": false, "reviewable": false } },
+
+    { "id": "dp5-overtime-just-after-end-plus-7.5", "rule": "DP-5", "clockIn": 0, "now": 457.51, "expect": { "lane": "Live", "arrival": "On Time In", "departure": "Working Overtime", "finished": false, "reviewable": false } },
+    { "id": "dp5-overtime-1m-before-auto-close", "rule": "DP-5", "clockIn": 0, "now": 749, "expect": { "lane": "Live", "arrival": "On Time In", "departure": "Working Overtime", "finished": false, "reviewable": false } },
+
+    { "id": "dp6-auto-clock-out-on-time-arrival", "rule": "DP-6", "clockIn": 0, "now": 750, "expect": { "lane": "Closed", "arrival": "On Time In", "departure": "Auto Clock-Out", "finished": true, "reviewable": true } },
+    { "id": "dp6-late-arrival-gets-full-12.5h-before", "rule": "DP-6", "clockIn": 60, "now": 809, "expect": { "lane": "Live", "arrival": "Late In", "departure": "Working Overtime", "finished": false, "reviewable": false } },
+    { "id": "dp6-late-arrival-auto-clock-out-at-clockin-plus-12.5h", "rule": "DP-6", "clockIn": 60, "now": 810, "expect": { "lane": "Closed", "arrival": "Late In", "departure": "Auto Clock-Out", "finished": true, "reviewable": true } },
+    { "id": "dp6-early-arrival-anchored-at-start-before", "rule": "DP-6", "clockIn": -30, "now": 749, "expect": { "lane": "Live", "arrival": "Early In", "departure": "Working Overtime", "finished": false, "reviewable": false } },
+    { "id": "dp6-early-arrival-auto-clock-out-at-start-plus-12.5h", "rule": "DP-6", "clockIn": -30, "now": 750, "expect": { "lane": "Closed", "arrival": "Early In", "departure": "Auto Clock-Out", "finished": true, "reviewable": true } },
+
+    { "id": "fn1-clocked-in-past-end-is-not-finished", "rule": "FN-1", "clockIn": 0, "now": 600, "expect": { "lane": "Live", "arrival": "On Time In", "departure": "Working Overtime", "finished": false, "reviewable": false } },
+    { "id": "fn2-cancelled-is-closed-not-reviewable", "rule": "FN-2", "shift": { "cancelled": true }, "now": -100, "expect": { "lane": "Closed", "arrival": null, "departure": null, "finished": true, "reviewable": false } },
+    { "id": "fn3-missing-is-not-reviewable", "rule": "FN-3", "now": 100, "expect": { "lane": "Live", "arrival": "Missing", "departure": null, "finished": false, "reviewable": false } },
+    { "id": "fn3-awaiting-is-not-reviewable", "rule": "FN-3", "now": 5, "expect": { "lane": "Live", "arrival": "Awaiting Check-In", "departure": null, "finished": false, "reviewable": false } }
+  ]
+}

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useAuth } from '@/platform/auth/useAuth';
 import MyRosterCalendar from '@/modules/rosters/ui/my-roster/MyRosterCalendar';
 import { MyOffersModal } from '@/modules/rosters/ui/my-roster/MyOffersModal';
+import { CancelledShiftsNotice } from '@/modules/rosters/ui/my-roster/CancelledShiftsNotice';
 import { useMyRoster } from '@/modules/rosters';
 import { usePendingOfferCount, useMyOffers } from '@/modules/rosters/state/useRosterShifts';
 import { CalendarDays, Info, Mail } from 'lucide-react';
@@ -131,6 +132,8 @@ const MyRosterPage: React.FC = () => {
           />
         }
       />
+
+      <CancelledShiftsNotice employeeId={user.id} />
 
       {/* ── BODY (Calendar) ── */}
       <div className="flex-1 min-h-0 overflow-hidden">

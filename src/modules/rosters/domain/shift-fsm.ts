@@ -71,7 +71,7 @@ export const FSM_STATE_META: Record<ShiftStateID, ShiftFSMStateInfo> = {
  * Why a shift was cancelled (shifts.kickoff_cancel_code; docs/design/shift-trading/03-bidding-fsm.md B-D10).
  * System-coded cancellations at kickoff (A, B, C, D) or manager manual cancellation (E).
  */
-export type KickoffCancelCode = 'A' | 'B' | 'C' | 'D' | 'E';
+export type KickoffCancelCode = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 
 export const KICKOFF_CANCEL_REASONS: Record<KickoffCancelCode, string> = {
     A: 'Offer ignored until the shift started',
@@ -79,16 +79,22 @@ export const KICKOFF_CANCEL_REASONS: Record<KickoffCancelCode, string> = {
     C: 'Draft+Unassigned never published',
     D: 'Draft+Assigned never published',
     E: 'Published shift manually cancelled',
+    F: 'Employee on approved leave',
 };
+
+/** The codes whose note says more than the label does, so it is shown too. */
+const CODES_WITH_NOTE: ReadonlySet<string> = new Set(['E', 'F']);
 
 /**
  * "B — Bidding found no winner", or null when the code is absent or unknown.
- * For E the manager's required note follows: "E — Published shift manually cancelled: <note>".
+ * E and F carry a note as well: for E the manager's required reason, for F which
+ * leave it was — "F — Employee on approved leave: Employee on approved annual
+ * leave, 7 Nov 2026".
  */
 export function describeKickoffCancel(code: string | null | undefined, note?: string | null): string | null {
     if (!code || !(code in KICKOFF_CANCEL_REASONS)) return null;
     const label = `${code} — ${KICKOFF_CANCEL_REASONS[code as KickoffCancelCode]}`;
-    return code === 'E' && note?.trim() ? `${label}: ${note.trim()}` : label;
+    return CODES_WITH_NOTE.has(code) && note?.trim() ? `${label}: ${note.trim()}` : label;
 }
 
 /** Hex colours for the Tailwind tokens above — for inline-styled badges/rows. */

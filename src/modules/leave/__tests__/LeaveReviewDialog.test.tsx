@@ -12,7 +12,6 @@ const api = vi.hoisted(() => ({
     approve: vi.fn(),
     reject: vi.fn(),
     revoke: vi.fn(),
-    unassign: vi.fn(),
     conflicts: [] as LeaveShiftConflict[],
     toast: vi.fn(),
 }));
@@ -21,7 +20,6 @@ vi.mock('../api/leave.api', () => ({
     approveLeaveRequest: api.approve,
     rejectLeaveRequest: api.reject,
     revokeLeaveRequest: api.revoke,
-    unassignConflictingShifts: api.unassign,
 }));
 vi.mock('../hooks/useLeave', () => ({
     useLeaveConflicts: () => ({ data: api.conflicts, isLoading: false }),
@@ -94,19 +92,19 @@ describe('Approve', () => {
         expect(screen.getByText('kept — worked')).toBeInTheDocument();
     });
 
-    it('unassigns the part-time and casual shifts in the same action, and accounts for them', async () => {
+    it('clears the roster in the one approve call, and accounts for every shift', async () => {
+        // sm_approve_leave does the unassigning itself, inside the transaction
+        // that approves the leave, so no second call follows it.
         api.approve.mockResolvedValue({
-            data: { conflictingShifts: [conflict('cas', 'Casual')], removedShifts: [conflict('ft', 'FT')], removalFailures: [] },
+            data: { removed: 1, unassigned: 1, kept: 0, keptPartialToil: false },
         });
-        api.unassign.mockResolvedValue({ data: { attempted: 1, succeeded: 1 } });
         renderSheet(req());
 
         fireEvent.click(screen.getByRole('button', { name: /approve/i }));
 
-        await waitFor(() => expect(api.unassign).toHaveBeenCalledWith(['cas']));
-        expect(api.approve).toHaveBeenCalledWith('r1', 'mgr');
+        await waitFor(() => expect(api.approve).toHaveBeenCalledWith('r1'));
         expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({
-            description: '1 full-time shift removed. 1 shift unassigned — re-offer from the roster.',
+            description: '1 shift removed. 1 shift unassigned — re-offer from the roster.',
         }));
     });
 });
