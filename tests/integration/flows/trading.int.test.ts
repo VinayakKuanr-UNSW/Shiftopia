@@ -32,6 +32,8 @@ const CASES: ReadonlyArray<readonly [name: string, expected: string]> = [
         + 'ST-035 FORBIDDEN; ST-034 OFFER_NOT_FOUND; ST-033 FORBIDDEN; ST-019 TRADE_IN_PROGRESS; ST-030 SWAP_NOT_OPEN; '
         + 'ST-031 OFFER_NOT_SUBMITTED; ST-059 MANAGER_PENDING; ST-100 TIME_LOCKED; ST-102 SWAP_NOT_OPEN; '
         + 'ST-032 OFFER_NOT_WITHDRAWABLE; ST-090 NoTrade/NoTrade'],
+    ['trading_t6_casual_only',
+        'post-PT CASUAL_ONLY; post-casual ok; offer-PT CASUAL_ONLY; offer-casual ok'],
 ];
 
 beforeAll(() => resetFixtures(stack().dbContainer));

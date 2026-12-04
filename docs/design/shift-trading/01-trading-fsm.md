@@ -1,6 +1,6 @@
 # Shift Trading — FSM Specification
 
-**Status:** decided by the product owner 2026-11-04. All phases are live: **T1** offer integrity, **T2** lifecycle, **T3** cascades, **T4** no edits or reassignment while published, **T5** hardening from the 105-scenario matrix (`02-scenario-matrix-results.csv`). §9 tracks each item.
+**Status:** decided by the product owner 2026-11-04. All phases are live: **T1** offer integrity, **T2** lifecycle, **T3** cascades, **T4** no edits or reassignment while published, **T5** hardening from the 105-scenario matrix (`02-scenario-matrix-results.csv`), **T6** casual shifts only (business spec 2026-12-04). §9 tracks each item.
 **Numbering:** the gapless S1–S10 model (`20261104061628_fsm_ids_s1_s10`).
 
 A trade is a one-for-one swap of two confirmed shifts between two employees, approved by a manager. Employee **A** posts a shift; peers (**B**, **C**, …) offer one of their own shifts in exchange; A picks one; a manager approves or rejects.
@@ -18,7 +18,7 @@ A trade is a one-for-one swap of two confirmed shifts between two employees, app
 | D7 | In S7, the trade expires when **either** shift starts — whichever is first. |
 | D8 | No edits while published (S3–S7) — every field, notes and display order included — and no reassignment. A manager unpublishes first, which cancels any trade (§6). No "small edit" exception. Filling, emptying and trade approval still change the assignee. |
 | D9 | **No giveaways.** Every offer names a shift. |
-| D10 | Full-time shifts are confirmed directly (never S3); they trade like any other S4 shift. |
+| D10 | **Casual shifts only** (business spec, 2026-12-04; replaces "full-time trades like any other shift"). Both the posted and the offered shift must target Casual. Full-time and part-time shifts never trade; a part-time shift can still be dropped. |
 
 ## 2. States involved
 
@@ -78,8 +78,8 @@ All run as one transaction. Each locks the request row (`FOR UPDATE`); two-emplo
 
 | Op | Actor | Legal when | Effect |
 |---|---|---|---|
-| `request_trade` | A | A's shift **S4**, not held, TTS > 0 | Request `OPEN`; A's shift **S4 → S6** |
-| `submit_offer` | B | Request `OPEN`; B's shift **S4**, not held, not A's, TTS > 0; B has no active offer on this request | Offer `SUBMITTED`; B's shift **held** (stays S4) |
+| `request_trade` | A | A's shift **S4**, Casual, not held, TTS > 0 | Request `OPEN`; A's shift **S4 → S6** |
+| `submit_offer` | B | Request `OPEN`; B's shift **S4**, Casual, not held, not A's, TTS > 0; B has no active offer on this request | Offer `SUBMITTED`; B's shift **held** (stays S4) |
 | `decline_offer` | A | Request `OPEN`; offer `SUBMITTED` | Offer `REJECTED`; hold released. A's shift **stays S6** |
 | `withdraw_offer` | B | Offer `SUBMITTED` (request `OPEN`) | Offer `WITHDRAWN`; hold released. A **stays S6** |
 | `withdraw_offer` | B | Offer `SELECTED` (request `MANAGER_PENDING`) | Offer `WITHDRAWN`; request `CANCELLED`; **both shifts S7 → S4** |
@@ -117,6 +117,7 @@ Known deviation: `process_shift_timers` auto-starts shifts before it expires tra
 | Post (`request_trade`) | held S4, or S6/S7 | `TRADE_IN_PROGRESS` |
 | Offer a shift | already held, S6/S7, or own request | `SHIFT_ALREADY_OFFERED` / `INVALID_OFFER` |
 | Second offer by the same peer | request has their active offer | `OFFER_EXISTS` |
+| Post or offer a non-casual shift | target FT or PT (D10) | `CASUAL_ONLY` |
 | Edit | S3–S7 (D8) | `UNPUBLISH_TO_EDIT` |
 | Post, offer, accept, approve | a shift has started (TTS ≤ 0) | `TIME_LOCKED` |
 | Withdraw, retract | a shift has started | allowed until the next sweep (≤ 1 min); it only returns shifts to S4 |
@@ -149,6 +150,7 @@ Earliest start    in S7: first start → both S4, request EXPIRED
 | L9 | `sm_unpublish_shift` also updates the empty legacy `swap_requests` table | Remove the dead branch | T3 |
 | L10 | Approval does not re-run compliance | Re-run at `approve_trade` | T2 (already the deferred EBA trigger) |
 | L11 | Leave approval does not touch trades | Cancel | T3 |
+| L12 | Part-time shifts trade; full-time refused only on entering S6/S7, so it could be offered and failed at acceptance | `CASUAL_ONLY` on post and offer (D10) | T6 (`20261204130000`) |
 
 ## 10. Acceptance tests
 
