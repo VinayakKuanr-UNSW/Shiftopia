@@ -63,6 +63,8 @@ export interface V8Shift {
      * (governing-contract.ts), no matching needed.
      */
     user_contract_id?:     string | null;
+    /** Skill and licence UUIDs required to work this shift (V8_QUALIFICATIONS). */
+    required_qualifications?: string[];
     is_training?:          boolean;
     is_sunday?:            boolean;
     is_public_holiday?:    boolean;

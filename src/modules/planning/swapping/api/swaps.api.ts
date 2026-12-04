@@ -26,7 +26,8 @@ const SWAP_SHIFT_GROUP_EMBED = 'shift_subgroup:shift_subgroups(id, name, group_i
 const SWAP_SHIFT_FIELDS = [
     'id', 'version', 'shift_date', 'start_time', 'end_time', 'start_at', 'end_at', 'timezone',
     'paid_break_minutes', 'unpaid_break_minutes', 'net_length_minutes', 'scheduled_length_minutes',
-    'is_training', 'notes', 'lifecycle_status', 'subgroup_id', 'target_employment_type',
+    'is_training', 'notes', 'lifecycle_status', 'subgroup_id', 'target_employment_type', 'target_requires_flexible',
+    'required_skills', 'required_licenses',
     'organization_id', 'department_id', 'sub_department_id', 'role_id',
     'assigned_employee_id', 'user_contract_id',
 ] as const satisfies readonly (keyof Tables<'shifts'>)[];
@@ -92,8 +93,11 @@ const validateSwapCompliance = async (
             departmentId: s.department_id ?? null,
             subDepartmentId: s.sub_department_id ?? null,
             userContractId: s.user_contract_id ?? null,
+            requiredSkills: s.required_skills ?? null,
+            requiredLicenses: s.required_licenses ?? null,
             isTraining: s.is_training ?? false,
             targetEmploymentType: s.target_employment_type ?? null,
+            targetRequiresFlexible: s.target_requires_flexible ?? false,
         };
     };
 

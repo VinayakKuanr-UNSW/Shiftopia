@@ -281,11 +281,10 @@ describe('characterisation: trading compliance (swaps.api.ts)', () => {
         ).rejects.toBeInstanceOf(SwapGuardError);
     });
 
-    it('M14 baseline (pre-Step 7): currently does NOT block when Party B lacks a qualification required by Party A shift', async () => {
+    it('M14 (Step 7): blocks when Party B lacks a qualification required by Party A shift (V8_QUALIFICATIONS)', async () => {
         // Shift A requires SKILL_RSA; Party B holds no skills.
-        // Today's validateSwapCompliance passes neither qualifications nor shift requirements,
-        // so this passes in app code (the DB trigger refuses at commit).
-        // Step 7 intentionally fixes this gap and updates this assertion to reject with V8_QUALIFICATIONS.
+        // Step 7 wired full party context + shift requirements through checkCompliance
+        // and V8SwapEngine so trading enforces qualifications identically to assignment.
         const shiftA = makeShiftRow(IDS.SHIFT_1, FUTURE_DAY_2, '09:00', '13:00', {
             required_skills: [IDS.SKILL_RSA],
         });
@@ -294,6 +293,6 @@ describe('characterisation: trading compliance (swaps.api.ts)', () => {
 
         await expect(
             swapsApi.acceptTrade(IDS.SWAP_1, IDS.OFFER_1, IDS.EMP_B, IDS.SHIFT_2),
-        ).resolves.toBeUndefined();
+        ).rejects.toThrow(/Missing required qualifications/i);
     });
 });

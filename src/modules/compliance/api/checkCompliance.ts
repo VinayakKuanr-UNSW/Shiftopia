@@ -130,6 +130,10 @@ function toRosterShift(s: ShiftFacts | V8OrchestratorShift, fallbackId: string):
             shift_date: s.shift_date || s.date || '',
         };
     }
+    const reqQuals = s.requiredQualifications ?? [
+        ...(s.requiredSkills ?? []),
+        ...(s.requiredLicenses ?? []),
+    ];
     return {
         id: s.id ?? fallbackId,
         date: s.shiftDate,
@@ -144,6 +148,7 @@ function toRosterShift(s: ShiftFacts | V8OrchestratorShift, fallbackId: string):
         role_id: s.roleId ?? undefined,
         sub_department_id: s.subDepartmentId ?? null,
         user_contract_id: s.userContractId ?? null,
+        ...(reqQuals.length > 0 ? { required_qualifications: reqQuals } : {}),
         is_training: s.isTraining ?? false,
         is_sunday: s.isSunday ?? undefined,
         is_public_holiday: s.isPublicHoliday ?? undefined,
@@ -166,24 +171,6 @@ function toSwapContractType(
             return 'PT';
         case 'FLEXI_PART_TIME':
             return 'FLEXI_PART_TIME';
-        case 'CASUAL':
-            return 'CASUAL';
-        default:
-            return null;
-    }
-}
-
-function toSwapTwoWayContractType(
-    t: V8ContractType | 'FT' | 'PT' | 'CASUAL' | 'FLEXI_PART_TIME' | null | undefined,
-): 'FT' | 'PT' | 'CASUAL' | null {
-    switch (t) {
-        case 'FULL_TIME':
-        case 'FT':
-            return 'FT';
-        case 'PART_TIME':
-        case 'PT':
-        case 'FLEXI_PART_TIME':
-            return 'PT';
         case 'CASUAL':
             return 'CASUAL';
         default:
@@ -424,14 +411,7 @@ function runSwapEngineSync(request: CheckRequest): Verdict {
                 toRosterShift(s, `hist-${idx}`),
             );
             const given: RosterShift = givenShift
-                ? {
-                    id: givenShift.id ?? 'given',
-                    date: givenShift.shiftDate,
-                    shift_date: givenShift.shiftDate,
-                    start_time: givenShift.startTime,
-                    end_time: givenShift.endTime,
-                    unpaid_break_minutes: givenShift.unpaidBreakMinutes ?? 0,
-                }
+                ? toRosterShift(givenShift, 'given')
                 : {
                     id: 'given',
                     date: '',
@@ -445,11 +425,18 @@ function runSwapEngineSync(request: CheckRequest): Verdict {
                 name: change.employeeName ?? fallbackName,
                 current_shifts: history,
                 shift_to_give: given,
-                contract_type: toSwapTwoWayContractType(ctx?.contract_type ?? prof?.contractType),
+                contract_type: toSwapContractType(ctx?.contract_type ?? prof?.contractType),
                 contracted_weekly_hours: (ctx?.contracted_weekly_hours || prof?.contractedWeeklyHours) || undefined,
+                ordinary_hours_cycle_weeks: ctx?.ordinary_hours_cycle_weeks ?? prof?.ordinaryHoursCycleWeeks,
+                ordinary_hours_cycle_anchor: ctx?.ordinary_hours_cycle_anchor ?? prof?.ordinaryHoursCycleAnchor,
                 leave_days: ctx?.leave_days ?? prof?.leaveDays,
+                employment_statuses: ctx?.employment_statuses ?? prof?.employmentStatuses,
                 is_security_role: ctx?.is_security_role ?? prof?.isSecurityRole,
                 is_student_visa: ctx?.is_student_visa ?? prof?.isStudentVisa,
+                is_salaried: ctx?.is_salaried ?? prof?.isSalaried,
+                pay_basis: ctx?.pay_basis ?? prof?.payBasis,
+                contracts: ctx?.contracts ?? prof?.contracts,
+                qualifications: ctx?.qualifications ?? prof?.qualifications,
             };
         };
 

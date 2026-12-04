@@ -78,6 +78,7 @@ export class V8SwapEngine {
             is_salaried: scenario.partyA.is_salaried,
             pay_basis: scenario.partyA.pay_basis,
             contracts: scenario.partyA.contracts,
+            qualifications: scenario.partyA.qualifications,
         };
         const shiftsA: V8Shift[] = scenario.partyA.hypothetical_schedule.map(s => ({
             ...s,
@@ -115,6 +116,7 @@ export class V8SwapEngine {
                 is_salaried: scenario.partyB.is_salaried,
                 pay_basis: scenario.partyB.pay_basis,
                 contracts: scenario.partyB.contracts,
+                qualifications: scenario.partyB.qualifications,
             };
             const shiftsB: V8Shift[] = scenario.partyB.hypothetical_schedule.map(s => ({
                 ...s,

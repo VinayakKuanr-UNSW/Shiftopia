@@ -90,11 +90,15 @@ export class ScenarioBuilder {
                 // undefined and was silently treated as CASUAL.
                 contract_type: partyA.contract_type,
                 contracted_weekly_hours: partyA.contracted_weekly_hours,
+                ordinary_hours_cycle_weeks: partyA.ordinary_hours_cycle_weeks,
+                ordinary_hours_cycle_anchor: partyA.ordinary_hours_cycle_anchor,
                 leave_days: partyA.leave_days,
                 is_security_role: partyA.is_security_role,
+                employment_statuses: partyA.employment_statuses,
                 is_salaried: partyA.is_salaried,
                 pay_basis: partyA.pay_basis,
                 contracts: partyA.contracts,
+                qualifications: partyA.qualifications,
             },
             partyB: {
                 employee_id: partyB.employee_id,
@@ -105,11 +109,15 @@ export class ScenarioBuilder {
                 is_student_visa: partyB.is_student_visa,
                 contract_type: partyB.contract_type,
                 contracted_weekly_hours: partyB.contracted_weekly_hours,
+                ordinary_hours_cycle_weeks: partyB.ordinary_hours_cycle_weeks,
+                ordinary_hours_cycle_anchor: partyB.ordinary_hours_cycle_anchor,
                 leave_days: partyB.leave_days,
                 is_security_role: partyB.is_security_role,
+                employment_statuses: partyB.employment_statuses,
                 is_salaried: partyB.is_salaried,
                 pay_basis: partyB.pay_basis,
                 contracts: partyB.contracts,
+                qualifications: partyB.qualifications,
             },
         };
     }
@@ -159,11 +167,15 @@ export class ScenarioBuilder {
             // Audit C-4: same propagation fix as build() above.
             contract_type: party.contract_type,
             contracted_weekly_hours: party.contracted_weekly_hours,
+            ordinary_hours_cycle_weeks: party.ordinary_hours_cycle_weeks,
+            ordinary_hours_cycle_anchor: party.ordinary_hours_cycle_anchor,
             leave_days: party.leave_days,
             is_security_role: party.is_security_role,
+            employment_statuses: party.employment_statuses,
             is_salaried: party.is_salaried,
             pay_basis: party.pay_basis,
             contracts: party.contracts,
+            qualifications: party.qualifications,
         }));
 
         // Build adjacent pairs for incremental evaluation
