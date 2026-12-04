@@ -13,8 +13,7 @@
  */
 
 import { supabase } from '@/platform/supabase/client';
-import { getScenarioWindow } from '@/modules/compliance';
-import { fetchV8EmployeeContext } from '@/modules/compliance/employee-context';
+import { getScenarioWindow, loadEmployeeComplianceProfile } from '@/modules/compliance';
 import type { CandidateShift, EmployeeInfo, InjectedSimulationData } from '../types';
 
 interface LoadedScenario {
@@ -189,15 +188,15 @@ class ScenarioLoader {
     }
 
     private async _fetchEmployee(employeeId: string): Promise<EmployeeInfo> {
-        // Fetch profile (name + employment end date) in parallel with v2 context
-        // (contracts, qualifications, visa status via fetchV8EmployeeContext).
-        const [profileRes, ctx] = await Promise.all([
+        // Fetch profile (name + employment end date) in parallel with compliance profile
+        // (contracts, qualifications, cycle, security/visa/salaried flags).
+        const [profileRes, complianceProfile] = await Promise.all([
             (supabase as any)
                 .from('profiles')
                 .select('id, full_name, termination_date')
                 .eq('id', employeeId)
                 .single(),
-            fetchV8EmployeeContext(employeeId),
+            loadEmployeeComplianceProfile(employeeId),
         ]);
 
         if (profileRes.error) {
@@ -206,50 +205,21 @@ class ScenarioLoader {
 
         const profile = profileRes.data;
 
-        // Map the V8 contract type ('FULL_TIME'|'PART_TIME'|'CASUAL'|
-        // 'FLEXI_PART_TIME') onto the 'FT'|'PT'|'CASUAL' form EmployeeInfo
-        // carries. Without this, contract_type stays undefined and the V8
-        // engine defaults everyone to CASUAL — which silently exempts real
-        // FT/PT staff from the ordinary-hours 4-week averaging cap
-        // (V8_ORD_HOURS_AVG).
-        //
-        // This used to carry a fifth case mapping 'STUDENT_VISA' onto 'CASUAL',
-        // justified by "its binding limit is the separate student-visa cap".
-        // That cap is V8_STUDENT_VISA_LIMIT, whose guard was the very value
-        // being collapsed here — so the fallback the comment relied on did not
-        // exist, and the rule could not fire on this path. The visa condition
-        // now travels on its own axis (`is_student_visa`), forwarded below.
-        const contractType: EmployeeInfo['contract_type'] =
-            ctx.contract_type === 'FULL_TIME'                                  ? 'FT'
-            : ctx.contract_type === 'PART_TIME' || ctx.contract_type === 'FLEXI_PART_TIME' ? 'PT'
-            : 'CASUAL';
-
         return {
-            id:                  employeeId,
-            name:                profile?.full_name ?? employeeId,
-            employment_end_date: profile?.termination_date ?? null,
-            contract_type:       contractType,
-            // ctx.contracted_weekly_hours is currently 0 (not yet sourced); leave
-            // undefined so the engine falls back to its 38h default rather than 0.
-            contracted_weekly_hours: ctx.contracted_weekly_hours || undefined,
-            ordinary_hours_cycle_weeks: ctx.ordinary_hours_cycle_weeks,
-            ordinary_hours_cycle_anchor: ctx.ordinary_hours_cycle_anchor,
-            // contracts → source of truth for R10 role/hierarchy match
-            contracts:           ctx.contracts,
-            // Raw per-contract statuses for V8_EMPLOYMENT_TARGET. fetchV8EmployeeContext
-            // already derives these from the contract rows; they were simply not
-            // forwarded, leaving the rule with an empty list and no verdict.
-            employment_statuses: ctx.employment_statuses,
-            // EBA Schedule 3. `fetchV8EmployeeContext` has always derived this
-            // (audit H-5) and it was dropped at this hop, so Sch 3 §3.1(a)'s
-            // 42h/8-week cycle and §5.3(g)'s casual-security spread cap were
-            // both unreachable from the AutoScheduler.
-            is_security_role:    ctx.is_security_role,
-            // Migration Act condition 8105 — see the contract_type note above.
-            is_student_visa:     ctx.is_student_visa,
-            is_salaried:         ctx.is_salaried,
-            pay_basis:           ctx.pay_basis,
-            qualifications:      (ctx.qualifications ?? []).map(q => ({
+            id:                          employeeId,
+            name:                        profile?.full_name ?? employeeId,
+            employment_end_date:         profile?.termination_date ?? null,
+            contract_type:               (complianceProfile.contractType as EmployeeInfo['contract_type']) ?? 'CASUAL',
+            contracted_weekly_hours:     complianceProfile.contractedWeeklyHours,
+            ordinary_hours_cycle_weeks:  complianceProfile.ordinaryHoursCycleWeeks,
+            ordinary_hours_cycle_anchor: complianceProfile.ordinaryHoursCycleAnchor,
+            contracts:                   complianceProfile.contracts,
+            employment_statuses:         complianceProfile.employmentStatuses,
+            is_security_role:            complianceProfile.isSecurityRole,
+            is_student_visa:             complianceProfile.isStudentVisa,
+            is_salaried:                 complianceProfile.isSalaried,
+            pay_basis:                   complianceProfile.payBasis,
+            qualifications:              (complianceProfile.qualifications ?? []).map(q => ({
                 qualification_id: q.qualification_id,
                 expires_at:       q.expires_at,
             })),

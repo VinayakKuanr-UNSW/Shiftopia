@@ -56,9 +56,7 @@ import type { EmployeeMeta, ShiftMeta } from '../optimizer/solution-parser';
 import { optimizerClient } from '@/modules/scheduling/optimizer/optimizer.client';
 import { rosterFetcher } from '@/modules/scheduling/data/roster-fetcher';
 import { fairnessLedgerService } from '@/modules/rosters/services/fairnessLedger.service';
-import { evaluateShiftShape } from '@/modules/compliance/shape';
-import { V8Engine, v8Engine } from '@/modules/compliance/v8/engine';
-import type { V8Employee, V8Shift } from '@/modules/compliance/v8/types';
+import { checkCompliance, type ShiftFacts } from '@/modules/compliance';
 
 const mockOptimize = optimizerClient.optimize as ReturnType<typeof vi.fn>;
 const mockReadLedger = fairnessLedgerService.getStandingsWithStatus as ReturnType<typeof vi.fn>;
@@ -332,187 +330,189 @@ describe('AutoSchedulerController.run({ mode: "FT_STANDARD" })', () => {
 });
 
 describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity (ICC Sydney EBA 2025)', () => {
-    const stdFtV8Employee: V8Employee = {
-        id: 'emp-ft-1',
-        name: 'Standard FT Worker',
-        contract_type: 'FULL_TIME',
-        contracted_weekly_hours: 38,
-        ordinary_hours_cycle_weeks: 4,
-        ordinary_hours_cycle_anchor: '2027-05-03',
-        employment_statuses: ['Full-Time'],
-        is_security_role: false,
+    const stdFtProfile = {
+        contractType: 'FULL_TIME' as const,
+        contractedWeeklyHours: 38,
+        ordinaryHoursCycleWeeks: 4,
+        ordinaryHoursCycleAnchor: '2027-05-03',
+        employmentStatuses: ['Full-Time'],
+        isSecurityRole: false,
     };
 
-    it('passes both evaluateShiftShape and v8Engine with 0 hits on a canonical 4-week 20×7.6h (152h) Mon–Fri FT roster', () => {
-        const shifts: V8Shift[] = [];
+    const evalShape = (shift: ShiftFacts) =>
+        checkCompliance.sync({ stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
+
+    it('passes both shape and V8 with 0 hits on a canonical 4-week 20×7.6h (152h) Mon–Fri FT roster', () => {
+        const shifts: ShiftFacts[] = [];
         // 4 weeks starting Monday 2027-05-03: Mon..Fri worked (20 days), Sat..Sun RDOs (4 paired weekends)
         for (let w = 0; w < 4; w++) {
             for (let d = 0; d < 5; d++) {
                 const dayNum = 3 + w * 7 + d;
                 const isoDate = `2027-05-${String(dayNum).padStart(2, '0')}`;
-                const shape = evaluateShiftShape({
-                    shift_date: isoDate,
-                    start_time: '09:00',
-                    end_time: '17:06',
-                    break_start: '13:00',
-                    break_end: '13:30',
-                    unpaid_break_minutes: 30,
-                    paid_break_minutes: 15,
-                    target_employment_type: 'FT',
-                    is_security: false,
-                });
+                const shiftFacts: ShiftFacts = {
+                    id: `s-${isoDate}`,
+                    shiftDate: isoDate,
+                    startTime: '09:00',
+                    endTime: '17:06',
+                    breakStart: '13:00',
+                    breakEnd: '13:30',
+                    unpaidBreakMinutes: 30,
+                    paidBreakMinutes: 15,
+                    targetEmploymentType: 'FT',
+                    isSecurity: false,
+                };
+                const shape = evalShape(shiftFacts);
                 expect(shape.status).toBe('PASS');
                 expect(shape.hits).toEqual([]);
 
-                shifts.push({
-                    id: `s-${isoDate}`,
-                    date: isoDate,
-                    shift_date: isoDate,
-                    start_time: '09:00',
-                    end_time: '17:06',
-                    break_start: '13:00',
-                    break_end: '13:30',
-                    unpaid_break_minutes: 30,
-                    paid_break_minutes: 15,
-                    target_employment_type: 'FT',
-                    is_candidate: true,
-                });
+                shifts.push(shiftFacts);
             }
         }
 
-        const v8 = v8Engine.evaluate(stdFtV8Employee, shifts, '2027-05-30');
-        expect(v8.overall_status).toBe('PASS');
+        const v8 = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'emp-ft-1',
+                employeeName: 'Standard FT Worker',
+                gains: [shifts[shifts.length - 1]],
+                loses: [],
+                prefetched: {
+                    existingShifts: shifts.slice(0, -1),
+                    employeeProfile: stdFtProfile,
+                },
+            }],
+        });
+        expect(v8.status).toBe('PASS');
         expect(v8.hits).toEqual([]);
     });
 
-    it('passes both evaluateShiftShape and v8Engine on a 12.0h net shift (cl 35.1(d) ceiling) with dispersed meal breaks (cl 36.2 <=5h continuous work) + 2×15m paid rest pauses and 10h cross-day rest', () => {
+    it('passes both shape and V8 on a 12.0h net shift (cl 35.1(d) ceiling) with dispersed meal breaks (cl 36.2 <=5h continuous work) + 2×15m paid rest pauses and 10h cross-day rest', () => {
         // 06:00–19:00 (780m gross) - 60m unpaid meal breaks (10:00–10:30 & 14:30–15:00,
         // keeping every continuous work stretch <= 4h per cl 36.2) = 720m (12.0h net).
-        // Lawful under cl 35.1(d) (shape.passed === true, shape.blocking === false);
-        // only the non-blocking SHAPE_SPREAD_GUARDRAIL house guideline (>12h gross span) notes it.
-        const shape = evaluateShiftShape({
-            shift_date: '2027-05-03',
-            start_time: '06:00',
-            end_time: '19:00',
-            unpaid_breaks: [
+        // Lawful under cl 35.1(d); only the non-blocking SHAPE_SPREAD_GUARDRAIL house guideline (>12h gross span) notes it.
+        const d1: ShiftFacts = {
+            id: 'd1',
+            shiftDate: '2027-05-03',
+            startTime: '06:00',
+            endTime: '19:00',
+            unpaidBreaks: [
                 { sno: 1, start: '10:00', end: '10:30' },
                 { sno: 2, start: '14:30', end: '15:00' },
             ],
-            unpaid_break_minutes: 60,
-            paid_break_minutes: 30,
-            target_employment_type: 'FT',
-            is_security: false,
-        });
-        expect(shape.passed).toBe(true);
-        expect(shape.blocking).toBe(false);
-        expect(shape.hits.map(h => h.rule_id)).toEqual(['SHAPE_SPREAD_GUARDRAIL']);
+            unpaidBreakMinutes: 60,
+            paidBreakMinutes: 30,
+            targetEmploymentType: 'FT',
+            isSecurity: false,
+        };
+        const shape = evalShape(d1);
+        expect(shape.status).not.toBe('BLOCKING');
+        expect(shape.hits.map(h => h.ruleId)).toEqual(['SHAPE_SPREAD_GUARDRAIL']);
 
         // Next shift starts 05:00 on 2027-05-04 -> exact 10.0h (600m) cross-day rest gap (cl 40.1)
-        const v8 = v8Engine.evaluate(
-            stdFtV8Employee,
-            [
-                {
-                    id: 'd1',
-                    date: '2027-05-03',
-                    shift_date: '2027-05-03',
-                    start_time: '06:00',
-                    end_time: '19:00',
-                    unpaid_breaks: [
-                        { sno: 1, start: '10:00', end: '10:30' },
-                        { sno: 2, start: '14:30', end: '15:00' },
-                    ],
-                    unpaid_break_minutes: 60,
-                    paid_break_minutes: 30,
-                    target_employment_type: 'FT',
-                    is_candidate: true,
+        const d2: ShiftFacts = {
+            id: 'd2',
+            shiftDate: '2027-05-04',
+            startTime: '05:00',
+            endTime: '13:06',
+            breakStart: '09:00',
+            breakEnd: '09:30',
+            unpaidBreakMinutes: 30,
+            paidBreakMinutes: 15,
+            targetEmploymentType: 'FT',
+        };
+        const v8 = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'emp-ft-1',
+                employeeName: 'Standard FT Worker',
+                gains: [d2],
+                loses: [],
+                prefetched: {
+                    existingShifts: [d1],
+                    employeeProfile: stdFtProfile,
                 },
-                {
-                    id: 'd2',
-                    date: '2027-05-04',
-                    shift_date: '2027-05-04',
-                    start_time: '05:00',
-                    end_time: '13:06',
-                    break_start: '09:00',
-                    break_end: '09:30',
-                    unpaid_break_minutes: 30,
-                    paid_break_minutes: 15,
-                    target_employment_type: 'FT',
-                    is_candidate: true,
-                },
-            ],
-            '2027-05-04',
-        );
-        expect(v8.overall_status).toBe('PASS');
+            }],
+        });
+        expect(v8.status).toBe('PASS');
         expect(v8.hits).toEqual([]);
     });
 
     it('agrees on daily boundary breaches (<7.6h net cl 35.1(c), >12.0h net cl 35.1(d)) and paired-RDO guardrail (cl 35.1(e))', () => {
         // 7.5h net (09:00–17:00 with 30m unpaid = 450m < 456m) -> blocked by SHAPE_FT_MIN_DAY
-        const tooShort = evaluateShiftShape({
-            shift_date: '2027-05-03',
-            start_time: '09:00',
-            end_time: '17:00',
-            break_start: '13:00',
-            break_end: '13:30',
-            unpaid_break_minutes: 30,
-            paid_break_minutes: 15,
-            target_employment_type: 'FT',
+        const tooShort = evalShape({
+            shiftDate: '2027-05-03',
+            startTime: '09:00',
+            endTime: '17:00',
+            breakStart: '13:00',
+            breakEnd: '13:30',
+            unpaidBreakMinutes: 30,
+            paidBreakMinutes: 15,
+            targetEmploymentType: 'FT',
         });
         expect(tooShort.status).toBe('BLOCKING');
-        expect(tooShort.hits.map(h => h.rule_id)).toContain('SHAPE_FT_MIN_DAY');
+        expect(tooShort.hits.map(h => h.ruleId)).toContain('SHAPE_FT_MIN_DAY');
 
         // 12.25h net (06:00–18:45 with 30m unpaid = 735m > 720m) -> blocked by both Shape and V8
-        const tooLongShape = evaluateShiftShape({
-            shift_date: '2027-05-03',
-            start_time: '06:00',
-            end_time: '18:45',
-            break_start: '11:00',
-            break_end: '11:30',
-            unpaid_break_minutes: 30,
-            paid_break_minutes: 30,
-            target_employment_type: 'FT',
-        });
-        expect(tooLongShape.status).toBe('BLOCKING');
-        expect(tooLongShape.hits.map(h => h.rule_id)).toContain('SHAPE_MAX_DURATION');
-
-        const tooLongV8 = v8Engine.evaluate(stdFtV8Employee, [{
+        const longShift: ShiftFacts = {
             id: 'long',
-            date: '2027-05-03',
-            shift_date: '2027-05-03',
-            start_time: '06:00',
-            end_time: '18:45',
-            break_start: '11:00',
-            break_end: '11:30',
-            unpaid_break_minutes: 30,
-            paid_break_minutes: 30,
-            target_employment_type: 'FT',
-            is_candidate: true,
-        }], '2027-05-03');
-        expect(tooLongV8.overall_status).toBe('BLOCKING');
-        expect(tooLongV8.hits.map(h => h.rule_id)).toContain('V8_MAX_DAILY_HOURS');
+            shiftDate: '2027-05-03',
+            startTime: '06:00',
+            endTime: '18:45',
+            breakStart: '11:00',
+            breakEnd: '11:30',
+            unpaidBreakMinutes: 30,
+            paidBreakMinutes: 30,
+            targetEmploymentType: 'FT',
+        };
+        const tooLongShape = evalShape(longShift);
+        expect(tooLongShape.status).toBe('BLOCKING');
+        expect(tooLongShape.hits.map(h => h.ruleId)).toContain('SHAPE_MAX_DURATION');
+
+        const tooLongV8 = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'emp-ft-1',
+                employeeName: 'Standard FT Worker',
+                gains: [longShift],
+                loses: [],
+                prefetched: { existingShifts: [], employeeProfile: stdFtProfile },
+            }],
+        });
+        expect(tooLongV8.status).toBe('BLOCKING');
+        expect(tooLongV8.hits.map(h => h.ruleId)).toContain('V8_MAX_DAILY_HOURS');
 
         // 3 weeks of Mon..Sat (18 shifts over 20 observed days >= 14d minimum window;
         // only single Sundays off -> 0 pairs of consecutive days off vs 2 required, cl 35.1(e))
-        // V8 (with enforce_ft_days_off enabled) emits V8_FT_DAYS_OFF WARNING, matching solver SC-13 guardrail
-        const threeSixDayWeeks: V8Shift[] = [
+        // V8 (with enforceFtDaysOff enabled) emits V8_FT_DAYS_OFF WARNING, matching solver SC-13 guardrail
+        const threeSixDayWeeks: ShiftFacts[] = [
             '03', '04', '05', '06', '07', '08',
             '10', '11', '12', '13', '14', '15',
             '17', '18', '19', '20', '21', '22',
         ].map(dd => ({
             id: `d-${dd}`,
-            date: `2027-05-${dd}`,
-            shift_date: `2027-05-${dd}`,
-            start_time: '09:00',
-            end_time: '17:06',
-            break_start: '13:00',
-            break_end: '13:30',
-            unpaid_break_minutes: 30,
-            paid_break_minutes: 15,
-            target_employment_type: 'FT' as const,
-            is_candidate: true,
+            shiftDate: `2027-05-${dd}`,
+            startTime: '09:00',
+            endTime: '17:06',
+            breakStart: '13:00',
+            breakEnd: '13:30',
+            unpaidBreakMinutes: 30,
+            paidBreakMinutes: 15,
+            targetEmploymentType: 'FT',
         }));
-        const strictEngine = new V8Engine({ enforce_ft_days_off: true });
-        const rdoRes = strictEngine.evaluate(stdFtV8Employee, threeSixDayWeeks, '2027-05-23');
-        expect(rdoRes.hits.map(h => h.rule_id)).toContain('V8_FT_DAYS_OFF');
+        const rdoRes = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            thresholds: { enforceFtDaysOff: true },
+            changes: [{
+                employeeId: 'emp-ft-1',
+                employeeName: 'Standard FT Worker',
+                gains: [threeSixDayWeeks[threeSixDayWeeks.length - 1]],
+                loses: [],
+                prefetched: {
+                    existingShifts: threeSixDayWeeks.slice(0, -1),
+                    employeeProfile: stdFtProfile,
+                },
+            }],
+        });
+        expect(rdoRes.hits.map(h => h.ruleId)).toContain('V8_FT_DAYS_OFF');
     });
 });

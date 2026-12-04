@@ -17,8 +17,10 @@ export {
 
 export {
     fetchComplianceAvailability,
+    loadEmployeeComplianceProfile,
     resetComplianceSecurityRoleCache,
     resolveSecurityRoleIds,
     resolveShiftIsSecurity,
     resolveShiftJurisdiction,
 } from './loader';
+export type { ComplianceEmployeeProfile } from './loader';

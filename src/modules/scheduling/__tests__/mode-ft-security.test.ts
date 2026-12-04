@@ -62,9 +62,7 @@ import type { EmployeeMeta, ShiftMeta } from '../optimizer/solution-parser';
 import { optimizerClient } from '@/modules/scheduling/optimizer/optimizer.client';
 import { rosterFetcher } from '@/modules/scheduling/data/roster-fetcher';
 import { fairnessLedgerService } from '@/modules/rosters/services/fairnessLedger.service';
-import { evaluateShiftShape } from '@/modules/compliance/shape';
-import { v8Engine } from '@/modules/compliance/v8/engine';
-import type { V8Employee, V8Shift } from '@/modules/compliance/v8/types';
+import { checkCompliance, type ShiftFacts } from '@/modules/compliance';
 
 const mockOptimize = optimizerClient.optimize as ReturnType<typeof vi.fn>;
 const mockReadLedger = fairnessLedgerService.getStandingsWithStatus as ReturnType<typeof vi.fn>;
@@ -394,125 +392,144 @@ describe('AutoSchedulerController.run({ mode: "FT_SECURITY" })', () => {
 });
 
 describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity for Schedule 3 FT Security', () => {
-    const secFtV8Employee: V8Employee = {
-        id: 'sec-ft-v8',
-        name: 'FT Security Officer',
-        contract_type: 'FULL_TIME',
-        contracted_weekly_hours: 42,
-        ordinary_hours_cycle_anchor: '2024-01-01',
-        employment_statuses: ['Full-Time'],
-        is_security_role: true,
+    const secFtProfile = {
+        contractType: 'FULL_TIME' as const,
+        contractedWeeklyHours: 42,
+        ordinaryHoursCycleAnchor: '2024-01-01',
+        employmentStatuses: ['Full-Time'],
+        isSecurityRole: true,
     };
 
-    it('passes evaluateShiftShape (0 blocking hits) and v8Engine (0 hits, incl. no V8_FT_DAYS_OFF) on an even-time 14×12h (168h) 4-week Security roster', () => {
+    const evalShape = (shift: ShiftFacts) =>
+        checkCompliance.sync({ stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
+
+    it('passes shape (0 blocking hits) and V8 (0 blocking hits, incl. no V8_FT_DAYS_OFF) on an even-time 14×12h (168h) 4-week Security roster', () => {
         const cycleStart = addDaysISO('2024-01-01', 22 * 56); // 2027-05-17
         const evenTimeOffsets = [0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25];
-        const v8Shifts: V8Shift[] = [];
+        const v8Shifts: ShiftFacts[] = [];
 
         for (const d of evenTimeOffsets) {
             const isoDate = addDaysISO(cycleStart, d);
-            const shape = evaluateShiftShape({
-                shift_date: isoDate,
-                start_time: '06:00',
-                end_time: '18:00',
-                break_start: '10:30',
-                break_end: '11:00',
-                unpaid_break_minutes: 0,
-                paid_break_minutes: 30,
-                target_employment_type: 'FT',
-                is_security: true,
-            });
-            expect(shape.passed).toBe(true);
-            expect(shape.blocking).toBe(false);
-
-            v8Shifts.push({
+            const shiftFacts: ShiftFacts = {
                 id: `sec-${isoDate}`,
-                date: isoDate,
-                shift_date: isoDate,
-                start_time: '06:00',
-                end_time: '18:00',
-                break_start: '10:30',
-                break_end: '11:00',
-                unpaid_break_minutes: 0,
-                paid_break_minutes: 30,
-                target_employment_type: 'FT',
-                is_candidate: true,
-            });
+                shiftDate: isoDate,
+                startTime: '06:00',
+                endTime: '18:00',
+                breakStart: '10:30',
+                breakEnd: '11:00',
+                unpaidBreakMinutes: 0,
+                paidBreakMinutes: 30,
+                targetEmploymentType: 'FT',
+                isSecurity: true,
+            };
+            const shape = evalShape(shiftFacts);
+            expect(shape.status).not.toBe('BLOCKING');
+
+            v8Shifts.push(shiftFacts);
         }
 
-        const v8 = v8Engine.evaluate(secFtV8Employee, v8Shifts, addDaysISO(cycleStart, 27));
-        expect(v8.passed).toBe(true);
-        expect(v8.hits.filter(h => h.blocking)).toEqual([]);
+        const v8 = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'sec-ft-v8',
+                employeeName: 'FT Security Officer',
+                gains: [v8Shifts[v8Shifts.length - 1]],
+                loses: [],
+                prefetched: {
+                    existingShifts: v8Shifts.slice(0, -1),
+                    employeeProfile: secFtProfile,
+                },
+            }],
+        });
+        expect(v8.status).not.toBe('BLOCKING');
+        expect(v8.hits.filter(h => h.tier === 'BLOCKING')).toEqual([]);
         // Sch 3 §3.1(b) exempts FT Security from cl 35.1(e) paired RDOs, and 168h <= 336h cycle cap:
-        expect(v8.hits.map(h => h.rule_id)).not.toContain('V8_FT_DAYS_OFF');
-        expect(v8.hits.map(h => h.rule_id)).not.toContain('V8_ORD_HOURS_AVG');
+        expect(v8.hits.map(h => h.ruleId)).not.toContain('V8_FT_DAYS_OFF');
+        expect(v8.hits.map(h => h.ruleId)).not.toContain('V8_ORD_HOURS_AVG');
         // Only the non-blocking short-window peak advisory (4x12h = 48h > 42h in 7d) is noted:
-        expect(v8.hits.every(h => h.rule_id === 'V8_ORD_HOURS_PEAK' && !h.blocking)).toBe(true);
+        expect(v8.hits.every(h => h.ruleId === 'V8_ORD_HOURS_PEAK' && h.tier === 'WARNING')).toBe(true);
     });
 
     it('blocks unpaid meal breaks (SHAPE_SECURITY_PAID_BREAK) and >30m meal breaks (SHAPE_MEAL_BREAK_CEILING) on Security shifts (Sch 3 §3.2(a))', () => {
-        const unpaidBreakHit = evaluateShiftShape({
-            shift_date: '2027-05-17',
-            start_time: '06:00',
-            end_time: '18:00',
-            break_start: '11:00',
-            break_end: '11:30',
-            unpaid_break_minutes: 30,
-            paid_break_minutes: 30,
-            target_employment_type: 'FT',
-            is_security: true,
+        const unpaidBreakHit = evalShape({
+            shiftDate: '2027-05-17',
+            startTime: '06:00',
+            endTime: '18:00',
+            breakStart: '11:00',
+            breakEnd: '11:30',
+            unpaidBreakMinutes: 30,
+            paidBreakMinutes: 30,
+            targetEmploymentType: 'FT',
+            isSecurity: true,
         });
-        expect(unpaidBreakHit.blocking).toBe(true);
-        expect(unpaidBreakHit.hits.map(h => h.rule_id)).toContain('SHAPE_SECURITY_PAID_BREAK');
+        expect(unpaidBreakHit.status).toBe('BLOCKING');
+        expect(unpaidBreakHit.hits.map(h => h.ruleId)).toContain('SHAPE_SECURITY_PAID_BREAK');
 
-        const overCeilingHit = evaluateShiftShape({
-            shift_date: '2027-05-17',
-            start_time: '06:00',
-            end_time: '18:00',
-            break_start: '11:00',
-            break_end: '11:45', // 45m > 30m Sch 3 §3.2(a) ceiling
-            unpaid_break_minutes: 0,
-            paid_break_minutes: 30,
-            target_employment_type: 'FT',
-            is_security: true,
+        const overCeilingHit = evalShape({
+            shiftDate: '2027-05-17',
+            startTime: '06:00',
+            endTime: '18:00',
+            breakStart: '11:00',
+            breakEnd: '11:45', // 45m > 30m Sch 3 §3.2(a) ceiling
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 30,
+            targetEmploymentType: 'FT',
+            isSecurity: true,
         });
-        expect(overCeilingHit.blocking).toBe(true);
-        expect(overCeilingHit.hits.map(h => h.rule_id)).toContain('SHAPE_MEAL_BREAK_CEILING');
+        expect(overCeilingHit.status).toBe('BLOCKING');
+        expect(overCeilingHit.hits.map(h => h.ruleId)).toContain('SHAPE_MEAL_BREAK_CEILING');
     });
 
     it('counts full paid clock minutes in V8 maxDailyHoursRule & studentVisaRule for Security even if a legacy shift carries unpaid_break_minutes', () => {
         // 06:00–18:30 (750m gross) with legacy `unpaid_break_minutes: 30` -> MUST still block V8_MAX_DAILY_HOURS for Security!
-        const overDailyShift: V8Shift = {
+        const overDailyShift: ShiftFacts = {
             id: 'legacy-750',
-            date: '2027-05-17',
-            shift_date: '2027-05-17',
-            start_time: '06:00',
-            end_time: '18:30',
-            unpaid_break_minutes: 30,
-            paid_break_minutes: 30,
-            target_employment_type: 'FT',
-            is_candidate: true,
+            shiftDate: '2027-05-17',
+            startTime: '06:00',
+            endTime: '18:30',
+            unpaidBreakMinutes: 30,
+            paidBreakMinutes: 30,
+            targetEmploymentType: 'FT',
         };
-        const dailyEval = v8Engine.evaluate(secFtV8Employee, [overDailyShift], '2027-05-17');
-        expect(dailyEval.hits.map(h => h.rule_id)).toContain('V8_MAX_DAILY_HOURS');
+        const dailyEval = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'sec-ft-v8',
+                employeeName: 'FT Security Officer',
+                gains: [overDailyShift],
+                loses: [],
+                prefetched: { existingShifts: [], employeeProfile: secFtProfile },
+            }],
+        });
+        expect(dailyEval.hits.map(h => h.ruleId)).toContain('V8_MAX_DAILY_HOURS');
 
-        // Student visa Security officer: 4 x 12h + 1 x 1h? Or 5 x 10h (3,000 paid min > 2,880m) with legacy unpaid_break_minutes=30
-        const studentSec: V8Employee = { ...secFtV8Employee, is_student_visa: true };
-        const fiveTenHourShifts: V8Shift[] = [0, 2, 4, 6, 8].map(d => {
+        // Student visa Security officer: 5 x 10h (3,000 paid min > 2,880m) with legacy unpaid_break_minutes=30
+        const studentSecProfile = { ...secFtProfile, isStudentVisa: true };
+        const fiveTenHourShifts: ShiftFacts[] = [0, 2, 4, 6, 8].map(d => {
             const iso = addDaysISO('2027-05-17', d);
             return {
                 id: `stu-${iso}`,
-                date: iso,
-                shift_date: iso,
-                start_time: '08:00',
-                end_time: '18:00', // 600m paid (5 x 600 = 3000m > 2880m; if 30m break were deducted, 5 x 570 = 2850m would falsely pass!)
-                unpaid_break_minutes: 30,
-                paid_break_minutes: 30,
-                target_employment_type: 'FT',
-                is_candidate: true,
+                shiftDate: iso,
+                startTime: '08:00',
+                endTime: '18:00', // 600m paid (5 x 600 = 3000m > 2880m; if 30m break were deducted, 5 x 570 = 2850m would falsely pass!)
+                unpaidBreakMinutes: 30,
+                paidBreakMinutes: 30,
+                targetEmploymentType: 'FT',
             };
         });
-        const visaEval = v8Engine.evaluate(studentSec, fiveTenHourShifts, '2027-05-26');
-        expect(visaEval.hits.map(h => h.rule_id)).toContain('V8_STUDENT_VISA_LIMIT');
+        const visaEval = checkCompliance.sync({
+            stage: 'autoschedule_commit',
+            changes: [{
+                employeeId: 'sec-ft-v8',
+                employeeName: 'FT Security Officer',
+                gains: [fiveTenHourShifts[4]],
+                loses: [],
+                prefetched: {
+                    existingShifts: fiveTenHourShifts.slice(0, 4),
+                    employeeProfile: studentSecProfile,
+                },
+            }],
+        });
+        expect(visaEval.hits.map(h => h.ruleId)).toContain('V8_STUDENT_VISA_LIMIT');
     });
 });

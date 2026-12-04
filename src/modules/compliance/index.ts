@@ -88,8 +88,9 @@ export type {
     HardValidationResult,
 } from './prevalidation';
 
-// ── Context Cache Test Seam ───────────────────────────────────────────────────
-export { clearEmployeeContextCache } from './context';
+// ── Context Loader & Cache Seam ───────────────────────────────────────────────
+export { clearEmployeeContextCache, loadEmployeeComplianceProfile } from './context';
+export type { ComplianceEmployeeProfile } from './context';
 
 // ── Legacy Engine Exports (pruned in Phase 1 Step 8 once callers migrate) ─────
 export type {

@@ -8,9 +8,24 @@
  *   3. Atomically committing passing shifts via Supabase RPC
  */
 
-import type { ContractRecordV2 } from '@/modules/compliance/v8/types';
-import type { SolverConfig } from '@/modules/compliance/v8/swap-engine/types';
+import type { ComplianceThresholds, ContractRecordV2 } from '@/modules/compliance';
 import type { TargetEmploymentType } from '@/modules/core/model/employment.types';
+
+/**
+ * Compliance thresholds forwarded to `checkCompliance({ stage: 'autoschedule_commit' })`.
+ * Accepts canonical `ComplianceThresholds` (from pay rate cards) and, for
+ * backwards compatibility with legacy test fixtures, snake_case solver keys.
+ */
+export type ComplianceConfigInput = ComplianceThresholds & {
+    max_daily_hours?: number;
+    security_max_daily_hours?: number;
+    rest_gap_hours?: number;
+    averaging_cycle_weeks?: number;
+    student_visa_enforcement?: boolean;
+    public_holiday_dates?: string[];
+    candidate_is_training?: boolean;
+    enforce_ft_days_off?: boolean;
+};
 
 // =============================================================================
 // CANDIDATE SHIFT
@@ -273,8 +288,8 @@ export interface ValidationRunOptions {
     skipQualificationChecks?: boolean;
     /** (Optional) Pre-fetched data to skip network calls. */
     injectedData?: InjectedSimulationData;
-    /** (Optional) Rate-card compliance thresholds forwarded to V8 (e.g. daily caps). */
-    solverConfig?: SolverConfig;
+    /** (Optional) Rate-card compliance thresholds forwarded to checkCompliance. */
+    solverConfig?: ComplianceConfigInput;
 }
 
 

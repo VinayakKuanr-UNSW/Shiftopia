@@ -62,6 +62,7 @@ export interface ComplianceThresholds {
     studentVisaEnforcement?: boolean;
     publicHolidayDates?: string[];
     candidateIsTraining?: boolean;
+    enforceFtDaysOff?: boolean;
 }
 
 /** ICC Sydney EA default operational thresholds owned by compliance (checked against rosters' card). */

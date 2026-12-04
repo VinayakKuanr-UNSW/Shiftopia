@@ -89,6 +89,7 @@ export interface SolverConfig {
     student_visa_enforcement?: boolean;
     public_holiday_dates?:     string[];
     candidate_is_training?:    boolean;
+    enforce_ft_days_off?:      boolean;
     action_type?:              'add' | 'assign' | 'bid' | 'swap';
 }
 

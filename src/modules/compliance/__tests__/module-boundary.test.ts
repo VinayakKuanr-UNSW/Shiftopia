@@ -28,20 +28,10 @@ const ALLOWED_SPECIFIERS = new Set([
  * and be completely empty (`[]`) before Phase 1 completes.
  */
 const LEGACY_DEEP_IMPORT_ALLOWLIST: readonly string[] = [
-    'src/modules/core/lib/__tests__/multi-jurisdiction-holidays.test.tsx',
     'src/modules/planning/unified/__tests__/compliance/builders.test.ts',
     'src/modules/planning/unified/compliance/input-builder.ts',
     'src/modules/rosters/services/compliance.service.ts',
     'src/modules/rosters/services/shiftSynthesizer.orchestrator.ts',
-    'src/modules/scheduling/__tests__/mode-casual.test.ts',
-    'src/modules/scheduling/__tests__/mode-fpt.test.ts',
-    'src/modules/scheduling/__tests__/mode-ft-security.test.ts',
-    'src/modules/scheduling/__tests__/mode-ft-standard.test.ts',
-    'src/modules/scheduling/__tests__/mode-pt.test.ts',
-    'src/modules/scheduling/auto-scheduler.controller.ts',
-    'src/modules/scheduling/validation/engine/compliance-evaluator.ts',
-    'src/modules/scheduling/validation/engine/scenario-loader.ts',
-    'src/modules/scheduling/validation/types.ts',
 ];
 
 function walkTsFiles(dir: string): string[] {

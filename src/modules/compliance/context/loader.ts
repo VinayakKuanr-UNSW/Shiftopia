@@ -12,7 +12,9 @@ import { getAssignedShiftsForAvailability } from '@/modules/availability/api/ava
 import { getOrganizationJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 import { fetchOrganizationJurisdiction } from '@/modules/core/lib/organizationJurisdiction';
 import { isSecurityRoleName } from '../security-role';
+import { fetchV8EmployeeContext } from './employee-context';
 import type { V8AvailabilityData } from '../v8/orchestrator/types';
+import type { PrefetchedEmployeeData } from '../api/types';
 
 // =============================================================================
 // SECURITY ROLE CACHE (Promise-cached so concurrent creates share one request)
@@ -104,5 +106,41 @@ export async function fetchComplianceAvailability(params: {
                 start_time: s.start_time,
                 end_time: s.end_time,
             })),
+    };
+}
+
+// =============================================================================
+// EMPLOYEE COMPLIANCE PROFILE LOADER (for AutoScheduler scenario loader)
+// =============================================================================
+
+export type ComplianceEmployeeProfile = NonNullable<PrefetchedEmployeeData['employeeProfile']>;
+
+/**
+ * Load an employee's compliance profile (contracts, qualifications, cycle,
+ * security/visa/salaried flags) mapped onto the front-door `employeeProfile`
+ * shape. Keeps contract-type mapping inside `src/modules/compliance/`.
+ */
+export async function loadEmployeeComplianceProfile(employeeId: string): Promise<ComplianceEmployeeProfile> {
+    const ctx = await fetchV8EmployeeContext(employeeId);
+    const contractType: 'FT' | 'PT' | 'CASUAL' =
+        ctx.contract_type === 'FULL_TIME'
+            ? 'FT'
+            : ctx.contract_type === 'PART_TIME' || ctx.contract_type === 'FLEXI_PART_TIME'
+                ? 'PT'
+                : 'CASUAL';
+
+    return {
+        contractType,
+        contractedWeeklyHours: ctx.contracted_weekly_hours || undefined,
+        ordinaryHoursCycleWeeks: ctx.ordinary_hours_cycle_weeks,
+        ordinaryHoursCycleAnchor: ctx.ordinary_hours_cycle_anchor,
+        leaveDays: ctx.leave_days,
+        employmentStatuses: ctx.employment_statuses,
+        isSecurityRole: ctx.is_security_role,
+        isStudentVisa: ctx.is_student_visa,
+        isSalaried: ctx.is_salaried,
+        payBasis: ctx.pay_basis,
+        contracts: ctx.contracts,
+        qualifications: ctx.qualifications,
     };
 }

@@ -68,9 +68,7 @@ import type { EmployeeMeta, ShiftMeta } from '../optimizer/solution-parser';
 import { optimizerClient } from '@/modules/scheduling/optimizer/optimizer.client';
 import { rosterFetcher } from '@/modules/scheduling/data/roster-fetcher';
 import { fairnessLedgerService } from '@/modules/rosters/services/fairnessLedger.service';
-import { evaluateShiftShape } from '@/modules/compliance/shape';
-import { v8Engine } from '@/modules/compliance/v8/engine';
-import type { V8Employee, V8Shift } from '@/modules/compliance/v8/types';
+import { checkCompliance, type ShiftFacts } from '@/modules/compliance';
 
 const mockOptimize = optimizerClient.optimize as ReturnType<typeof vi.fn>;
 const mockReadLedger = fairnessLedgerService.getStandingsWithStatus as ReturnType<typeof vi.fn>;
@@ -345,99 +343,118 @@ describe('AutoSchedulerController.run({ mode: "PT" })', () => {
     });
 });
 
-describe('evaluateShiftShape & v8Engine Parity for Standard PT and Event Security PT', () => {
+describe('Shape & V8 Compliance Parity for Standard PT and Event Security PT', () => {
+    const evalShape = (shift: ShiftFacts) =>
+        checkCompliance.sync({ stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
+
     it('evaluates shift shape bounds: flat 3h min (no 2h training), 4h PH, 12h daily cap', () => {
         // Plain PT (isFlexible: false): 3.0h is valid, 2.0h training is NOT valid
-        const shape3h = evaluateShiftShape({
-            shift_date: '2027-06-07',
-            start_time: '09:00',
-            end_time: '12:00',
-            target_employment_type: 'PT',
-            target_requires_flexible: false,
+        const shape3h = evalShape({
+            shiftDate: '2027-06-07',
+            startTime: '09:00',
+            endTime: '12:00',
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: false,
         });
-        expect(shape3h.hits.filter(v => v.status === 'BLOCKING')).toHaveLength(0);
+        expect(shape3h.hits.filter(v => v.tier === 'BLOCKING')).toHaveLength(0);
 
-        const shape2hTrain = evaluateShiftShape({
-            shift_date: '2027-06-07',
-            start_time: '09:00',
-            end_time: '11:00',
-            is_training: true,
-            target_employment_type: 'PT',
-            target_requires_flexible: false,
+        const shape2hTrain = evalShape({
+            shiftDate: '2027-06-07',
+            startTime: '09:00',
+            endTime: '11:00',
+            isTraining: true,
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: false,
         });
-        expect(shape2hTrain.hits.some(v => v.rule_id === 'SHAPE_MIN_ENGAGEMENT')).toBe(true);
+        expect(shape2hTrain.hits.some(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT')).toBe(true);
 
         // 3h Sunday is valid for plain PT (unlike FPT / Casual which require 4h)
-        const shape3hSun = evaluateShiftShape({
-            shift_date: '2027-06-13',
-            start_time: '09:00',
-            end_time: '12:00',
-            is_sunday: true,
-            target_employment_type: 'PT',
-            target_requires_flexible: false,
+        const shape3hSun = evalShape({
+            shiftDate: '2027-06-13',
+            startTime: '09:00',
+            endTime: '12:00',
+            isSunday: true,
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: false,
         });
-        expect(shape3hSun.hits.filter(v => v.status === 'BLOCKING')).toHaveLength(0);
+        expect(shape3hSun.hits.filter(v => v.tier === 'BLOCKING')).toHaveLength(0);
 
         // 3h Public Holiday fails cl 56.2 (needs 4h)
-        const shape3hPh = evaluateShiftShape({
-            shift_date: '2027-06-14',
-            start_time: '09:00',
-            end_time: '12:00',
-            is_public_holiday: true,
-            target_employment_type: 'PT',
-            target_requires_flexible: false,
+        const shape3hPh = evalShape({
+            shiftDate: '2027-06-14',
+            startTime: '09:00',
+            endTime: '12:00',
+            isPublicHoliday: true,
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: false,
         });
-        expect(shape3hPh.hits.some(v => v.rule_id === 'SHAPE_MIN_ENGAGEMENT_PH')).toBe(true);
+        expect(shape3hPh.hits.some(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT_PH')).toBe(true);
 
-        const shape4hPh = evaluateShiftShape({
-            shift_date: '2027-06-14',
-            start_time: '09:00',
-            end_time: '13:00',
-            paid_break_minutes: 15,
-            is_public_holiday: true,
-            target_employment_type: 'PT',
-            target_requires_flexible: false,
+        const shape4hPh = evalShape({
+            shiftDate: '2027-06-14',
+            startTime: '09:00',
+            endTime: '13:00',
+            paidBreakMinutes: 15,
+            isPublicHoliday: true,
+            targetEmploymentType: 'PT',
+            targetRequiresFlexible: false,
         });
-        expect(shape4hPh.hits.filter(v => v.rule_id === 'SHAPE_MIN_ENGAGEMENT_PH')).toHaveLength(0);
+        expect(shape4hPh.hits.filter(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT_PH')).toHaveLength(0);
     });
 
-    it('v8Engine enforces 152h 4-week cycle cap on both Standard PT and Event Security PT', () => {
-        const stdPt: V8Employee = {
-            id: 'pt_std',
-            name: 'Standard PT',
-            contract_type: 'PART_TIME',
-            contracted_weekly_hours: 30,
-            ordinary_hours_cycle_weeks: 4,
-            ordinary_hours_cycle_anchor: '2027-06-07',
-            is_security_role: false,
-        };
-
-        const secPt: V8Employee = {
-            id: 'pt_sec',
-            name: 'Event Security PT',
-            contract_type: 'PART_TIME',
-            contracted_weekly_hours: 30,
-            ordinary_hours_cycle_weeks: 4,
-            ordinary_hours_cycle_anchor: '2027-06-07',
-            is_security_role: true,
-        };
+    it('V8 enforces 152h 4-week cycle cap on both Standard PT and Event Security PT', () => {
+        const profiles = [
+            {
+                id: 'pt_std',
+                name: 'Standard PT',
+                employeeProfile: {
+                    contractType: 'PART_TIME' as const,
+                    contractedWeeklyHours: 30,
+                    ordinaryHoursCycleWeeks: 4,
+                    ordinaryHoursCycleAnchor: '2027-06-07',
+                    isSecurityRole: false,
+                },
+            },
+            {
+                id: 'pt_sec',
+                name: 'Event Security PT',
+                employeeProfile: {
+                    contractType: 'PART_TIME' as const,
+                    contractedWeeklyHours: 30,
+                    ordinaryHoursCycleWeeks: 4,
+                    ordinaryHoursCycleAnchor: '2027-06-07',
+                    isSecurityRole: true,
+                },
+            },
+        ];
 
         // 13 x 12h = 156h (> 152h cap)
-        const heavyShifts: V8Shift[] = Array.from({ length: 13 }, (_, i) => ({
+        const heavyShifts: ShiftFacts[] = Array.from({ length: 13 }, (_, i) => ({
             id: `sh_${i}`,
-            date: addDaysISO('2027-06-07', i * 2),
-            start_time: '06:00',
-            end_time: '18:00',
-            unpaid_break_minutes: 0,
-            paid_break_minutes: 30,
-            is_candidate: i === 12,
+            shiftDate: addDaysISO('2027-06-07', i * 2),
+            startTime: '06:00',
+            endTime: '18:00',
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 30,
         }));
 
-        for (const emp of [stdPt, secPt]) {
-            const res = v8Engine.evaluate(emp, heavyShifts);
-            const ordAvgHit = res.hits.find(h => h.rule_id === 'V8_ORD_HOURS_AVG');
+        for (const emp of profiles) {
+            const res = checkCompliance.sync({
+                stage: 'autoschedule_commit',
+                changes: [{
+                    employeeId: emp.id,
+                    employeeName: emp.name,
+                    gains: [heavyShifts[12]],
+                    loses: [],
+                    prefetched: {
+                        existingShifts: heavyShifts.slice(0, 12),
+                        employeeProfile: emp.employeeProfile,
+                    },
+                }],
+            });
+            const ordAvgHit = res.hits.find(h => h.ruleId === 'V8_ORD_HOURS_AVG');
             expect(ordAvgHit).toBeDefined();
-            expect(ordAvgHit?.status).toBe('BLOCKING');
+            expect(ordAvgHit?.tier).toBe('BLOCKING');
         }
     });
 });

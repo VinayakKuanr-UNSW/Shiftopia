@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 import {
@@ -20,10 +20,8 @@ import { buildAwardContext, getDateFacts } from '@/modules/rosters/domain/projec
 import { estimateDetailedShiftCost } from '@/modules/rosters/domain/projections/utils/cost/index';
 import { computeShiftGrossPay } from '@/modules/payroll/domain/computeShiftGrossPay';
 import { mapShiftRowToGrossPayInput } from '@/modules/payroll/data/grossPay.read.api';
-import { evaluateShiftShape } from '@/modules/compliance/shape/evaluate';
+import { checkCompliance } from '@/modules/compliance';
 import { templateShiftFromRow, validateTemplateApplication } from '@/modules/templates/model/templateShape';
-import { runV8ComplexBridge } from '@/modules/compliance/v8/adapters/v2-to-v8';
-import { v8Engine } from '@/modules/compliance/v8/engine';
 import { resolveRequestedLeaveHours } from '@/modules/leave/domain/leave-hours';
 import { computeCertificateAdjacency } from '@/modules/leave/domain/leave-policy';
 import { categoryMinutes } from '@/modules/rosters/domain/fairness-ledger';
@@ -234,29 +232,38 @@ describe('payroll gross pay & read adapter', () => {
   });
 });
 
-describe('compliance (shift shape, templates, V8 bridge)', () => {
+describe('compliance (shift shape & templates)', () => {
   it('blocks a 3h casual shift on Ekka in AU-QLD-BNE (cl 56.2) but passes it in AU-NSW and AU-QLD', () => {
-    const baseShape = {
-      shift_date: EKKA_2026,
-      start_time: '09:00',
-      end_time: '12:00',
-      unpaid_break_minutes: 0,
-      paid_break_minutes: 0,
-      target_employment_type: 'Casual' as const,
-    };
+    const checkShape = (shiftDate: string, jurisdiction: string) =>
+      checkCompliance.sync({
+        stage: 'create',
+        changes: [{
+          employeeId: '',
+          gains: [{
+            shiftDate,
+            startTime: '09:00',
+            endTime: '12:00',
+            unpaidBreakMinutes: 0,
+            paidBreakMinutes: 0,
+            targetEmploymentType: 'Casual',
+            jurisdiction,
+          }],
+          loses: [],
+        }],
+      });
 
-    expect(evaluateShiftShape({ ...baseShape, jurisdiction: 'AU-NSW' }).blocking).toBe(false);
-    expect(evaluateShiftShape({ ...baseShape, jurisdiction: 'AU-QLD' }).blocking).toBe(false);
+    expect(checkShape(EKKA_2026, 'AU-NSW').status).not.toBe('BLOCKING');
+    expect(checkShape(EKKA_2026, 'AU-QLD').status).not.toBe('BLOCKING');
 
-    const bne = evaluateShiftShape({ ...baseShape, jurisdiction: 'AU-QLD-BNE' });
-    expect(bne.blocking).toBe(true);
-    expect(bne.hits.some((h) => h.rule_id === 'SHAPE_MIN_ENGAGEMENT_PH')).toBe(true);
+    const bne = checkShape(EKKA_2026, 'AU-QLD-BNE');
+    expect(bne.status).toBe('BLOCKING');
+    expect(bne.hits.some((h) => h.ruleId === 'SHAPE_MIN_ENGAGEMENT_PH')).toBe(true);
 
     // Reverse on NSW King's Birthday (2026-06-08)
-    const kingsNsw = evaluateShiftShape({ ...baseShape, shift_date: NSW_KINGS_BDAY_2026, jurisdiction: 'AU-NSW' });
-    const kingsBne = evaluateShiftShape({ ...baseShape, shift_date: NSW_KINGS_BDAY_2026, jurisdiction: 'AU-QLD-BNE' });
-    expect(kingsNsw.blocking).toBe(true);
-    expect(kingsBne.blocking).toBe(false);
+    const kingsNsw = checkShape(NSW_KINGS_BDAY_2026, 'AU-NSW');
+    const kingsBne = checkShape(NSW_KINGS_BDAY_2026, 'AU-QLD-BNE');
+    expect(kingsNsw.status).toBe('BLOCKING');
+    expect(kingsBne.status).not.toBe('BLOCKING');
   });
 
   it('validateTemplateApplication checks Ekka against the template organization jurisdiction', () => {
@@ -285,54 +292,6 @@ describe('compliance (shift shape, templates, V8 bridge)', () => {
     const bneFailures = validateTemplateApplication(placed, EKKA_2026, EKKA_2026, 'AU-QLD-BNE');
     expect(bneFailures).toHaveLength(1);
     expect(bneFailures[0].dayType).toBe('public holiday');
-  });
-
-  it('runV8ComplexBridge derives is_public_holiday from shift jurisdiction / registered org', () => {
-    registerOrganizationJurisdiction(ORG_BCEC, 'AU-QLD-BNE');
-    registerOrganizationJurisdiction(ORG_ICC, 'AU-NSW');
-
-    const evalSpy = vi.spyOn(v8Engine, 'evaluate');
-    try {
-      const baseInput = {
-        employee_id: 'emp-1',
-        employee_context: {
-          employee_id: 'emp-1',
-          contract_type: 'CASUAL' as const,
-          contracted_weekly_hours: 0,
-          ordinary_hours_cycle_weeks: 4 as const,
-          ordinary_hours_cycle_anchor: '2026-01-05',
-        },
-        existing_shifts: [],
-        mode: 'SIMULATED' as const,
-        operation_type: 'ASSIGN' as const,
-      };
-
-      const makeShift = (organization_id: string) => ({
-        id: 'cand-1',
-        date: EKKA_2026,
-        start_time: '09:00',
-        end_time: '12:00',
-        organization_id,
-        required_qualifications: [],
-        break_minutes: 0,
-        unpaid_break_minutes: 0,
-      });
-
-      const nswShift = makeShift(ORG_ICC);
-      const bneShift = makeShift(ORG_BCEC);
-
-      runV8ComplexBridge({ ...baseInput, candidate_changes: { add_shifts: [nswShift], remove_shifts: [] } }, [nswShift]);
-      const nswArg = evalSpy.mock.calls[0][1][0];
-      expect(nswArg.is_public_holiday).toBe(false);
-      expect(nswArg.jurisdiction).toBe('AU-NSW');
-
-      runV8ComplexBridge({ ...baseInput, candidate_changes: { add_shifts: [bneShift], remove_shifts: [] } }, [bneShift]);
-      const bneArg = evalSpy.mock.calls[1][1][0];
-      expect(bneArg.is_public_holiday).toBe(true);
-      expect(bneArg.jurisdiction).toBe('AU-QLD-BNE');
-    } finally {
-      evalSpy.mockRestore();
-    }
   });
 });
 

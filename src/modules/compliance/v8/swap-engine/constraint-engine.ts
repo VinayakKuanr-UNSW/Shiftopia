@@ -47,6 +47,7 @@ export class V8SwapEngine {
         if (config?.rest_gap_hours != null) overrides.min_rest_gap_minutes = config.rest_gap_hours * 60;
         if (config?.max_daily_hours != null) overrides.max_daily_hours = config.max_daily_hours;
         if (config?.security_max_daily_hours != null) overrides.security_max_daily_hours = config.security_max_daily_hours;
+        if (config?.enforce_ft_days_off != null) overrides.enforce_ft_days_off = config.enforce_ft_days_off;
         const engine = Object.keys(overrides).length > 0 ? new V8Engine(overrides) : v8Engine;
 
         // 1. Evaluate Party A

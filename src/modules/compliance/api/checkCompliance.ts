@@ -244,6 +244,7 @@ function thresholdsToSolverConfig(
     if (thresholds?.studentVisaEnforcement != null) cfg.student_visa_enforcement = thresholds.studentVisaEnforcement;
     if (thresholds?.publicHolidayDates != null) cfg.public_holiday_dates = thresholds.publicHolidayDates;
     if (thresholds?.candidateIsTraining != null) cfg.candidate_is_training = thresholds.candidateIsTraining;
+    if (thresholds?.enforceFtDaysOff != null) cfg.enforce_ft_days_off = thresholds.enforceFtDaysOff;
     if (actionType) cfg.action_type = actionType;
     return Object.keys(cfg).length > 0 ? cfg : undefined;
 }
@@ -471,7 +472,7 @@ function runSwapEngineSync(request: CheckRequest): Verdict {
     const currentShifts = (change.prefetched?.existingShifts ?? [])
         .filter(s => {
             const id = isOrchestratorShift(s) ? s.id : s.id;
-            return !id || (!change.loses.includes(id) && id !== candidate.id);
+            return !id || !change.loses.includes(id);
         })
         .map((s, idx) => toRosterShift(s, `existing-${idx}`));
 
