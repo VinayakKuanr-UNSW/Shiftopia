@@ -1,3 +1,6 @@
+import type { ComplianceDecisionLayer } from '../registry/param-schemas';
+import type { RuleTier } from '../registry/types';
+
 /**
  * Shift Shape Compliance — Type Contract
  *
@@ -134,6 +137,10 @@ export interface ShapeHit {
     details:     string;
     /** The governing rule set's citation for this rule (e.g. "ICC EBA cl 36.1"). */
     citation?:   string;
+    /** Which compliance layer decided this rule (platform / statute / agreement / policy). */
+    layer?:      ComplianceDecisionLayer;
+    /** Rule set code and version that decided this rule (e.g. "icc_sydney_ea_2025@v1"). */
+    decided_by?: string;
     blocking:    boolean;
     /** The form field this finding should attach to, when there is one. */
     field?:      ShapeField;
@@ -344,5 +351,13 @@ export interface ShapeConfig {
     ft_security_meal_break_max_minutes: number;
     /** The rule set's citation for each rule id, copied onto every hit. */
     citations: Readonly<Record<string, string>>;
+    /** Per-branch citations (`citation_variants`) for rules with branch-specific clauses. */
+    citationVariants?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    /** Whether each rule id is enabled in the governing merged rule set (omitted = true). */
+    enabledRules?: Readonly<Record<string, boolean>>;
+    /** Configured enforcement tier for each rule id (omitted = rule's default tier). */
+    ruleTiers?: Readonly<Record<string, RuleTier>>;
+    /** Layer & decided_by provenance for each rule id from the merged rule set. */
+    ruleMeta?: Readonly<Record<string, { layer?: ComplianceDecisionLayer | null; decided_by?: string | null }>>;
 }
 

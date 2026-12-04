@@ -73,14 +73,15 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
     // Integer minutes throughout to guarantee exact bit-for-bit parity with the
     // CP-SAT solver (e.g. 10 × 456m = 4560m = 76.0h exact; summing 456/60 in
     // IEEE-754 floats yields 76.00000000000001 > 76 and triggers false warnings).
+    const securityPaidBreak =
+        employee.is_security_role === true
+        && config.enabledRules?.['SHAPE_SECURITY_PAID_BREAK'] !== false;
     const dailyMinutes = new Map<string, number>();
     for (const s of shifts) {
         const dateStr = s.date || s.shift_date || '';
         if (!dateStr || !s.start_time || !s.end_time) continue; // skip malformed
 
-        // Sch 3 §3.2(a) / §5.3(a): Security meal breaks are PAID on the clock,
-        // matching CP-SAT `net_shift_minutes(s, emp.is_security_role)`.
-        const breakMins = employee.is_security_role ? 0 : (s.unpaid_break_minutes || 0);
+        const breakMins = securityPaidBreak ? 0 : (s.unpaid_break_minutes || 0);
         const netMins = Math.max(0, shiftDurationMinutes(s.start_time, s.end_time) - breakMins);
         dailyMinutes.set(dateStr, (dailyMinutes.get(dateStr) || 0) + netMins);
     }
@@ -148,61 +149,65 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
     // ever under-counts. That is the safe direction: a partial cycle can miss a
     // breach that the next evaluation catches, where a rolling window invents one
     // that never existed.
-    const byCycle = new Map<number, { mins: number; anyDate: string }>();
-    for (const [dateStr, mins] of dailyMinutes) {
-        const idx = cycleIndexFor(dateStr, cycleAnchor, cycleWeeks);
-        const bucket = byCycle.get(idx);
-        if (bucket) bucket.mins += mins;
-        else byCycle.set(idx, { mins, anyDate: dateStr });
-    }
+    if (config.enabledRules?.['V8_ORD_HOURS_AVG'] !== false && cycleWeeks > 0) {
+        const byCycle = new Map<number, { mins: number; anyDate: string }>();
+        for (const [dateStr, mins] of dailyMinutes) {
+            const idx = cycleIndexFor(dateStr, cycleAnchor, cycleWeeks);
+            const bucket = byCycle.get(idx);
+            if (bucket) bucket.mins += mins;
+            else byCycle.set(idx, { mins, anyDate: dateStr });
+        }
 
-    let worstCycle: { mins: number; anyDate: string } | null = null;
-    for (const bucket of byCycle.values()) {
-        if (!worstCycle || bucket.mins > worstCycle.mins) worstCycle = bucket;
-    }
+        let worstCycle: { mins: number; anyDate: string } | null = null;
+        for (const bucket of byCycle.values()) {
+            if (!worstCycle || bucket.mins > worstCycle.mins) worstCycle = bucket;
+        }
 
-    const cycleLimitMins = Math.round(cycleLimit * 60);
-    if (worstCycle && worstCycle.mins > cycleLimitMins) {
-        const bounds = cycleBoundsFor(worstCycle.anyDate, cycleAnchor, cycleWeeks);
-        const cycle = {
-            hours: worstCycle.mins / 60,
-            start: bounds.start,
-            end: bounds.endInclusive,
-        };
-        const avg = cycle.hours / cycleWeeks;
-        return [{
-            rule_id: 'V8_ORD_HOURS_AVG',
-            rule_name: 'Ordinary Hours Averaging',
-            status: 'BLOCKING',
-            summary: `Exceeds ${cycleLimit.toFixed(0)}h over the ${cycleWeeks}-week cycle`,
-            details:
-                `Employee worked ${cycle.hours.toFixed(1)}h in the ${cycleDays}-day window from ` +
-                `${cycle.start} to ${cycle.end} — an average of ${avg.toFixed(1)}h/week, over the ` +
-                `${weeklyLimit}h/week ordinary-hours ceiling (${isFtSecurity ? 'ICC EBA Schedule 3 §3' : 'ICC EBA cl. 35'}).`,
-            affected_shifts: shiftsInRange(cycle.start, cycle.end),
-            blocking: true,
-            calculation: {
-                total_hours: cycle.hours,
-                limit: cycleLimit,
-                average: avg,
-                window_days: cycleDays,
-                window_start: cycle.start,
-                window_end: cycle.end,
-            },
-        }];
+        const cycleLimitMins = Math.round(cycleLimit * 60);
+        if (worstCycle && worstCycle.mins > cycleLimitMins) {
+            const bounds = cycleBoundsFor(worstCycle.anyDate, cycleAnchor, cycleWeeks);
+            const cycle = {
+                hours: worstCycle.mins / 60,
+                start: bounds.start,
+                end: bounds.endInclusive,
+            };
+            const avg = cycle.hours / cycleWeeks;
+            return [{
+                rule_id: 'V8_ORD_HOURS_AVG',
+                rule_name: 'Ordinary Hours Averaging',
+                status: 'BLOCKING',
+                summary: `Exceeds ${cycleLimit.toFixed(0)}h over the ${cycleWeeks}-week cycle`,
+                details:
+                    `Employee worked ${cycle.hours.toFixed(1)}h in the ${cycleDays}-day window from ` +
+                    `${cycle.start} to ${cycle.end} — an average of ${avg.toFixed(1)}h/week, over the ` +
+                    `${weeklyLimit}h/week ordinary-hours ceiling (${isFtSecurity ? 'ICC EBA Schedule 3 §3' : 'ICC EBA cl. 35'}).`,
+                affected_shifts: shiftsInRange(cycle.start, cycle.end),
+                blocking: true,
+                calculation: {
+                    total_hours: cycle.hours,
+                    limit: cycleLimit,
+                    average: avg,
+                    window_days: cycleDays,
+                    window_start: cycle.start,
+                    window_end: cycle.end,
+                },
+            }];
+        }
     }
 
     const hits: V8Hit[] = [];
 
     // 4. PEAK (WARNING) — the worst short-window rate above 38h/week.
     let worstPeak: { winSize: number; hours: number; rate: number; start: string; end: string } | null = null;
-    for (const winSize of config.ord_peak_window_days) {
-        const w = worstWindow(winSize);
-        const limitMins = Math.round((winSize / 7) * weeklyLimit * 60);
-        if (w.mins > limitMins) {
-            const rate = w.hours / (winSize / 7);
-            if (!worstPeak || rate > worstPeak.rate) {
-                worstPeak = { winSize, hours: w.hours, rate, start: w.start, end: w.end };
+    if (config.enabledRules?.['V8_ORD_HOURS_PEAK'] !== false && weeklyLimit > 0) {
+        for (const winSize of config.ord_peak_window_days) {
+            const w = worstWindow(winSize);
+            const limitMins = Math.round((winSize / 7) * weeklyLimit * 60);
+            if (w.mins > limitMins) {
+                const rate = w.hours / (winSize / 7);
+                if (!worstPeak || rate > worstPeak.rate) {
+                    worstPeak = { winSize, hours: w.hours, rate, start: w.start, end: w.end };
+                }
             }
         }
     }
@@ -231,8 +236,12 @@ export const ordinaryHoursAvgRule: V8RuleEvaluator = (ctx) => {
 
     // 5. CONTRACTED (WARNING) — above the employee's contracted weekly hours.
     const contracted = employee.contracted_weekly_hours;
-    if (contracted && contracted > 0 && contracted < weeklyLimit) {
-        const windowDays = config.ord_contracted_window_days;
+    const windowDays = config.ord_contracted_window_days;
+    if (
+        config.enabledRules?.['V8_ORD_HOURS_CONTRACTED'] !== false
+        && windowDays > 0
+        && contracted && contracted > 0 && contracted < weeklyLimit
+    ) {
         const w7 = worstWindow(windowDays);
         if (w7.mins > Math.round(contracted * 60 * (windowDays / 7))) {
             hits.push({

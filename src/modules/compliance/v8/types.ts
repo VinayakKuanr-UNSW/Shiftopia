@@ -8,6 +8,8 @@
 import type { OrdinaryCycleWeeks } from '../ordinary-hours-cycle';
 import type { TargetEmploymentType } from '@/modules/core/model/employment.types';
 import type { ScheduledBreakItem } from '../shape/types';
+import type { ComplianceDecisionLayer } from '../registry/param-schemas';
+import type { RuleTier } from '../registry/types';
 
 
 export type V8ShiftId = string;
@@ -296,6 +298,16 @@ export interface V8Config {
 
     /** The rule set's citation for each rule id, copied onto every hit. */
     citations: Readonly<Record<string, string>>;
+    /** Per-branch citations (`citation_variants`) for rules with branch-specific clauses. */
+    citationVariants?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    /** Whether each rule id is enabled in the governing merged rule set (omitted = true). */
+    enabledRules?: Readonly<Record<string, boolean>>;
+    /** Configured enforcement tier for each rule id (omitted = rule's default tier). */
+    ruleTiers?: Readonly<Record<string, RuleTier>>;
+    /** Layer & decided_by provenance for each rule id from the merged rule set. */
+    ruleMeta?: Readonly<Record<string, { layer?: ComplianceDecisionLayer | null; decided_by?: string | null }>>;
+    /** FT_ONE_SHIFT_PER_DAY — maximum shifts per day for full-time staff (Step 6 / flag #47). */
+    ft_max_shifts_per_day?: number;
 }
 
 /** A violation detected by a V8 rule */
@@ -307,6 +319,10 @@ export interface V8Hit {
     details:         string;
     /** The governing rule set's citation for this rule (e.g. "ICC EBA cl 40.1"). */
     citation?:       string;
+    /** Which compliance layer decided this rule (platform / statute / agreement / policy). */
+    layer?:          ComplianceDecisionLayer;
+    /** Rule set code and version that decided this rule (e.g. "icc_sydney_ea_2025@v1"). */
+    decided_by?:     string;
     affected_shifts: V8ShiftId[];
     blocking:        boolean;
     calculation?:    Record<string, any>;

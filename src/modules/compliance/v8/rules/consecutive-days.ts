@@ -44,55 +44,51 @@ export const maxWorkdayLimitsRule: V8RuleEvaluator = (ctx) => {
     const violations: V8Hit[] = [];
 
     // --- RULE A: 20 IN 28 (Rolling Window) ---
-    const maxWorkdays = config.max_workdays_in_window;
+    if (config.enabledRules?.['V8_20_IN_28'] !== false && config.workdays_window_days > 0) {
+        const maxWorkdays = config.max_workdays_in_window;
 
-    let worstWindow: any = null;
+        let worstWindow: any = null;
 
-    for (let i = 0; i < sortedDates.length; i++) {
-        const endDateStr = sortedDates[i];
-        
-        const d = new Date(endDateStr);
-        d.setUTCDate(d.getUTCDate() - (config.workdays_window_days - 1));
-        const windowStart = d.toISOString().split('T')[0];
+        for (let i = 0; i < sortedDates.length; i++) {
+            const endDateStr = sortedDates[i];
+            
+            const d = new Date(endDateStr);
+            d.setUTCDate(d.getUTCDate() - (config.workdays_window_days - 1));
+            const windowStart = d.toISOString().split('T')[0];
 
-        const windowWorked = sortedDates.filter(d => d >= windowStart && d <= endDateStr).length;
+            const windowWorked = sortedDates.filter(d => d >= windowStart && d <= endDateStr).length;
 
-        if (windowWorked > maxWorkdays) {
-            if (!worstWindow || windowWorked > worstWindow.window_worked) {
-                worstWindow = {
-                    window_worked: windowWorked,
-                    limit: maxWorkdays,
-                    window_start: windowStart,
-                    window_end: endDateStr
-                };
+            if (windowWorked > maxWorkdays) {
+                if (!worstWindow || windowWorked > worstWindow.window_worked) {
+                    worstWindow = {
+                        window_worked: windowWorked,
+                        limit: maxWorkdays,
+                        window_start: windowStart,
+                        window_end: endDateStr
+                    };
+                }
             }
+        }
+
+        if (worstWindow) {
+            violations.push({
+                rule_id: 'V8_20_IN_28',
+                rule_name: '20 Days in 28 Limit',
+                status: 'BLOCKING',
+                summary: `Worked ${worstWindow.window_worked} days in ${config.workdays_window_days}-day window`,
+                details: `Employee worked ${worstWindow.window_worked} days between ${worstWindow.window_start} and ${worstWindow.window_end}. Max allowed is ${maxWorkdays} days.`,
+                affected_shifts: shifts.filter(s => {
+                    const d = s.date || s.shift_date || '';
+                    return d >= worstWindow.window_start && d <= worstWindow.window_end;
+                }).map(s => s.id),
+                blocking: true,
+                calculation: worstWindow
+            });
         }
     }
 
-    if (worstWindow) {
-        violations.push({
-            rule_id: 'V8_20_IN_28',
-            rule_name: '20 Days in 28 Limit',
-            status: 'BLOCKING',
-            summary: `Worked ${worstWindow.window_worked} days in ${config.workdays_window_days}-day window`,
-            details: `Employee worked ${worstWindow.window_worked} days between ${worstWindow.window_start} and ${worstWindow.window_end}. Max allowed is ${maxWorkdays} days.`,
-            affected_shifts: shifts.filter(s => {
-                const d = s.date || s.shift_date || '';
-                return d >= worstWindow.window_start && d <= worstWindow.window_end;
-            }).map(s => s.id),
-            blocking: true,
-            calculation: worstWindow
-        });
-    }
-
     // --- RULE B: CONSECUTIVE-DAYS STREAK (flexible part-time ONLY) ---
-    // The EBA fixes a hard consecutive-days cap only for flexible part-time
-    // (cl. 35.3(g) — "up to a maximum of ten (10) consecutive days"). FT, PT and
-    // casual density is governed entirely by the 20-in-28 cap above (there is no
-    // EBA basis for an arbitrary 6- or 7-day standard streak), so no separate
-    // streak cap applies to them. Policy locked 2026-07-05 and mirrored in the
-    // CP-SAT scheduler (model_builder.py `_add_workload_limits`).
-    if (employee.contract_type === 'FLEXI_PART_TIME') {
+    if (config.enabledRules?.['V8_STREAK_LIMIT'] !== false && employee.contract_type === 'FLEXI_PART_TIME') {
         const streakLimit = config.max_consecutive_days_flexi_pt;
         let currentStreak = 1;
         let streakStart = sortedDates[0];

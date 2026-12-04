@@ -246,6 +246,19 @@ class CompliancePolicy:
     # day. No rule in the registry carries it, so no rule set does either: it is
     # solver-only, and stricter than the labour layer (things-we-flag).
     casual_event_security_min_engagement_minutes: int = 240
+    # Phase 3: per-rule enablement & blocking toggles (from merged rule set).
+    # Each defaults to ICC Sydney EA 2025.
+    enforce_casual_max_daily_engagements: bool = True
+    enforce_20_in_28: bool = True
+    enforce_streak_limit: bool = True
+    enforce_casual_security_spread: bool = True
+    enforce_casual_security_engagement: bool = True
+    enforce_daily_meal_break: bool = True
+    security_meal_break_paid: bool = True
+    enforce_split_shift_spread: bool = True
+    enforce_split_shift_gap: bool = True
+    split_shift_gap_blocking: bool = False
+    enforce_ft_one_shift_per_day: bool = True
 
     def daily_cap_minutes(self, is_security: bool = False) -> int:
         """The most anyone may work in a day (mirrors V8 maxDailyHoursRule)."""
@@ -307,17 +320,23 @@ ICC_COMPLIANCE = CompliancePolicy()
 FT_PAIRED_RDO_PENALTY_CENTS = 25_000
 
 
-def net_shift_minutes(shift, is_security: bool = False) -> int:
+def net_shift_minutes(
+    shift,
+    is_security: bool = False,
+    *,
+    security_meal_break_paid: bool = True,
+) -> int:
     """Net paid/worked minutes of `shift`.
 
-    Under ICC EBA cl 36.1, non-Security meal breaks (`unpaid_break_minutes`) are
-    unpaid and excluded from worked hours (matching V8 `maxDailyHoursRule`,
-    `ordinaryHoursAvgRule`, `studentVisaRule`, and `SHAPE_FT_MIN_DAY`). Under
-    Schedule 3 §3.2(a) / §5.3(a), Security meal breaks are paid, so the full
-    duration is counted.
+    Non-Security meal breaks (`unpaid_break_minutes`) are unpaid and excluded
+    from worked hours (matching V8 `maxDailyHoursRule`, `ordinaryHoursAvgRule`,
+    `studentVisaRule`, and `SHAPE_FT_MIN_DAY`). When `security_meal_break_paid`
+    is True (SHAPE_SECURITY_PAID_BREAK enabled), Security meal breaks are paid
+    so the full duration is counted; when False (e.g. BCEC Security MOA (d)),
+    unpaid breaks are deducted for Security too.
     """
     dur = int(getattr(shift, 'duration_minutes', 0) or 0)
-    if is_security:
+    if is_security and security_meal_break_paid:
         return max(0, dur)
     unpaid = int(getattr(shift, 'unpaid_break_minutes', 0) or 0)
     return max(0, dur - unpaid)
@@ -1167,7 +1186,7 @@ def existing_blocks_proposal(
     # FT works at most one shift per day (cl 35.1(e) continuous work + cl 39.1
     # no split shifts + trigger fn_shift_ft_one_per_day). Unconditional in
     # FT_STANDARD / FT_SECURITY modes even when target_employment_type was left None.
-    if (
+    if policy.enforce_ft_one_shift_per_day and (
         scheduler_mode in ('FT_STANDARD', 'FT_SECURITY')
         or getattr(proposed, 'target_employment_type', None) == 'FT'
         or (
@@ -1191,12 +1210,12 @@ def existing_blocks_proposal(
             s_abs_start, s_abs_end = shift_window(proposed)
             ex_abs_start, ex_abs_end = shift_window(ex)
 
-            # (a) 12h Daily Spread (cl 39.2 for PT / Sch 3 §5.3(g) for Casual Security)
+            # (a) 12h Daily Spread (PT / Casual Security)
             is_split_pop = emp.employment_type == 'PT'
             is_casual_sec = emp.employment_type == 'Casual' and emp.is_security_role
             if is_split_pop or is_casual_sec:
                 gross = max(s_abs_end, ex_abs_end) - min(s_abs_start, ex_abs_start)
-                if is_split_pop:
+                if is_split_pop and policy.enforce_split_shift_spread:
                     breaks = (
                         (getattr(proposed, 'unpaid_break_minutes', 0) or 0)
                         + (getattr(proposed, 'paid_break_minutes', 0) or 0)
@@ -1206,26 +1225,40 @@ def existing_blocks_proposal(
                     net = max(0, gross - breaks)
                     if net > policy.split_shift_spread_minutes:
                         return True
-                elif is_casual_sec:
+                elif is_casual_sec and policy.enforce_casual_security_spread:
                     if gross > policy.casual_security_spread_minutes:
                         return True
 
-            # (b) Daily Pairing Rules (cl 36.1 and Sch 3 §5.3(g))
+            # (a2) Retiered split-shift max gap (when V8_SPLIT_SHIFT is BLOCKING)
+            if (
+                is_split_pop
+                and policy.split_shift_gap_blocking
+                and getattr(proposed, 'shift_type', 'NORMAL') != 'MULTI_HIRE'
+            ):
+                gap_split = (
+                    max(0, ex_abs_start - s_abs_end)
+                    if s_abs_start < ex_abs_start
+                    else max(0, s_abs_start - ex_abs_end)
+                )
+                if gap_split > policy.split_shift_max_gap_minutes:
+                    return True
+
+            # (b) Daily Pairing Rules
             def in_shift_break(sh):
-                if emp.is_security_role:
+                if emp.is_security_role and policy.security_meal_break_paid:
                     return min(getattr(sh, 'paid_break_minutes', 0) or 0, 60)
                 return getattr(sh, 'unpaid_break_minutes', 0) or 0
 
             def worked(sh):
                 return max(0, sh.duration_minutes - in_shift_break(sh))
 
-            if is_casual_sec and (
+            if is_casual_sec and policy.enforce_casual_security_engagement and (
                 worked(proposed) < policy.casual_security_min_engagement_minutes
                 or worked(ex) < policy.casual_security_min_engagement_minutes
             ):
                 return True
 
-            if worked(proposed) + worked(ex) > policy.daily_meal_break_threshold_minutes:
+            if policy.enforce_daily_meal_break and worked(proposed) + worked(ex) > policy.daily_meal_break_threshold_minutes:
                 if s_abs_start < ex_abs_start:
                     gap = max(0, ex_abs_start - s_abs_end)
                 else:
@@ -1234,8 +1267,8 @@ def existing_blocks_proposal(
                 if longest_break < policy.daily_meal_break_min_minutes:
                     return True
 
-    # (c) Casual max 2 engagements per day (cl 35.4(f))
-    if emp is not None and emp.employment_type == 'Casual':
+    # (c) Casual max engagements per day
+    if emp is not None and emp.employment_type == 'Casual' and policy.enforce_casual_max_daily_engagements:
         same_day_ex = sum(1 for ex in existing_list if ex.shift_date == proposed.shift_date)
         if same_day_ex >= policy.casual_max_daily_engagements:
             return True
@@ -1419,7 +1452,7 @@ def employee_eligible(
             return False
         if shift.target_employment_type not in (None, 'FT') or shift.target_requires_flexible:
             return False
-        paid_mins = net_shift_minutes(shift, is_security=True)
+        paid_mins = net_shift_minutes(shift, is_security=True, security_meal_break_paid=policy.security_meal_break_paid)
         if paid_mins < policy.ft_min_day_minutes or paid_mins > policy.shift_ceiling_minutes(True):
             return False
     elif c.scheduler_mode == 'PT':
@@ -1432,7 +1465,7 @@ def employee_eligible(
             return False
         if shift.target_employment_type not in (None, 'PT') or shift.target_requires_flexible:
             return False
-        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role)
+        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
         min_req = policy.min_engagement_for(
             'PT', is_security=emp.is_security_role, is_public_holiday=shift.is_public_holiday,
         )
@@ -1452,7 +1485,7 @@ def employee_eligible(
             return False
         if shift.target_employment_type == 'PT' and not shift.target_requires_flexible:
             return False
-        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role)
+        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
         # cl 12.4(c) minimum engagement tiers (from the compliance policy).
         min_req = policy.min_engagement_for(
             'FPT',
@@ -1475,7 +1508,7 @@ def employee_eligible(
         # Reject shifts requiring flexible PT or targeted at FT / PT.
         if shift.target_employment_type not in (None, 'Casual') or shift.target_requires_flexible:
             return False
-        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role)
+        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
         # Minimum engagement tiers (from the compliance policy; Sch 3 §5.3(e) for Event Security).
         min_req = policy.min_engagement_for(
             'CASUAL',
@@ -2790,12 +2823,12 @@ class ScheduleModelBuilder:
                 shift_terms = []
                 for s in self.data.shifts:
                     if (emp.id, s.id) in self._x and s.shift_date == day_str:
-                        net_dur = net_shift_minutes(s, emp.is_security_role)
+                        net_dur = net_shift_minutes(s, emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
                         if net_dur > 0:
                             shift_terms.append((net_dur, self._x[emp.id, s.id]))
                 
                 existing_mins = sum(
-                    net_shift_minutes(ex, emp.is_security_role)
+                    net_shift_minutes(ex, emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
                     for ex in emp.existing_shifts
                     if ex.shift_date == day_str
                 )
@@ -2905,7 +2938,7 @@ class ScheduleModelBuilder:
             #    by the 20-in-28 cap (4b) below; the EBA gives no basis for an
             #    arbitrary standard streak cap, and the old 7/casual-12 caps
             #    disagreed with the V8 auditor (audit H2). Policy locked 2026-07-05.
-            if emp.employment_type == 'PT' and emp.is_flexible:
+            if policy.enforce_streak_limit and emp.employment_type == 'PT' and emp.is_flexible:
                 max_streak = policy.max_consecutive_days_flexi_pt
                 for i in range(num_calendar_days):
                     if i >= max_streak:
@@ -2914,32 +2947,18 @@ class ScheduleModelBuilder:
                         # Tier 0: Hard Legal Compliance (100,000,000 penalty)
                         self._hard_legal_slack_terms.append(100_000_000 * streak_over)
 
-            # 4b. 20-in-28 workday cap (cl. 35.1(e)/35.2(f)/35.3(h)/35.4(e)).
-            #     Previously named in this method's docstring but NEVER enforced
-            #     (audit C2) — the solver could emit 21+/28 rosters that the V8
-            #     auditor then blocked. Rolling 28-day LOOKBACK from each day so
-            #     the cap fires at any horizon length (e.g. 21-in-21), exactly
-            #     matching the V8 auditor's per-end-day 28-day window. `lo` is
-            #     clipped to the horizon start; only windows that can exceed 20
-            #     days (i >= 20) get a constraint, to avoid trivial variables.
-            max_wd, wd_window = policy.max_workdays_in_window, policy.workdays_window_days
-            for i in range(num_calendar_days):
-                if i >= max_wd:
-                    lo = max(0, i - (wd_window - 1))
-                    wd_over = self.model.NewIntVar(0, max(1, wd_window - max_wd), f'wd28_{emp.id[:4]}_{i}')
-                    self.model.Add(sum(work_day_vars[lo:i+1]) - wd_over <= max_wd)
-                    # Tier 0: Hard Legal Compliance (100,000,000 penalty)
-                    self._hard_legal_slack_terms.append(100_000_000 * wd_over)
+            if policy.enforce_20_in_28:
+                max_wd, wd_window = policy.max_workdays_in_window, policy.workdays_window_days
+                for i in range(num_calendar_days):
+                    if i >= max_wd:
+                        lo = max(0, i - (wd_window - 1))
+                        wd_over = self.model.NewIntVar(0, max(1, wd_window - max_wd), f'wd28_{emp.id[:4]}_{i}')
+                        self.model.Add(sum(work_day_vars[lo:i+1]) - wd_over <= max_wd)
+                        # Tier 0: Hard Legal Compliance (100,000,000 penalty)
+                        self._hard_legal_slack_terms.append(100_000_000 * wd_over)
 
-            # 4c. Casual max-2-engagements/day (ICC EBA cl. 35.4(f)) — HARD legal
-            #     cap, tiered ABOVE coverage. A casual may work at most TWO
-            #     separate engagements (shifts) that START on any one calendar
-            #     day. Training shifts are exempt and never counted (policy
-            #     locked 2026-07-05). Counted by START day (not occupancy) so
-            #     the solver agrees with the V8 auditor's maxDailyEngagementsRule
-            #     (which groups on shiftStartDate). Only days with >=1 assignable
-            #     shift AND a possible total >2 get a constraint.
-            if emp.employment_type == 'Casual':
+            if policy.enforce_casual_max_daily_engagements and emp.employment_type == 'Casual':
+                max_eng = policy.casual_max_daily_engagements
                 eng_new: dict[int, list] = {}
                 eng_existing: dict[int, int] = {}
                 for s in self.data.shifts:
@@ -2957,20 +2976,16 @@ class ScheduleModelBuilder:
                         eng_existing[di] = eng_existing.get(di, 0) + 1
                 for di, vars_on_day in eng_new.items():
                     existing_ct = eng_existing.get(di, 0)
-                    if len(vars_on_day) + existing_ct <= 2:
-                        continue  # cannot exceed 2 even if all are assigned
+                    if len(vars_on_day) + existing_ct <= max_eng:
+                        continue
                     engage_over = self.model.NewIntVar(
                         0, len(vars_on_day) + existing_ct, f'eng2_{emp.id[:4]}_{di}')
                     self.model.Add(
-                        cp_model.LinearExpr.Sum(vars_on_day) + existing_ct - engage_over <= 2)
+                        cp_model.LinearExpr.Sum(vars_on_day) + existing_ct - engage_over <= max_eng)
                     # Tier 0: Hard Legal Compliance (100,000,000 penalty)
                     self._hard_legal_slack_terms.append(100_000_000 * engage_over)
 
-            # 4d. Full-Time 1-shift/day (ICC EBA cl. 35.1(e) continuous work +
-            # cl. 39.1 no split shifts + fn_shift_ft_one_per_day).
-            # In FT_STANDARD / FT_SECURITY modes this binds every shift unconditionally; in
-            # legacy mixed mode it triggers when target_employment_type == 'FT'.
-            if emp.employment_type == 'FT':
+            if policy.enforce_ft_one_shift_per_day and emp.employment_type == 'FT':
                 ft_new: dict[int, list] = {}
                 ft_existing: set[int] = set()
                 for s in self.data.shifts:
@@ -3137,11 +3152,15 @@ class ScheduleModelBuilder:
                 # engagements (section 4c above) whose TOTAL ENGAGEMENT — hours
                 # worked, not span — stays under 12h (the day_over term). Neither
                 # is a spread cap, and neither belongs here.
+                policy = self.data.constraints.compliance_policy
                 is_split_shift_population = emp.employment_type == 'PT'
                 is_casual_security = (
                     emp.employment_type == 'Casual' and emp.is_security_role
                 )
-                if not is_split_shift_population and not is_casual_security:
+                if not (
+                    (is_split_shift_population and policy.enforce_split_shift_spread)
+                    or (is_casual_security and policy.enforce_casual_security_spread)
+                ):
                     continue
 
                 ex_shifts = [ex for ex in emp.existing_shifts if ex.shift_date == date]
@@ -3276,6 +3295,7 @@ class ScheduleModelBuilder:
         reach in practice rather than merely unlikely; the labour layer catches
         it at commit either way. Recorded rather than papered over.
         """
+        policy = self.data.constraints.compliance_policy
         shifts_by_day = {}
         for s in self.data.shifts:
             shifts_by_day.setdefault(s.shift_date, []).append(s)
@@ -3285,14 +3305,9 @@ class ScheduleModelBuilder:
                 is_casual_security = (
                     emp.employment_type == 'Casual' and emp.is_security_role
                 )
-                # Sch 3 §3.2(a) / §5.3(a) make the security meal break PAID, so
-                # for them the qualifying in-shift interval is the paid
-                # allotment. Capped at the ceiling because `paid_break_minutes`
-                # pools the meal break with the cl 37 rest pauses, and only the
-                # meal-break part of it answers cl 36.1 — the same reading the
-                # shape layer and `dailyMealBreakRule` take.
+                is_split_pop = emp.employment_type == 'PT'
                 def in_shift_break(sh):
-                    if emp.is_security_role:
+                    if emp.is_security_role and policy.security_meal_break_paid:
                         return min(
                             getattr(sh, 'paid_break_minutes', 0) or 0,
                             60,
@@ -3321,9 +3336,9 @@ class ScheduleModelBuilder:
 
                         breaches = []
 
-                        if is_casual_security and (
-                            worked(s_i) < self.data.constraints.compliance_policy.casual_security_min_engagement_minutes
-                            or worked(s_j) < self.data.constraints.compliance_policy.casual_security_min_engagement_minutes
+                        if is_casual_security and policy.enforce_casual_security_engagement and (
+                            worked(s_i) < policy.casual_security_min_engagement_minutes
+                            or worked(s_j) < policy.casual_security_min_engagement_minutes
                         ):
                             breaches.append('sec3h')
 
@@ -3338,10 +3353,20 @@ class ScheduleModelBuilder:
                             in_shift_break(s_i), in_shift_break(s_j), gap
                         )
                         if (
-                            worked(s_i) + worked(s_j) > self.data.constraints.compliance_policy.daily_meal_break_threshold_minutes
-                            and longest_break < self.data.constraints.compliance_policy.daily_meal_break_min_minutes
+                            policy.enforce_daily_meal_break
+                            and worked(s_i) + worked(s_j) > policy.daily_meal_break_threshold_minutes
+                            and longest_break < policy.daily_meal_break_min_minutes
                         ):
                             breaches.append('meal')
+
+                        if (
+                            is_split_pop
+                            and policy.split_shift_gap_blocking
+                            and getattr(s_i, 'shift_type', 'NORMAL') != 'MULTI_HIRE'
+                            and getattr(s_j, 'shift_type', 'NORMAL') != 'MULTI_HIRE'
+                            and gap > policy.split_shift_max_gap_minutes
+                        ):
+                            breaches.append('splitgap')
 
                         if not breaches:
                             continue
@@ -3360,9 +3385,9 @@ class ScheduleModelBuilder:
                 for s_i, v_i in active:
                     for ex in ex_shifts:
                         breaches = []
-                        if is_casual_security and (
-                            worked(s_i) < self.data.constraints.compliance_policy.casual_security_min_engagement_minutes
-                            or worked(ex) < self.data.constraints.compliance_policy.casual_security_min_engagement_minutes
+                        if is_casual_security and policy.enforce_casual_security_engagement and (
+                            worked(s_i) < policy.casual_security_min_engagement_minutes
+                            or worked(ex) < policy.casual_security_min_engagement_minutes
                         ):
                             breaches.append('sec3h')
 
@@ -3376,10 +3401,19 @@ class ScheduleModelBuilder:
                             in_shift_break(s_i), in_shift_break(ex), gap
                         )
                         if (
-                            worked(s_i) + worked(ex) > self.data.constraints.compliance_policy.daily_meal_break_threshold_minutes
-                            and longest_break < self.data.constraints.compliance_policy.daily_meal_break_min_minutes
+                            policy.enforce_daily_meal_break
+                            and worked(s_i) + worked(ex) > policy.daily_meal_break_threshold_minutes
+                            and longest_break < policy.daily_meal_break_min_minutes
                         ):
                             breaches.append('meal')
+
+                        if (
+                            is_split_pop
+                            and policy.split_shift_gap_blocking
+                            and getattr(s_i, 'shift_type', 'NORMAL') != 'MULTI_HIRE'
+                            and gap > policy.split_shift_max_gap_minutes
+                        ):
+                            breaches.append('splitgap')
 
                         if not breaches:
                             continue
@@ -3554,7 +3588,8 @@ class ScheduleModelBuilder:
                             if b_start < a_start:
                                 a_start, a_end, b_start, b_end = b_start, b_end, a_start, a_end
                             gap = b_start - a_end
-                            if gap < 0 or gap > self.data.constraints.compliance_policy.split_shift_max_gap_minutes:
+                            cp = self.data.constraints.compliance_policy
+                            if gap < 0 or (cp.enforce_split_shift_gap and gap > cp.split_shift_max_gap_minutes):
                                 continue
                             pv = self.model.NewBoolVar(
                                 f'split_pair_{emp.id[:4]}_{s_i.id[:4]}_{s_j.id[:4]}'
@@ -3570,7 +3605,8 @@ class ScheduleModelBuilder:
                             if b_start < a_start:
                                 a_start, a_end, b_start, b_end = b_start, b_end, a_start, a_end
                             gap = b_start - a_end
-                            if gap < 0 or gap > self.data.constraints.compliance_policy.split_shift_max_gap_minutes:
+                            cp = self.data.constraints.compliance_policy
+                            if gap < 0 or (cp.enforce_split_shift_gap and gap > cp.split_shift_max_gap_minutes):
                                 continue
                             # ex is already committed (indicator 1), so pv >= v_i + 1 - 1 => pv >= v_i
                             pair_vars.append(v_i)

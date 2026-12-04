@@ -93,10 +93,32 @@ export class V8Engine {
             reference_date: referenceDate,
         };
 
-        const hits = ACTIVE_RULES.flatMap(rule => rule(ctx)).map(h => {
-            const citation = this.config.citations[h.rule_id];
-            return citation ? { ...h, citation } : h;
-        });
+        const hits = ACTIVE_RULES
+            .flatMap(rule => rule(ctx))
+            .filter(h => this.config.enabledRules?.[h.rule_id] !== false)
+            .map(h => {
+                const configuredTier = this.config.ruleTiers?.[h.rule_id];
+                const isSalariedAdvisory = h.summary.startsWith('Advisory:');
+                let status = h.status;
+                let blocking = h.blocking;
+                if (configuredTier === 'WARNING') {
+                    status = 'WARNING';
+                    blocking = false;
+                } else if (configuredTier === 'BLOCKING' && !isSalariedAdvisory) {
+                    status = 'BLOCKING';
+                    blocking = true;
+                }
+                const citation = this.config.citations[h.rule_id];
+                const meta = this.config.ruleMeta?.[h.rule_id];
+                return {
+                    ...h,
+                    status,
+                    blocking,
+                    ...(citation ? { citation } : {}),
+                    ...(meta?.layer ? { layer: meta.layer } : {}),
+                    ...(meta?.decided_by ? { decided_by: meta.decided_by } : {}),
+                };
+            });
         
         const hasBlocking = hits.some(h => h.blocking);
         const hasWarning = hits.some(h => h.status === 'WARNING');

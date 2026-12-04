@@ -15,13 +15,17 @@ import { shiftDurationMinutes } from '../utils/time';
  */
 export const maxDailyHoursRule: V8RuleEvaluator = (ctx) => {
     const { employee, shifts, config } = ctx;
+    if (config.enabledRules?.['V8_MAX_DAILY_HOURS'] === false) return [];
+
+    const securityPaidBreak =
+        employee.is_security_role === true
+        && config.enabledRules?.['SHAPE_SECURITY_PAID_BREAK'] !== false;
 
     const dailyMinutes = new Map<string, number>();
 
     for (const s of shifts) {
         const date = s.date || s.shift_date || '';
-        // Sch 3 §3.2(a) / §5.3(a): Security meal breaks are PAID on the clock.
-        const breakMins = employee.is_security_role ? 0 : (s.unpaid_break_minutes || 0);
+        const breakMins = securityPaidBreak ? 0 : (s.unpaid_break_minutes || 0);
         const totalMins = Math.max(
             0,
             shiftDurationMinutes(s.start_time, s.end_time) - breakMins,

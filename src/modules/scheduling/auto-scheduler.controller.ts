@@ -164,33 +164,64 @@ export function solverPricingPolicy(l: RateCardLoadings): SolverPricingPolicy {
 export function solverCompliancePolicy(ruleSet: ComplianceRuleSet): SolverCompliancePolicy {
     const v8 = v8ConfigFromRuleSet(ruleSet);
     const shape = shapeConfigFromRuleSet(ruleSet);
+    const r = ruleSet.rules;
+    const isEnabled = (id: keyof typeof r) => r[id].enabled;
+    const isBlocking = (id: keyof typeof r) => r[id].enabled && r[id].tier === 'BLOCKING';
+
     return {
-        multi_hire_min_rest_minutes: v8.multi_hire_min_rest_minutes,
-        ord_avg_cycle_weeks: v8.ord_avg_cycle_weeks,
-        ord_avg_weekly_limit_hours: v8.ord_avg_weekly_limit,
-        security_ord_avg_cycle_weeks: v8.security_ord_avg_cycle_weeks,
-        security_ord_avg_weekly_limit_hours: v8.security_ord_avg_weekly_limit,
-        max_daily_minutes: Math.round(v8.max_daily_hours * 60),
-        security_max_daily_minutes: Math.round(v8.security_max_daily_hours * 60),
-        max_shift_minutes: shape.max_shift_minutes,
-        security_max_shift_minutes: shape.security_max_shift_minutes ?? shape.max_shift_minutes,
-        split_shift_spread_minutes: v8.split_shift_spread_limit_minutes,
-        casual_security_spread_minutes: v8.casual_security_spread_limit_minutes,
-        casual_security_min_engagement_minutes: v8.casual_security_min_engagement_minutes,
-        casual_max_daily_engagements: v8.casual_max_daily_engagements,
-        split_shift_max_gap_minutes: v8.split_shift_max_gap_minutes,
-        daily_meal_break_threshold_minutes: v8.daily_meal_break_threshold_minutes,
-        daily_meal_break_min_minutes: v8.daily_meal_break_min_minutes,
-        ft_min_day_minutes: shape.ft_min_ordinary_day_minutes,
-        min_engagement_minutes: shape.min_engagement_minutes,
-        min_engagement_sunday_minutes: shape.min_engagement_sunday_minutes,
-        min_engagement_training_minutes: shape.min_engagement_training_minutes,
-        min_engagement_public_holiday_minutes: shape.public_holiday_min_engagement_minutes,
-        max_workdays_in_window: v8.max_workdays_in_window,
-        workdays_window_days: v8.workdays_window_days,
-        max_consecutive_days_flexi_pt: v8.max_consecutive_days_flexi_pt,
-        student_visa_max_minutes: Math.round(v8.student_visa_fortnightly_limit * 60),
-        student_visa_window_days: v8.student_visa_window_days,
+        ...(isEnabled('V8_MIN_REST_GAP') ? { multi_hire_min_rest_minutes: v8.multi_hire_min_rest_minutes } : {}),
+        ...(isEnabled('V8_ORD_HOURS_AVG') ? {
+            ord_avg_cycle_weeks: v8.ord_avg_cycle_weeks,
+            ord_avg_weekly_limit_hours: v8.ord_avg_weekly_limit,
+            security_ord_avg_cycle_weeks: v8.security_ord_avg_cycle_weeks,
+            security_ord_avg_weekly_limit_hours: v8.security_ord_avg_weekly_limit,
+        } : {}),
+        ...(isEnabled('V8_MAX_DAILY_HOURS') ? {
+            max_daily_minutes: Math.round(v8.max_daily_hours * 60),
+            security_max_daily_minutes: Math.round(v8.security_max_daily_hours * 60),
+        } : {}),
+        ...(isEnabled('SHAPE_MAX_DURATION') ? {
+            max_shift_minutes: shape.max_shift_minutes,
+            security_max_shift_minutes: shape.security_max_shift_minutes ?? shape.max_shift_minutes,
+        } : {}),
+        ...(isEnabled('V8_SPLIT_SHIFT_SPREAD') ? { split_shift_spread_minutes: v8.split_shift_spread_limit_minutes } : {}),
+        ...(isEnabled('V8_CASUAL_SECURITY_SPREAD') ? { casual_security_spread_minutes: v8.casual_security_spread_limit_minutes } : {}),
+        ...(isEnabled('V8_CASUAL_SECURITY_ENGAGEMENT') ? { casual_security_min_engagement_minutes: v8.casual_security_min_engagement_minutes } : {}),
+        ...(isEnabled('V8_MAX_DAILY_ENGAGEMENTS') ? { casual_max_daily_engagements: v8.casual_max_daily_engagements } : {}),
+        ...(isEnabled('V8_SPLIT_SHIFT') ? { split_shift_max_gap_minutes: v8.split_shift_max_gap_minutes } : {}),
+        ...(isEnabled('V8_DAILY_MEAL_BREAK') ? {
+            daily_meal_break_threshold_minutes: v8.daily_meal_break_threshold_minutes,
+            daily_meal_break_min_minutes: v8.daily_meal_break_min_minutes,
+        } : {}),
+        ...(isEnabled('SHAPE_FT_MIN_DAY') ? { ft_min_day_minutes: shape.ft_min_ordinary_day_minutes } : {}),
+        ...(isEnabled('SHAPE_MIN_ENGAGEMENT') ? {
+            min_engagement_minutes: shape.min_engagement_minutes,
+            min_engagement_sunday_minutes: shape.min_engagement_sunday_minutes,
+            min_engagement_training_minutes: shape.min_engagement_training_minutes,
+        } : {}),
+        ...(isEnabled('SHAPE_MIN_ENGAGEMENT_PH') ? {
+            min_engagement_public_holiday_minutes: shape.public_holiday_min_engagement_minutes,
+        } : {}),
+        ...(isEnabled('V8_20_IN_28') ? {
+            max_workdays_in_window: v8.max_workdays_in_window,
+            workdays_window_days: v8.workdays_window_days,
+        } : {}),
+        ...(isEnabled('V8_STREAK_LIMIT') ? { max_consecutive_days_flexi_pt: v8.max_consecutive_days_flexi_pt } : {}),
+        ...(isEnabled('V8_STUDENT_VISA_LIMIT') ? {
+            student_visa_max_minutes: Math.round(v8.student_visa_fortnightly_limit * 60),
+            student_visa_window_days: v8.student_visa_window_days,
+        } : {}),
+        enforce_casual_max_daily_engagements: isBlocking('V8_MAX_DAILY_ENGAGEMENTS'),
+        enforce_20_in_28: isBlocking('V8_20_IN_28'),
+        enforce_streak_limit: isBlocking('V8_STREAK_LIMIT'),
+        enforce_casual_security_spread: isBlocking('V8_CASUAL_SECURITY_SPREAD'),
+        enforce_casual_security_engagement: isBlocking('V8_CASUAL_SECURITY_ENGAGEMENT'),
+        enforce_daily_meal_break: isBlocking('V8_DAILY_MEAL_BREAK'),
+        security_meal_break_paid: isEnabled('SHAPE_SECURITY_PAID_BREAK'),
+        enforce_split_shift_spread: isBlocking('V8_SPLIT_SHIFT_SPREAD'),
+        enforce_split_shift_gap: isEnabled('V8_SPLIT_SHIFT'),
+        split_shift_gap_blocking: isBlocking('V8_SPLIT_SHIFT'),
+        enforce_ft_one_shift_per_day: isBlocking('FT_ONE_SHIFT_PER_DAY'),
     };
 }
 

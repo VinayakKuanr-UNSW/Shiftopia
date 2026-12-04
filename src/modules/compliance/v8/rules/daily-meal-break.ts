@@ -55,7 +55,9 @@ interface Engagement {
 
 export const dailyMealBreakRule: V8RuleEvaluator = (ctx) => {
     const { shifts, employee, config } = ctx;
+    if (config.enabledRules?.['V8_DAILY_MEAL_BREAK'] === false) return [];
     const isSecurity = employee.is_security_role === true;
+    const breakIsPaid = isSecurity && config.enabledRules?.['SHAPE_SECURITY_PAID_BREAK'] !== false;
     const hits: V8Hit[] = [];
 
     const perDay = new Map<string, V8Shift[]>();
@@ -101,8 +103,8 @@ export const dailyMealBreakRule: V8RuleEvaluator = (ctx) => {
 
         if (longestBreak >= config.daily_meal_break_min_minutes) continue;
 
-        const kind = isSecurity ? 'paid' : 'unpaid';
-        const clause = isSecurity
+        const kind = breakIsPaid ? 'paid' : 'unpaid';
+        const clause = breakIsPaid
             ? (employee.contract_type === 'FULL_TIME' ? 'EBA Sch 3 §3.2(a)' : 'EBA Sch 3 §5.3(a)')
             : 'ICC EBA cl. 36.1';
 
@@ -127,7 +129,7 @@ export const dailyMealBreakRule: V8RuleEvaluator = (ctx) => {
                 longest_break_minutes: longestBreak,
                 required_break_minutes: config.daily_meal_break_min_minutes,
                 engagements: engagements.length,
-                break_is_paid: isSecurity,
+                break_is_paid: breakIsPaid,
                 date: day,
             },
         });

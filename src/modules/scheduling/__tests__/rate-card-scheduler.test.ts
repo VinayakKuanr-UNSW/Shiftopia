@@ -191,6 +191,17 @@ describe('compliance bounds come from the rule set, never the card', () => {
             min_engagement_training_minutes: 120, min_engagement_public_holiday_minutes: 240,
             max_workdays_in_window: 20, workdays_window_days: 28, max_consecutive_days_flexi_pt: 10,
             student_visa_max_minutes: 2880, student_visa_window_days: 14,
+            enforce_casual_max_daily_engagements: true,
+            enforce_20_in_28: true,
+            enforce_streak_limit: true,
+            enforce_casual_security_spread: true,
+            enforce_casual_security_engagement: true,
+            enforce_daily_meal_break: true,
+            security_meal_break_paid: true,
+            enforce_split_shift_spread: true,
+            enforce_split_shift_gap: true,
+            split_shift_gap_blocking: false,
+            enforce_ft_one_shift_per_day: true,
         });
     });
 

@@ -347,39 +347,50 @@ export interface SolverPricingPolicy {
  * ortools_runner.py), each from a rule in the organization's rule set.
  */
 export interface SolverCompliancePolicy {
-    multi_hire_min_rest_minutes: number;
-    ord_avg_cycle_weeks: number;
-    ord_avg_weekly_limit_hours: number;
-    security_ord_avg_cycle_weeks: number;
-    security_ord_avg_weekly_limit_hours: number;
-    max_daily_minutes: number;
-    security_max_daily_minutes: number;
-    max_shift_minutes: number;
-    security_max_shift_minutes: number;
-    split_shift_spread_minutes: number;
-    casual_security_spread_minutes: number;
-    casual_security_min_engagement_minutes: number;
-    casual_max_daily_engagements: number;
-    split_shift_max_gap_minutes: number;
-    daily_meal_break_threshold_minutes: number;
-    daily_meal_break_min_minutes: number;
-    ft_min_day_minutes: number;
-    min_engagement_minutes: number;
-    min_engagement_sunday_minutes: number;
-    min_engagement_training_minutes: number;
-    min_engagement_public_holiday_minutes: number;
-    max_workdays_in_window: number;
-    workdays_window_days: number;
-    max_consecutive_days_flexi_pt: number;
+    multi_hire_min_rest_minutes?: number;
+    ord_avg_cycle_weeks?: number;
+    ord_avg_weekly_limit_hours?: number;
+    security_ord_avg_cycle_weeks?: number;
+    security_ord_avg_weekly_limit_hours?: number;
+    max_daily_minutes?: number;
+    security_max_daily_minutes?: number;
+    max_shift_minutes?: number;
+    security_max_shift_minutes?: number;
+    split_shift_spread_minutes?: number;
+    casual_security_spread_minutes?: number;
+    casual_security_min_engagement_minutes?: number;
+    casual_max_daily_engagements?: number;
+    split_shift_max_gap_minutes?: number;
+    daily_meal_break_threshold_minutes?: number;
+    daily_meal_break_min_minutes?: number;
+    ft_min_day_minutes?: number;
+    min_engagement_minutes?: number;
+    min_engagement_sunday_minutes?: number;
+    min_engagement_training_minutes?: number;
+    min_engagement_public_holiday_minutes?: number;
+    max_workdays_in_window?: number;
+    workdays_window_days?: number;
+    max_consecutive_days_flexi_pt?: number;
     /** Condition 8105. An employee's own `visa_limit` overrides it. */
-    student_visa_max_minutes: number;
-    student_visa_window_days: number;
+    student_visa_max_minutes?: number;
+    student_visa_window_days?: number;
     /**
      * Sch 3 §5.3(e) casual EVENT security floor. No rule carries it, so no rule
      * set can: the controller never sends it and the solver keeps its own
      * default (things-we-flag). Declared so the wire contract stays one list.
      */
     casual_event_security_min_engagement_minutes?: number;
+    enforce_casual_max_daily_engagements: boolean;
+    enforce_20_in_28: boolean;
+    enforce_streak_limit: boolean;
+    enforce_casual_security_spread: boolean;
+    enforce_casual_security_engagement: boolean;
+    enforce_daily_meal_break: boolean;
+    security_meal_break_paid: boolean;
+    enforce_split_shift_spread: boolean;
+    enforce_split_shift_gap: boolean;
+    split_shift_gap_blocking: boolean;
+    enforce_ft_one_shift_per_day: boolean;
 }
 
 export interface OptimizeRequest {

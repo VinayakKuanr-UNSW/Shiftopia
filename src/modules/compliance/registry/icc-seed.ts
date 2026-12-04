@@ -12,6 +12,7 @@
  */
 
 import { RULE_REGISTRY } from './rules';
+import type { ComplianceRuleLayerInput } from './merge-layers';
 import {
     type ComplianceRuleSet,
     type ComplianceRuleSetRules,
@@ -382,6 +383,65 @@ export const ICC_SEED: ComplianceRuleSet = Object.freeze({
     validFrom: '2024-01-01',
     validTo: null,
     rules: iccRules,
+});
+
+const ICC_CITATION_VARIANTS: Partial<Record<RegisteredRuleId, Readonly<Record<string, string>>>> = {
+    V8_ORD_HOURS_AVG: { security: 'ICC EBA Sch 3 §3.1(d)' },
+    SHAPE_MEAL_BREAK: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
+    SHAPE_MEAL_BREAK_CEILING: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
+    SHAPE_MEAL_BREAK_TIMING: { ft_security: 'ICC EBA Sch 3 §3.2(b)', security: 'ICC EBA Sch 3 §5.3(b)' },
+    V8_DAILY_MEAL_BREAK: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
+    V8_MIN_REST_GAP: { agreement: 'ICC EBA cl 40.2', multi_hire: 'ICC EBA cl 40.3 / cl 13.1(f)' },
+    SHAPE_MAX_DURATION: { security: 'ICC EBA Sch 3 §3.1 / §5.3' },
+    V8_MAX_DAILY_HOURS: { security: 'ICC EBA Sch 3 §3.1 / §5.3' },
+};
+
+const ICC_STATUTE_OR_POLICY_IDS = new Set<string>([
+    'V8_STUDENT_VISA_LIMIT',
+    'SHAPE_SPREAD_GUARDRAIL',
+    'V8_AVAILABILITY_CONFLICT',
+]);
+
+export const ICC_AGREEMENT_LAYER: ComplianceRuleLayerInput = Object.freeze({
+    layer: 'agreement',
+    code: 'icc_sydney_ea_2025',
+    version: 1,
+    rules: Object.fromEntries(
+        (Object.keys(iccRules) as RegisteredRuleId[])
+            .filter(id => !ICC_STATUTE_OR_POLICY_IDS.has(id))
+            .map(id => [
+                id,
+                {
+                    enabled: iccRules[id].enabled,
+                    tier: iccRules[id].tier,
+                    params: { ...iccRules[id].params },
+                    citation: iccRules[id].citation,
+                    citation_variants: ICC_CITATION_VARIANTS[id] ?? null,
+                },
+            ]),
+    ),
+});
+
+export const ICC_POLICY_LAYER: ComplianceRuleLayerInput = Object.freeze<ComplianceRuleLayerInput>({
+    layer: 'policy',
+    code: 'icc_sydney_policy',
+    version: 1,
+    rules: {
+        SHAPE_SPREAD_GUARDRAIL: {
+            enabled: true,
+            tier: 'WARNING',
+            params: { max_spread_minutes: 720 },
+            citation: 'ICC Sydney scheduling guideline',
+            citation_variants: null,
+        },
+        V8_AVAILABILITY_CONFLICT: {
+            enabled: true,
+            tier: 'WARNING',
+            params: {},
+            citation: 'Roster preferences',
+            citation_variants: null,
+        },
+    },
 });
 
 /**

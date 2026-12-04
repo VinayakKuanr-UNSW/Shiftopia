@@ -42,6 +42,14 @@
     { "name": "security cycle 16 weeks: 337h passes", "from": "ordinary hours: FT security run 336h over 8 weeks",
       "rule_set": { "V8_ORD_HOURS_AVG": { "params": { "security_cycle_weeks": 16 } } }, "blocking": [], "warning": [] },
     { "name": "security weekly 43h: 337h over 8 weeks passes", "from": "ordinary hours: FT security run 336h over 8 weeks",
-      "rule_set": { "V8_ORD_HOURS_AVG": { "params": { "security_weekly_limit_hours": 43 } } }, "blocking": [], "warning": [] }
+      "rule_set": { "V8_ORD_HOURS_AVG": { "params": { "security_weekly_limit_hours": 43 } } }, "blocking": [], "warning": [] },
+    { "name": "disable: V8_MAX_DAILY_ENGAGEMENTS off allows a 3rd casual shift", "from": "engagements: a third casual shift blocks",
+      "rule_set": { "V8_MAX_DAILY_ENGAGEMENTS": { "enabled": false } }, "blocking": [], "warning": [] },
+    { "name": "disable: V8_SPLIT_SHIFT off suppresses split-shift gap warning", "from": "split spread: 13.5h net blocks and the 5h gap warns",
+      "rule_set": { "V8_SPLIT_SHIFT": { "enabled": false } }, "blocking": ["V8_SPLIT_SHIFT_SPREAD"], "warning": [] },
+    { "name": "retier: V8_DAILY_MEAL_BREAK downgraded to WARNING warns instead of blocks", "from": "meal: two abutting 3h shifts block",
+      "rule_set": { "V8_DAILY_MEAL_BREAK": { "tier": "WARNING" } }, "blocking": [], "warning": ["V8_DAILY_MEAL_BREAK"] },
+    { "name": "retier: V8_SPLIT_SHIFT upgraded to BLOCKING blocks instead of warns", "from": "split spread: 13.5h net blocks and the 5h gap warns",
+      "rule_set": { "V8_SPLIT_SHIFT": { "tier": "BLOCKING" } }, "blocking": ["V8_SPLIT_SHIFT", "V8_SPLIT_SHIFT_SPREAD"], "warning": [] }
   ]
 }

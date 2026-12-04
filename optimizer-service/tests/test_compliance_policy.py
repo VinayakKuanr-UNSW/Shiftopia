@@ -184,6 +184,41 @@ LIVENESS = [
      lambda p: _assigned(*_days(make_employee("c", is_student=True, visa_limit=600, **CASUAL), 2, "08:00", "16:00"), p)),
     ("casual_event_security_min_engagement_minutes", 180,  # 3h of casual event security
      lambda p: _eligible(make_employee("c", **CASUAL_SEC), make_shift("s", date=MON, start="09:00", end="12:00"), p, "CASUAL")),
+    ("enforce_casual_max_daily_engagements", False,        # 3 casual shifts on one day: blocked at ICC, allowed when disabled
+     lambda p: _assigned([make_shift("s1", date=MON, start="06:00", end="09:00"),
+                          make_shift("s2", date=MON, start="10:00", end="13:00"),
+                          make_shift("s3", date=MON, start="14:00", end="17:00")], [make_employee("c", **CASUAL)], p)),
+    ("enforce_20_in_28", False,                            # 21 consecutive days: blocked at ICC, allowed when disabled
+     lambda p: _assigned(*_days(make_employee("c", **CASUAL), 21), p)),
+    ("enforce_streak_limit", False,                        # 11 consecutive days for flexi PT: blocked at ICC, allowed when disabled
+     lambda p: _assigned(*_days(_flexi("fpt"), 11), p)),
+    ("enforce_casual_security_spread", False,              # casual security 13h gross spread: blocked at ICC, allowed when disabled
+     lambda p: _blocks(make_shift("p", date=MON, start="15:00", end="19:00"), [_existing("x", MON, "06:00", "10:00")],
+                       make_employee("c", **CASUAL_SEC), p)),
+    ("enforce_casual_security_engagement", False,          # casual security 2h engagement alongside 2nd shift
+     lambda p: _blocks(make_shift("p", date=MON, start="13:00", end="17:00"), [_existing("x", MON, "07:00", "09:00")],
+                       make_employee("c", **CASUAL_SEC), p)),
+    ("enforce_daily_meal_break", False,                    # two abutting 3h shifts (6h no meal break): blocked at ICC, allowed at WARNING/disabled
+     lambda p: _assigned([make_shift("am", date=MON, start="08:00", end="11:00"),
+                          make_shift("pm", date=MON, start="11:00", end="14:00")], [make_employee("c", **CASUAL)], p)),
+    ("security_meal_break_paid", False,                    # 8h FT security shift with 30m unpaid break: 8h paid under ICC vs 7.5h net (<7.6h floor) under BCEC
+     lambda p: _eligible(make_employee("sec", is_security_role=True),
+                         make_shift("s", date=MON, start="08:00", end="16:00", unpaid_break_minutes=30, target_employment_type="FT"),
+                         p, "FT_SECURITY")),
+    ("enforce_split_shift_spread", False,                  # PT 13h net spread: blocked at ICC, allowed when disabled
+     lambda p: _blocks(make_shift("p", date=MON, start="15:00", end="19:00"), [_existing("x", MON, "06:00", "10:00")],
+                       make_employee("pt", **PT), p)),
+    ("enforce_split_shift_gap", False,                     # PT 4h gap: no split-shift allowance under ICC (>3h), charged when gap limit disabled (BCEC)
+     lambda p: solve([make_shift("am", date=MON, start="07:00", end="10:00"),
+                      make_shift("pm", date=MON, start="14:00", end="17:00")],
+                     [make_employee("pt", employment_type="PT", hourly_rate=30.0)],
+                     constraints=_constraints(p, split_shift_allowance_cents=1170)).objective_breakdown["cost"]),
+    ("split_shift_gap_blocking", True,                     # PT 4h gap: allowed when WARNING (ICC), blocked when retiered to BLOCKING
+     lambda p: _assigned([make_shift("am", date=MON, start="07:00", end="10:00"),
+                          make_shift("pm", date=MON, start="14:00", end="17:00")], [make_employee("pt", **PT)], p)),
+    ("enforce_ft_one_shift_per_day", False,                # two FT shifts on one day: blocked at ICC, allowed when disabled
+     lambda p: _blocks(make_shift("p", date=MON, start="14:00", end="18:00", target_employment_type="FT"),
+                       [_existing("x", MON, "06:00", "10:00")], make_employee("ft", employment_type="FT"), p)),
 ]
 
 
@@ -248,3 +283,56 @@ def test_the_rate_card_no_longer_binds_compliance():
     cas = make_employee("c", **CASUAL)
     assert employee_eligible(cas, make_shift("s", date=MON, start="09:00", end="12:00"), c)
     assert employee_eligible(cas, make_shift("t", date=MON, start="07:00", end="18:00"), c)
+
+
+BCEC_COMPLIANCE = CompliancePolicy(
+    security_ord_avg_cycle_weeks=4,
+    security_ord_avg_weekly_limit_hours=40.25,
+    daily_meal_break_threshold_minutes=360,
+    min_engagement_sunday_minutes=180,
+    min_engagement_training_minutes=180,
+    enforce_casual_max_daily_engagements=False,
+    enforce_20_in_28=False,
+    enforce_casual_security_spread=False,
+    enforce_casual_security_engagement=False,
+    enforce_daily_meal_break=False,
+    security_meal_break_paid=False,
+    enforce_split_shift_gap=False,
+    split_shift_gap_blocking=False,
+)
+
+
+def test_bcec_vs_icc_solver_divergence():
+    # 1. Third casual shift in a day: refused at ICC (only 2 assigned), allowed at BCEC (all 3 assigned).
+    three_shifts = [
+        make_shift("s1", date=MON, start="06:00", end="09:00"),
+        make_shift("s2", date=MON, start="10:00", end="13:00"),
+        make_shift("s3", date=MON, start="14:00", end="17:00"),
+    ]
+    assert _assigned(three_shifts, [make_employee("c", **CASUAL)], ICC_COMPLIANCE) == 2
+    assert _assigned(three_shifts, [make_employee("c", **CASUAL)], BCEC_COMPLIANCE) == 3
+
+    # 2. 5h30 worked across abutting shifts with no meal break: blocked at ICC (1 assigned), allowed at BCEC (2 assigned).
+    abutting_5h30 = [
+        make_shift("am", date=MON, start="08:00", end="11:00"),
+        make_shift("pm", date=MON, start="11:00", end="13:30"),
+    ]
+    assert _assigned(abutting_5h30, [make_employee("c", **CASUAL)], ICC_COMPLIANCE) == 1
+    assert _assigned(abutting_5h30, [make_employee("c", **CASUAL)], BCEC_COMPLIANCE) == 2
+
+    # 3. 21 consecutive days: capped at 20 under ICC, all 21 allowed under BCEC (no 20-in-28 rule).
+    assert _assigned(*_days(make_employee("c", **CASUAL), 21), ICC_COMPLIANCE) == 20
+    assert _assigned(*_days(make_employee("c", **CASUAL), 21), BCEC_COMPLIANCE) == 21
+
+    # 4. Split shift with 4h gap: allowed at BCEC and priced as split shift (no 3h max gap).
+    split_4h = [
+        make_shift("am", date=MON, start="07:00", end="10:00"),
+        make_shift("pm", date=MON, start="14:00", end="17:00"),
+    ]
+    out_icc = solve(split_4h, [make_employee("pt", employment_type="PT", hourly_rate=30.0)],
+                    constraints=_constraints(ICC_COMPLIANCE, split_shift_allowance_cents=1170))
+    out_bcec = solve(split_4h, [make_employee("pt", employment_type="PT", hourly_rate=30.0)],
+                     constraints=_constraints(BCEC_COMPLIANCE, split_shift_allowance_cents=1170))
+    assert len(out_icc.assignments) == 2
+    assert len(out_bcec.assignments) == 2
+    assert out_bcec.objective_breakdown["cost"] > out_icc.objective_breakdown["cost"]

@@ -145,6 +145,11 @@ const COMPLIANCE_POLICY_FIELDS = fieldSet<Required<SolverCompliancePolicy>>({
     max_workdays_in_window: 0, workdays_window_days: 0, max_consecutive_days_flexi_pt: 0,
     student_visa_max_minutes: 0, student_visa_window_days: 0,
     casual_event_security_min_engagement_minutes: 0,
+    enforce_casual_max_daily_engagements: 0, enforce_20_in_28: 0, enforce_streak_limit: 0,
+    enforce_casual_security_spread: 0, enforce_casual_security_engagement: 0,
+    enforce_daily_meal_break: 0, security_meal_break_paid: 0,
+    enforce_split_shift_spread: 0, enforce_split_shift_gap: 0, split_shift_gap_blocking: 0,
+    enforce_ft_one_shift_per_day: 0,
 });
 
 const STRATEGY_FIELDS = fieldSet<Required<OptimizerStrategy>>({

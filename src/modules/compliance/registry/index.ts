@@ -34,6 +34,12 @@ export {
     shapeConfigFromRuleSet,
     v8ConfigFromRuleSet,
 } from './config-builders';
+export {
+    mergeRuleLayers,
+    isWeakerParamValue,
+    type ComplianceRuleLayerEntry,
+    type ComplianceRuleLayerInput,
+} from './merge-layers';
 
 /** Every rule, in registration order (shape first, then labour). */
 export function allRules(): RuleSpec[] {

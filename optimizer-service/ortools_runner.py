@@ -298,6 +298,17 @@ class CompliancePolicyReq(BaseModel):
     student_visa_max_minutes: int = Field(2880, ge=0, le=40320)
     student_visa_window_days: int = Field(14, ge=1, le=366)
     casual_event_security_min_engagement_minutes: int = Field(240, ge=0, le=720)
+    enforce_casual_max_daily_engagements: bool = Field(True)
+    enforce_20_in_28: bool = Field(True)
+    enforce_streak_limit: bool = Field(True)
+    enforce_casual_security_spread: bool = Field(True)
+    enforce_casual_security_engagement: bool = Field(True)
+    enforce_daily_meal_break: bool = Field(True)
+    security_meal_break_paid: bool = Field(True)
+    enforce_split_shift_spread: bool = Field(True)
+    enforce_split_shift_gap: bool = Field(True)
+    split_shift_gap_blocking: bool = Field(False)
+    enforce_ft_one_shift_per_day: bool = Field(True)
 
 
 class ConstraintsReq(BaseModel):
@@ -746,7 +757,7 @@ def _explain_eligibility(
             reasons.append('MODE_MISMATCH')
         if shift.target_employment_type not in (None, 'FT') or shift.target_requires_flexible:
             reasons.append('EMPLOYMENT_TARGET')
-        paid_mins = net_shift_minutes(shift, is_security=True)
+        paid_mins = net_shift_minutes(shift, is_security=True, security_meal_break_paid=policy.security_meal_break_paid)
         if paid_mins < policy.ft_min_day_minutes:
             reasons.append('FT_MIN_DAILY_HOURS')
         elif paid_mins > policy.shift_ceiling_minutes(True):
@@ -756,7 +767,7 @@ def _explain_eligibility(
             reasons.append('MODE_MISMATCH')
         if shift.target_employment_type not in (None, 'PT') or shift.target_requires_flexible:
             reasons.append('EMPLOYMENT_TARGET')
-        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role)
+        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
         min_req = policy.min_engagement_for(
             'PT', is_security=emp.is_security_role, is_public_holiday=shift.is_public_holiday,
         )
@@ -771,7 +782,7 @@ def _explain_eligibility(
             shift.target_employment_type == 'PT' and not shift.target_requires_flexible
         ):
             reasons.append('EMPLOYMENT_TARGET')
-        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role)
+        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
         min_req = policy.min_engagement_for(
             'FPT',
             is_security=emp.is_security_role,
@@ -788,7 +799,7 @@ def _explain_eligibility(
             reasons.append('MODE_MISMATCH')
         if shift.target_employment_type not in (None, 'Casual') or shift.target_requires_flexible:
             reasons.append('EMPLOYMENT_TARGET')
-        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role)
+        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
         min_req = policy.min_engagement_for(
             'CASUAL',
             is_security=emp.is_security_role,

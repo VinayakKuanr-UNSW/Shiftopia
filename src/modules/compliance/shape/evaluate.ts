@@ -198,15 +198,9 @@ export function evaluateShiftShape(
         return INCOMPLETE_RESULT;
     }
 
+    const isEnabled = (ruleId: ShapeHit['rule_id']) => config.enabledRules?.[ruleId] !== false;
     const unpaidBreak = Math.max(0, input.unpaid_break_minutes ?? 0);
     const paidBreak   = Math.max(0, input.paid_break_minutes ?? 0);
-
-    const startMinutes = parseTimeToMinutes(input.start_time);
-    const grossMinutes = shiftDurationMinutes(input.start_time, input.end_time);
-    // Net is gross minus the UNPAID break. For security there is none to
-    // subtract, so net and gross coincide; subtracting a paid break there would
-    // understate the shift and could fail an otherwise-lawful minimum.
-    const netMinutes   = Math.max(0, grossMinutes - (input.is_security === true ? 0 : unpaidBreak));
 
     const isTraining  = input.is_training === true;
     const isFlexible  = input.target_requires_flexible === true;
@@ -215,11 +209,17 @@ export function evaluateShiftShape(
     const isSunday    = input.is_sunday ?? dayType.isSunday;
     const isPH        = input.is_public_holiday ?? dayType.isPublicHoliday;
 
-    // Schedule 3 §3.2(a) / §5.3(a),(c): a security meal break is PAID, on the
-    // basis that the member stays available to respond. It is therefore not
-    // deducted from working time — net equals gross. Sch 3 §1.1 makes this
-    // prevail over cl 36.1 for these roles.
-    const mealBreakIsPaid  = isSecurity;
+    // Schedule 3 §3.2(a) / §5.3(a),(c): under agreements where
+    // SHAPE_SECURITY_PAID_BREAK is enabled (e.g. ICC Sydney EA 2025), a security
+    // meal break is PAID and not deducted from working time. Where disabled
+    // (e.g. BCEC UCA 2009 Security MOA (d)), security meal breaks are unpaid.
+    const mealBreakIsPaid = isSecurity && isEnabled('SHAPE_SECURITY_PAID_BREAK');
+
+    const startMinutes = parseTimeToMinutes(input.start_time);
+    const grossMinutes = shiftDurationMinutes(input.start_time, input.end_time);
+    // Net is gross minus the UNPAID break. Where security meal breaks are paid,
+    // net and gross coincide; where unpaid, unpaidBreak is deducted as usual.
+    const netMinutes   = Math.max(0, grossMinutes - (mealBreakIsPaid ? 0 : unpaidBreak));
 
     /**
      * The meal break is the window `break_start`–`break_end`, paid or unpaid by
@@ -356,7 +356,7 @@ export function evaluateShiftShape(
         insideWindows.push({ idx, start: b.start, end: b.end, from, to, minutes: dur });
 
         const breakStep = config.break_window_increment_minutes;
-        if ((dur % breakStep) !== 0 && !windowProblem) {
+        if (breakStep > 0 && (dur % breakStep) !== 0 && !windowProblem) {
             windowProblem = {
                 summary: `${label} (${dur}m) must be in ${breakStep}-minute increments`,
                 details: `${label} runs ${b.start}–${b.end} (${dur} minutes). Unpaid breaks must be rostered in ${breakStep}-minute increments (e.g. ${config.meal_break_min_minutes}m, ${config.meal_break_min_minutes + breakStep}m, ${config.meal_break_max_minutes}m).`,
@@ -372,7 +372,7 @@ export function evaluateShiftShape(
                 details: `This shift deducts ${unpaidBreak} unpaid minutes without saying when they are taken. Pay follows the hours actually worked — the night rate (EBA cl 43) and weekend and public-holiday loadings (cl 41) — so where the break sits changes what is owed.`,
                 field:   'break_start',
             };
-        } else if (rawBreaks.length > 0 && !isSecurity && unpaidBreak !== totalWindowMinutes) {
+        } else if (rawBreaks.length > 0 && !mealBreakIsPaid && unpaidBreak !== totalWindowMinutes) {
             windowProblem = {
                 summary: `Unpaid break (${unpaidBreak}m) does not match the meal break (${totalWindowMinutes}m)`,
                 details: `Scheduled break windows total ${totalWindowMinutes} minutes, but the shift deducts ${unpaidBreak} minutes. The unpaid break must equal the meal break window total, or be 0 where the meal break is paid.`,
@@ -381,7 +381,7 @@ export function evaluateShiftShape(
         }
     }
 
-    if (windowProblem) {
+    if (windowProblem && isEnabled('SHAPE_BREAK_WINDOW')) {
         const firstWin = insideWindows[0] ?? null;
         hits.push({
             rule_id:   'SHAPE_BREAK_WINDOW',
@@ -419,7 +419,7 @@ export function evaluateShiftShape(
     // WARNING, not blocking: a house guardrail may flag a lawful roster, but it
     // must not veto one. The real cl 39.2 test needs both halves of a split
     // shift and lives in the labour layer.
-    if (grossMinutes > config.max_spread_minutes) {
+    if (isEnabled('SHAPE_SPREAD_GUARDRAIL') && grossMinutes > config.max_spread_minutes) {
         hits.push({
             rule_id:   'SHAPE_SPREAD_GUARDRAIL',
             rule_name: 'Spread of Hours Guardrail',
@@ -445,7 +445,7 @@ export function evaluateShiftShape(
     const maxShiftMinutes = isSecurity
         ? (config.security_max_shift_minutes ?? config.max_shift_minutes)
         : config.max_shift_minutes;
-    if (netMinutes > maxShiftMinutes) {
+    if (isEnabled('SHAPE_MAX_DURATION') && netMinutes > maxShiftMinutes) {
         hits.push({
             rule_id:   'SHAPE_MAX_DURATION',
             rule_name: 'Maximum Shift Duration',
@@ -456,8 +456,8 @@ export function evaluateShiftShape(
             field:     'end_time',
             fix: {
                 field: 'end_time',
-                value: minutesToTime(startMinutes + maxShiftMinutes + (isSecurity ? 0 : unpaidBreak)),
-                label: `Trim to ${minutesToTime(startMinutes + maxShiftMinutes + (isSecurity ? 0 : unpaidBreak))}`,
+                value: minutesToTime(startMinutes + maxShiftMinutes + (mealBreakIsPaid ? 0 : unpaidBreak)),
+                label: `Trim to ${minutesToTime(startMinutes + maxShiftMinutes + (mealBreakIsPaid ? 0 : unpaidBreak))}`,
             },
             calculation: {
                 net_minutes: netMinutes,
@@ -480,10 +480,10 @@ export function evaluateShiftShape(
     // precedence the tier table used to get wrong: a training shift on a public
     // holiday owes four hours, not the two the training concession would give.
     // Full-time is exempt only because SHAPE_FT_MIN_DAY already demands 7.6h.
-    if (isPH && input.target_employment_type !== 'FT'
+    if (isEnabled('SHAPE_MIN_ENGAGEMENT_PH') && isPH && input.target_employment_type !== 'FT'
         && netMinutes < config.public_holiday_min_engagement_minutes) {
         const req = config.public_holiday_min_engagement_minutes;
-        const end = minutesToTime(startMinutes + req + (isSecurity ? 0 : unpaidBreak));
+        const end = minutesToTime(startMinutes + req + (mealBreakIsPaid ? 0 : unpaidBreak));
         const hit: ShapeHit = {
             rule_id:   'SHAPE_MIN_ENGAGEMENT_PH',
             rule_name: 'Public Holiday Minimum Engagement',
@@ -525,7 +525,7 @@ export function evaluateShiftShape(
         // of any one day", but a full-time day may not lawfully be split
         // (cl 39.1 restricts split shifts to PT/flexi), so one FT shift IS the
         // FT day and the two readings coincide.
-        if (netMinutes < config.ft_min_ordinary_day_minutes) {
+        if (isEnabled('SHAPE_FT_MIN_DAY') && netMinutes < config.ft_min_ordinary_day_minutes) {
             const shortfall = config.ft_min_ordinary_day_minutes - netMinutes;
             const hit: ShapeHit = {
                 rule_id:   'SHAPE_FT_MIN_DAY',
@@ -566,7 +566,7 @@ export function evaluateShiftShape(
             isPublicHoliday: isPH,
         }, config);
 
-        if (netMinutes < requiredMins) {
+        if (isEnabled('SHAPE_MIN_ENGAGEMENT') && netMinutes < requiredMins) {
             const hit: ShapeHit = {
                 rule_id:   'SHAPE_MIN_ENGAGEMENT',
                 rule_name: 'Minimum Engagement',
@@ -630,7 +630,7 @@ export function evaluateShiftShape(
     const mealMissing = mealDue && rawBreaks.length === 0;
     const shortWin    = insideWindows.find(w => w.minutes < config.meal_break_min_minutes);
 
-    if (mealMissing || shortWin) {
+    if (isEnabled('SHAPE_MEAL_BREAK') && (mealMissing || shortWin)) {
         const shortMins = shortWin?.minutes ?? 0;
         const shortLabel = rawBreaks.length > 1 && shortWin ? `Break #${shortWin.idx + 1}` : 'Meal break';
         hits.push({
@@ -660,7 +660,7 @@ export function evaluateShiftShape(
     // §3.2(a) entitlement is a flat 30 minutes total.
     const longWin = insideWindows.find(w => w.minutes > mealBreakCap);
     const ftSecurityOverTotal = isFtSecurity && insideWindows.length > 1 && totalWindowMinutes > mealBreakCap;
-    if (longWin || ftSecurityOverTotal) {
+    if (isEnabled('SHAPE_MEAL_BREAK_CEILING') && (longWin || ftSecurityOverTotal)) {
         const offendingMins = longWin ? longWin.minutes : totalWindowMinutes;
         const offendingSpan = longWin ? `${longWin.start}–${longWin.end}` : insideWindows.map(w => `${w.start}–${w.end}`).join(', ');
         hits.push({
@@ -679,7 +679,7 @@ export function evaluateShiftShape(
     // Evaluates all continuous working stretches around the scheduled break(s):
     // [start..break1], [break1..break2], ..., [breakN..end]. Dispersing multiple
     // breaks across a long shift keeps each continuous work stretch ≤ 5h.
-    if (mealDue && insideWindows.length > 0 && insideWindows.length === rawBreaks.length) {
+    if (isEnabled('SHAPE_MEAL_BREAK_TIMING') && mealDue && insideWindows.length > 0 && insideWindows.length === rawBreaks.length) {
         const limit = config.meal_break_latest_minutes;
         const firstBefore = insideWindows[0].from;
         const lastAfter   = grossMinutes - insideWindows[insideWindows.length - 1].to;
@@ -715,9 +715,9 @@ export function evaluateShiftShape(
     // ── SHAPE_REST_PAUSE_INCREMENT / _1 / _2 (cl 37.1, 37.2) ─────────────────
     // Paid rest pauses do not shorten the shift and do not require punches,
     // and must be entered in 15-minute increments (cl 37).
-    const restPause2Applies = netMinutes >= config.rest_pause_2_threshold_minutes;
+    const restPause2Applies = isEnabled('SHAPE_REST_PAUSE_2') && netMinutes >= config.rest_pause_2_threshold_minutes;
     const pauseStep = config.rest_pause_increment_minutes;
-    if ((paidBreakForPauses % pauseStep) !== 0) {
+    if (isEnabled('SHAPE_REST_PAUSE_INCREMENT') && pauseStep > 0 && (paidBreakForPauses % pauseStep) !== 0) {
         const minPauseFloor = restPause2Applies
             ? config.rest_pause_2_total_minutes
             : netMinutes >= config.rest_pause_1_threshold_minutes
@@ -737,7 +737,8 @@ export function evaluateShiftShape(
         });
     }
 
-    if (!restPause2Applies
+    if (isEnabled('SHAPE_REST_PAUSE_1')
+        && !restPause2Applies
         && netMinutes >= config.rest_pause_1_threshold_minutes
         && paidBreakForPauses < config.rest_pause_minutes) {
         hits.push({
@@ -758,7 +759,7 @@ export function evaluateShiftShape(
         });
     }
 
-    if (restPause2Applies && paidBreakForPauses < config.rest_pause_2_total_minutes) {
+    if (isEnabled('SHAPE_REST_PAUSE_2') && restPause2Applies && paidBreakForPauses < config.rest_pause_2_total_minutes) {
         hits.push({
             rule_id:   'SHAPE_REST_PAUSE_2',
             rule_name: 'Second Rest Pause',
@@ -783,7 +784,7 @@ export function evaluateShiftShape(
     // ignores it, so the roster shows more working time than the form recorded.
     // The form derives the unpaid total from the role and never sends one; this
     // catches every other caller.
-    if (isSecurity && unpaidBreak > 0) {
+    if (isEnabled('SHAPE_SECURITY_PAID_BREAK') && isSecurity && unpaidBreak > 0) {
         hits.push({
             rule_id:   'SHAPE_SECURITY_PAID_BREAK',
             rule_name: 'Security Meal Break Must Be Paid',
@@ -796,18 +797,40 @@ export function evaluateShiftShape(
         });
     }
 
-    const blocking = hits.some(h => h.blocking);
-    const warning  = hits.some(h => h.status === 'WARNING');
-    const citedHits = hits.map(h => {
-        const citation = config.citations[h.rule_id];
-        return citation ? { ...h, citation } : h;
-    });
+    const finalHits: ShapeHit[] = hits
+        .filter(h => isEnabled(h.rule_id))
+        .map(h => {
+            const configuredTier = config.ruleTiers?.[h.rule_id];
+            const isSalariedAdvisory = h.calculation?.is_salaried === true && h.summary.startsWith('Advisory:');
+            let status = h.status;
+            let hitBlocking = h.blocking;
+            if (configuredTier === 'WARNING') {
+                status = 'WARNING';
+                hitBlocking = false;
+            } else if (configuredTier === 'BLOCKING' && !isSalariedAdvisory) {
+                status = 'BLOCKING';
+                hitBlocking = true;
+            }
+            const citation = config.citations[h.rule_id];
+            const meta = config.ruleMeta?.[h.rule_id];
+            return {
+                ...h,
+                status,
+                blocking: hitBlocking,
+                ...(citation ? { citation } : {}),
+                ...(meta?.layer ? { layer: meta.layer } : {}),
+                ...(meta?.decided_by ? { decided_by: meta.decided_by } : {}),
+            };
+        });
+
+    const blocking = finalHits.some(h => h.blocking);
+    const warning  = finalHits.some(h => h.status === 'WARNING');
 
     return {
         passed: !blocking,
         blocking,
         status: blocking ? 'BLOCKING' : warning ? 'WARNING' : 'PASS',
-        hits: citedHits,
+        hits: finalHits,
         net_minutes: netMinutes,
     };
 }

@@ -99,9 +99,12 @@ const rows = [
     }),
 ];
 
-/** ICC's set with the scenario's overrides merged into each rule's params. */
+/** ICC's set with the scenario's overrides merged into each rule's enabled/tier/params. */
 const PARAMS = `(SELECT COALESCE(b.rules || (SELECT jsonb_object_agg(o.key,
-                    jsonb_set(b.rules->o.key, '{params}', (b.rules->o.key->'params') || (o.value->'params')))
+                    jsonb_set(
+                      (b.rules->o.key) || (o.value - 'params'),
+                      '{params}',
+                      (b.rules->o.key->'params') || COALESCE(o.value->'params', '{}'::jsonb)))
                   FROM jsonb_each(sc.overrides) o), b.rules) FROM base b)`;
 
 process.stdout.write(`WITH base(rules) AS (SELECT ${literal(JSON.stringify(iccRules))}::jsonb),
