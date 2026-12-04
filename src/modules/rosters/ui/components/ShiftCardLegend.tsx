@@ -4,8 +4,6 @@ import {
     Hourglass,
     CheckCircle,
     XCircle,
-    Zap,
-    Flame,
     Lock,
     ArrowLeftRight,
     ShieldAlert,
@@ -33,9 +31,7 @@ interface BadgeCodeItem {
 
 export const BADGE_CODES: BadgeCodeItem[] = [
     // PLANNING
-    { type: 'Planning', dot: '#3B82F6', code: 'S1-S5', icon: <Edit className="h-3 w-3" />, label: 'Normal', description: '> 24h until shift start' },
-    { type: 'Planning', dot: '#F59E0B', code: 'S3-S5', icon: <Zap className="h-3 w-3" />, label: 'Urgent', description: '< 24h until shift start' },
-    { type: 'Planning', dot: '#EF4444', code: 'S3-S5', icon: <Flame className="h-3 w-3" />, label: 'Emergency', description: '< 4h until start (Locks S1 Publication)' },
+    { type: 'Planning', dot: '#3B82F6', code: 'S1-S5', icon: <Edit className="h-3 w-3" />, label: 'Normal', description: 'Not started yet' },
 
     // LIVE — ARRIVAL BADGE
     { type: 'Live', dot: '#6366F1', code: 'S8', icon: <Hourglass className="h-3 w-3" />, label: 'Early In', description: 'Clocked in > 5m before start' },

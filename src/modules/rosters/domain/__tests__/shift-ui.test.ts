@@ -8,16 +8,13 @@ describe('getTimeRule - 5-state schedule lifecycle', () => {
     const iso = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString();
     const HOUR = 60 * 60 * 1000;
 
-    it('Standard when start is more than 24h away', () => {
+    it('Standard any time before the start: there is no urgent tier', () => {
         expect(getTimeRule({ lifecycle_status: 'Published', start_at: iso(+30 * HOUR), end_at: iso(+38 * HOUR) }))
             .toEqual({ label: 'Standard', color: '#3B82F6' });
-    });
-
-    it('Urgent when start is within 24h away', () => {
         expect(getTimeRule({ lifecycle_status: 'Published', start_at: iso(+10 * HOUR), end_at: iso(+18 * HOUR) })?.label)
-            .toBe('Urgent');
+            .toBe('Standard');
         expect(getTimeRule({ lifecycle_status: 'Published', start_at: iso(+2 * HOUR), end_at: iso(+10 * HOUR) })?.label)
-            .toBe('Urgent');
+            .toBe('Standard');
     });
 
     it('Live when now is between start and end', () => {

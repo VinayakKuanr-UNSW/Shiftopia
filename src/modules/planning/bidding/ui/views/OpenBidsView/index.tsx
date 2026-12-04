@@ -16,7 +16,7 @@ import { useIsMobile } from '@/modules/core/hooks/use-mobile';
 import { Drawer, DrawerContent, DrawerTitle } from '@/modules/core/ui/primitives/drawer';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/modules/core/ui/primitives/dialog';
 import {
-  Search, Flame, Clock, CheckCircle, CircleSlash, Loader2, Inbox,
+  Search, Clock, CheckCircle, CircleSlash, Loader2, Inbox,
   Users, Zap, ShieldCheck, 
   CircleX, XCircle, TriangleAlert, ChevronRight, ChevronLeft,
   Sparkles, UserCheck as LucideUserCheck, ArrowUp, ArrowDown, 
@@ -37,11 +37,6 @@ import { Badge } from '@/modules/core/ui/primitives/badge';
 import { Avatar, AvatarFallback } from '@/modules/core/ui/primitives/avatar';
 import { Separator } from '@/modules/core/ui/primitives/separator';
 import { ScrollArea } from '@/modules/core/ui/primitives/scroll-area';
-import {
-  runHardValidation,
-  ComplianceCheckInput,
-  ShiftTimeRange,
-} from '@/modules/compliance';
 import { runV8Orchestrator } from '@/modules/compliance/v8';
 import { buildBidInput } from '@/modules/planning/unified/compliance/input-builder';
 import type { V8Hit } from '@/modules/compliance/v8/types';
@@ -51,18 +46,13 @@ import { calculateTimeRemaining } from './utils';
 import type { BidToggle, ManagerBidShift, EmployeeBid, ToggleCounts } from './types';
 import { useManagerBidShifts } from './useOpenShifts';
 import { useShiftBids } from './useShiftBids';
+import { biddingApi } from '@/modules/planning/bidding/api/bidding.api';
 
 import { ShiftCard } from './ShiftCard';
 import { useTimeTicker } from './useTimeTicker';
 import { getAvailabilitySlots } from '@/modules/availability/api/availability.api';
 import { classifyBuckets, getBucketSummary } from '@/modules/compliance/ui/bucket-map';
 import type { UseCompliancePanelReturn, PanelStatus, PanelResult } from '@/modules/compliance/ui/useCompliancePanel';
-import { calculateFatigueWithRecovery, getFatigueBand } from '@/modules/rosters/domain/projections/utils/fatigue';
-import { resolveJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
-import { projectFairnessImpact } from '@/modules/rosters/domain/fairness-ledger';
-import { fairnessLedgerQueries } from '@/modules/rosters/api/fairnessLedger.queries';
-import { BidLedgerImpact, type BidLedgerImpactData } from './BidLedgerImpact';
-import { isCasualTargetShift, orderBidsByFairness } from './bid-fairness';
 import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 
@@ -97,12 +87,11 @@ export function useBidsCompliancePanel(
   selectedBid: EmployeeBid | null,
   expandedShift: ReturnType<typeof useManagerBidShifts>['shifts'][number] | null,
   toastFn: ReturnType<typeof useToast>['toast'],
-): UseCompliancePanelReturn & { ledgerImpact: BidLedgerImpactData | null } {
+): UseCompliancePanelReturn {
   const [status, setStatus]   = useState<PanelStatus>('idle');
   const [result, setResult]   = useState<PanelResult | null>(null);
   const [error,  setError]    = useState<string | null>(null);
   const [warningsAcknowledged, setWarningsAcknowledged] = useState(false);
-  const [ledgerImpact, setLedgerImpact] = useState<BidLedgerImpactData | null>(null);
   const runningRef = useRef(false);
   // Bumped on every selection change and every run: a check whose id is no
   // longer current belongs to a previous bidder and must not write state.
@@ -116,7 +105,6 @@ export function useBidsCompliancePanel(
     setResult(null);
     setError(null);
     setWarningsAcknowledged(false);
-    setLedgerImpact(null);
   }, [selectedBid?.id, expandedShift?.id]);
 
   const run = useCallback(async () => {
@@ -283,51 +271,7 @@ export function useBidsCompliancePanel(
       const buckets = classifyBuckets(allHits);
       const summary  = getBucketSummary(buckets);
 
-      // ── Ledger impact (fairness + fatigue what-if) — best-effort, never blocks compliance ──
-      let ledger: BidLedgerImpactData | null = null;
-      try {
-        const candidate = {
-          start_time: expandedShift.startTime,
-          end_time: expandedShift.endTime,
-          unpaid_break_minutes: expandedShift.unpaidBreak || 0,
-        };
-        // Fatigue — reuse the bidder shifts already fetched above (7-day window applied inside).
-        const fatigueShifts = (existingRaw || [])
-          .filter((s: any) => s.id !== expandedShift.id)
-          .map((s: any) => ({
-            shift_date:           s.shift_date,
-            start_time:           s.start_time,
-            end_time:             s.end_time,
-            unpaid_break_minutes: s.unpaid_break_minutes ?? 0,
-          }));
-        const fat = calculateFatigueWithRecovery(fatigueShifts, expandedShift.date, candidate);
-        const fatigue = { current: fat.current, projected: fat.projected, band: getFatigueBand(fat.projected) };
-
-        // Fairness — casual shifts only, from the opportunity-adjusted ledger.
-        const casualShift = isCasualTargetShift(expandedShift);
-        const orgId = expandedShift.organizationId;
-        let fairness: BidLedgerImpactData['fairness'] = null;
-        let unavailable = casualShift && !orgId;
-        if (casualShift && orgId) {
-          try {
-            const standings = await fairnessLedgerQueries.getStandings(orgId, [selectedBid.employeeId]);
-            // Pool = the shift's live bidders: the candidates demonstrably eligible, available and willing.
-            fairness = projectFairnessImpact(standings, {
-              shiftDate: expandedShift.date, startTime: expandedShift.startTime,
-              endTime: expandedShift.endTime, unpaidBreakMinutes: expandedShift.unpaidBreak || 0,
-              jurisdiction: resolveJurisdiction({ organizationId: orgId }),
-            }, Math.max(1, expandedShift.bidCount));
-          } catch (fairnessErr) {
-            console.warn('[useBidsCompliancePanel] fairness standing unavailable', fairnessErr);
-            unavailable = true;
-          }
-        }
-        ledger = { fatigue, fairness, casualShift, unavailable, poolSize: Math.max(1, expandedShift.bidCount) };
-      } catch (impactErr) {
-        console.warn('[useBidsCompliancePanel] ledger impact failed', impactErr);
-      }
       if (isStale()) return;
-      setLedgerImpact(ledger);
 
       setResult({
         buckets,
@@ -359,11 +303,10 @@ export function useBidsCompliancePanel(
     error,
     warningsAcknowledged,
     canProceed,
-    ledgerImpact,
     run,
     acknowledgeWarnings: setWarningsAcknowledged,
     markStale: () => setStatus(prev => prev === 'results' ? 'stale' : prev),
-    reset: () => { setStatus('idle'); setResult(null); setError(null); setWarningsAcknowledged(false); setLedgerImpact(null); },
+    reset: () => { setStatus('idle'); setResult(null); setError(null); setWarningsAcknowledged(false); },
   };
 }
 
@@ -793,7 +736,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
   const isToolbarHidden = isControlled || externalSearchQuery !== undefined;
 
   // ── State ──────────────────────────────────────────────────────────────────
-  const [internalToggle, setInternalToggle] = useState<BidToggle>('urgent');
+  const [internalToggle, setInternalToggle] = useState<BidToggle>('open');
   const activeToggle = isControlled ? controlledToggle! : internalToggle;
   const setActiveToggle = (next: BidToggle) => {
     if (isControlled) onToggleChange?.(next);
@@ -870,8 +813,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
   );
 
   const counts: ToggleCounts = useMemo(() => ({
-    standard: shifts.filter(s => s.toggle === 'standard').length,
-    urgent:   shifts.filter(s => s.toggle === 'urgent').length,
+    open:     shifts.filter(s => s.toggle === 'open').length,
     resolved: shifts.filter(s => s.toggle === 'resolved').length,
     expired:  shifts.filter(s => s.toggle === 'expired').length,
   }), [shifts]);
@@ -879,7 +821,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
 
 
   // Report counts up to controlling parent (GoldStandardHeader filter chips).
-  const countsKey = `${counts.standard}-${counts.urgent}-${counts.resolved}-${counts.expired}`;
+  const countsKey = `${counts.open}-${counts.resolved}-${counts.expired}`;
   useEffect(() => {
     onCountsChange?.(counts);
   }, [countsKey, onCountsChange]);
@@ -962,12 +904,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
 
     setIsAssigning(true);
     try {
-      const { error } = await (supabase as any).rpc('sm_select_bid_winner', {
-        p_shift_id:  expandedV8ShiftId,
-        p_winner_id: selectedBid.employeeId,
-        p_user_id:   (await supabase.auth.getUser()).data.user?.id,
-      });
-      if (error) throw error;
+      await biddingApi.selectBidWinner(expandedV8ShiftId, selectedBid.employeeId);
 
       toast({ title: 'Shift Assigned', description: `Assigned to ${selectedBid.employeeName}.` });
       queryClient.invalidateQueries({ queryKey: shiftKeys.managerBidShiftsRoot });
@@ -983,14 +920,12 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
 
 
   const handleAutoAssign = useCallback(async () => {
-    // All unfilled open shifts (urgent + normal) with at least one bid.
-    // Sort chronologically so streak/window rules see assignments accumulate in
-    // order — processing out-of-order lets MAX_CONSECUTIVE_DAYS be fooled by
-    // short isolated fragments that never individually breach the 20-day limit.
-    const urgentShifts = shifts
-      .filter(s => (s.toggle === 'urgent' || s.toggle === 'standard') && s.bidCount > 0)
+    // All unfilled open shifts with at least one bid, earliest first so each
+    // award is in place before the next shift's compliance check sees it.
+    const openShifts = shifts
+      .filter(s => s.toggle === 'open' && s.bidCount > 0)
       .sort((a, b) => a.date.localeCompare(b.date));
-    if (urgentShifts.length === 0) {
+    if (openShifts.length === 0) {
       toast({ title: 'No Eligible Shifts', description: 'No open shifts with active bids.' });
       return;
     }
@@ -998,9 +933,9 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
     cancelAutoAssignRef.current = false;
     setIsAutoAssigning(true);
     setAutoAssignProgress({
-      total: urgentShifts.length,
+      total: openShifts.length,
       current: 0,
-      currentRoleName: urgentShifts[0]?.role || 'Open Shift',
+      currentRoleName: openShifts[0]?.role || 'Open Shift',
       assigned: 0,
       skipped: 0,
       failed: 0,
@@ -1009,64 +944,18 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
 
     let assigned = 0, skipped = 0, failed = 0;
     let wasCancelled = false;
-    // Per-reason breakdown for shifts the hardened RPC rejected (returns a row,
-    // not a thrown error): BIDDING_CLOSED / WINNER_NOT_PENDING / ILLEGAL_STATE /
-    // SHIFT_GONE / … . These are skipped-with-reason, NOT generic failures.
+    // Why the database left a shift unfilled (NO_COMPLIANT_BIDDER, BIDDING_CLOSED, …):
+    // skipped-with-reason, not a failure.
     const rpcRejections = new Map<string, number>();
-    const userId = (await supabase.auth.getUser()).data.user?.id;
 
-    // Cache student-visa enforcement flag per employee to avoid redundant DB calls.
-    // Keyed by employee_id → has_restricted_work_limit from employee_licenses.
-    const visaFlagCache = new Map<string, boolean>();
-    const getVisaFlag = async (employeeId: string): Promise<boolean> => {
-      if (visaFlagCache.has(employeeId)) return visaFlagCache.get(employeeId)!;
-      // S3 fix: an employee can hold MORE than one 'WorkRights' license row, so
-      // `.maybeSingle()` would THROW (PGRST116) and abort this bidder entirely.
-      // Fetch all matching rows and reduce with OR — restricted if ANY says so.
-      const { data } = await supabase
-        .from('employee_licenses')
-        .select('has_restricted_work_limit')
-        .eq('employee_id', employeeId)
-        .eq('license_type', 'WorkRights');
-      const flag = (data ?? []).some(r => r.has_restricted_work_limit === true);
-      visaFlagCache.set(employeeId, flag);
-      return flag;
-    };
-
-    // R4/R5 fix: the candidate shift's required qualifications + role live on the
-    // `shifts` table (required_skills / required_licenses are skills.id / licenses.id
-    // UUIDs — the SAME namespace as employee_skills.skill_id / employee_licenses.license_id,
-    // i.e. the qualification_ids fetchV8EmployeeContext hydrates). They are NOT on the
-    // client ManagerBidShift object, so fetch them once per shift and cache (no N calls).
-    // required_qualifications = union(required_licenses, required_skills) so the V8
-    // qualifications rule fires for unqualified bidders instead of being silently disabled.
-    const shiftQualCache = new Map<string, { roleId: string; requiredQualifications: string[] }>();
-    const getShiftQuals = async (shiftId: string, fallbackRoleId: string) => {
-      if (shiftQualCache.has(shiftId)) return shiftQualCache.get(shiftId)!;
-      const { data } = await supabase
-        .from('shifts')
-        .select('role_id, required_skills, required_licenses')
-        .eq('id', shiftId)
-        .maybeSingle();
-      const entry = {
-        roleId: (data?.role_id as string | null) ?? fallbackRoleId,
-        requiredQualifications: [
-          ...((data?.required_licenses as string[] | null) ?? []),
-          ...((data?.required_skills   as string[] | null) ?? []),
-        ].filter(Boolean),
-      };
-      shiftQualCache.set(shiftId, entry);
-      return entry;
-    };
-
-    for (let i = 0; i < urgentShifts.length; i++) {
+    for (let i = 0; i < openShifts.length; i++) {
       if (cancelAutoAssignRef.current) {
         wasCancelled = true;
         break;
       }
-      const shift = urgentShifts[i];
+      const shift = openShifts[i];
       setAutoAssignProgress({
-        total: urgentShifts.length,
+        total: openShifts.length,
         current: i + 1,
         currentRoleName: shift.role || 'Open Shift',
         assigned,
@@ -1076,184 +965,14 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
       });
 
       try {
-        // Fetch ALL pending bids in FIFO order; try each until one passes compliance
-        const { data: allBids } = await supabase
-          .from('shift_bids')
-          .select('id, employee_id')
-          .eq('shift_id', shift.id)
-          .eq('status', 'pending')
-          .order('created_at', { ascending: true });
-
-        if (!allBids || allBids.length === 0) { skipped++; continue; }
-
-        // The loop below awards the shift to the FIRST compliance-clear bidder,
-        // so on a casual shift try the bidders the fairness ledger says are
-        // most owed this kind of work first — priced exactly as the solver
-        // prices it. Stable: equal standing keeps FIFO. Non-casual shifts and
-        // a failed ledger read stay FIFO.
-        let orderedBids = allBids;
-        if (organizationId && allBids.length > 1 && isCasualTargetShift(shift)) {
-          try {
-            const standings = await fairnessLedgerQueries.getStandings(
-              organizationId,
-              allBids.map(b => b.employee_id),
-            );
-            orderedBids = orderBidsByFairness(allBids, standings, {
-              ...shift,
-              organizationId: shift.organizationId ?? organizationId,
-            });
-          } catch (err) {
-            console.warn('[Bidding] fairness ordering skipped:', err);
-          }
-        }
-
-        // D-30: covers D-27 lookback for WORKING_DAYS_CAP / AVG_FOUR_WEEK_CYCLE,
-        // plus one extra day for cross-midnight shifts (MIN_REST_GAP / NO_OVERLAP).
-        // D+14: catches next-shift rest-gap.
-        const shiftDate = new Date(shift.date);
-        const AA_LOOKBACK  = 30;
-        const AA_LOOKAHEAD = 14;
-        const startDate = format(subDays(shiftDate, AA_LOOKBACK),  'yyyy-MM-dd');
-        const endDate   = format(addDays(shiftDate, AA_LOOKAHEAD), 'yyyy-MM-dd');
-
-        let winnerBid: { id: string; employee_id: string } | null = null;
-
-        // R4/R5: resolve the candidate shift's real role + required qualifications
-        // ONCE per shift (identical for every bidder) so the V8 qualifications/role
-        // rules enforce instead of being disabled by a hardcoded [] / ''.
-        const candidateQuals = await getShiftQuals(shift.id, shift.roleId || '');
-
-        for (const bid of orderedBids) {
-          if (cancelAutoAssignRef.current) {
-            wasCancelled = true;
-            break;
-          }
-          const { data: existingRaw } = await supabase
-            .from('shifts')
-            .select('id, start_time, end_time, shift_date, unpaid_break_minutes, role_id, required_skills, required_licenses')
-            .eq('assigned_employee_id', bid.employee_id)
-            .gte('shift_date', startDate)
-            .lte('shift_date', endDate)
-            .eq('is_cancelled', false);
-
-          // R5 fix: keep each existing shift's real role_id + required_qualifications
-          // so cross-shift role/qual rules can fire (was '' / [] before). Carried on the
-          // ShiftTimeRange via extra fields the V8 mapper below reads.
-          const existingRows = (existingRaw || []).filter((s: any) => s.id !== shift.id);
-          const existingShifts: ShiftTimeRange[] = existingRows.map((s: any) => ({
-            shift_date:           s.shift_date,
-            start_time:           s.start_time,
-            end_time:             s.end_time,
-            unpaid_break_minutes: s.unpaid_break_minutes || 0,
-            // non-ShiftTimeRange extras consumed only by the V8 existing-shift mapper:
-            id:                   s.id,
-            role_id:              s.role_id || '',
-            required_qualifications: [
-              ...((s.required_licenses as string[] | null) ?? []),
-              ...((s.required_skills   as string[] | null) ?? []),
-            ].filter(Boolean),
-          })) as ShiftTimeRange[];
-
-          // Fetch the student-visa enforcement flag for this bidder.
-          // This makes STUDENT_VISA_48H blocking (not just a warning) when the
-          // employee has has_restricted_work_limit = true on their WorkRights license.
-          const studentVisaEnforcement = await getVisaFlag(bid.employee_id);
-
-          const input: ComplianceCheckInput = {
-            employee_id:              bid.employee_id,
-            action_type:              'bid',
-            shifts_window_days:       AA_LOOKBACK + AA_LOOKAHEAD, // enables MAX_CONSECUTIVE_DAYS F11 guard
-            student_visa_enforcement: studentVisaEnforcement,
-            candidate_shift: {
-              shift_date:           shift.date,
-              start_time:           shift.startTime + ':00',
-              end_time:             shift.endTime   + ':00',
-              unpaid_break_minutes: shift.unpaidBreak || 0,
-            },
-            existing_shifts: existingShifts,
-          };
-
-          const hv = runHardValidation({
-            shift_date:      input.candidate_shift.shift_date,
-            start_time:      input.candidate_shift.start_time,
-            end_time:        input.candidate_shift.end_time,
-            employee_id:     input.employee_id,
-            existing_shifts: input.existing_shifts,
-            current_time:    new Date(),
-            is_template:     false,
-          });
-
-          let hasBlocker = !hv.passed;
-          if (!hasBlocker) {
-            const autoEmployeeCtx = await fetchV8EmployeeContext(input.employee_id);
-            const v2AutoInput = buildBidInput({
-              employeeId: input.employee_id,
-              employeeContext: autoEmployeeCtx,
-              existingShifts: existingShifts.map((s, idx) => ({
-                id:                      (s as any).id || `s-${idx}`,
-                date:                    s.shift_date,
-                shift_date:              s.shift_date,
-                start_time:              (s.start_time || '').replace(/:\d{2}$/, ''),
-                end_time:                (s.end_time   || '').replace(/:\d{2}$/, ''),
-                role_id:                 (s as any).role_id || '',
-                required_qualifications: (s as any).required_qualifications || [],
-                break_minutes:           s.unpaid_break_minutes || 0,
-                unpaid_break_minutes:    s.unpaid_break_minutes || 0,
-              })),
-              candidateShift: {
-                id:                      shift.id,
-                date:                    shift.date,
-                shift_date:              shift.date,
-                start_time:              shift.startTime,
-                end_time:                shift.endTime,
-                role_id:                 candidateQuals.roleId,
-                organization_id:         shift.organizationId,
-                department_id:           shift.departmentId,
-                sub_department_id:       shift.subDepartmentId,
-                required_qualifications: candidateQuals.requiredQualifications,
-                break_minutes:           0,
-                unpaid_break_minutes:    shift.unpaidBreak || 0,
-              },
-              stage: 'DRAFT',
-            });
-            const v2AutoResult = runV8Orchestrator(v2AutoInput);
-            hasBlocker = v2AutoResult.hits.some(h => h.blocking);
-          }
-
-          if (!hasBlocker) {
-            winnerBid = bid;
-            break; // first compliance-clear bidder wins
-          }
-        }
-
-        if (cancelAutoAssignRef.current) {
-          wasCancelled = true;
-          break;
-        }
-
-        if (!winnerBid) { skipped++; continue; }
-
-        // Assign the compliance-clear winner.
-        // The hardened sm_select_bid_winner now returns a jsonb ROW
-        // ({ success, error }) on a guarded rejection (FOUND / FSM / winner-pending /
-        // TTS) — supabase.rpc surfaces that as `data`, NOT as `error`. Only a true
-        // transport/DB exception lands in `error`. Inspect both.
-        const { data: rpcData, error } = await (supabase as any).rpc('sm_select_bid_winner', {
-          p_shift_id:  shift.id,
-          p_winner_id: winnerBid.employee_id,
-          p_user_id:   userId,
-        });
-
-        if (error) {
-          // Transport / unexpected DB exception → genuine failure.
-          failed++;
-        } else if (rpcData && rpcData.success === false) {
-          // Guarded rejection — skipped-with-reason, not a failure.
-          const reason = (rpcData.error as string) || 'REJECTED';
-          rpcRejections.set(reason, (rpcRejections.get(reason) ?? 0) + 1);
-          skipped++;
-        } else {
+        // First come, first served, on the server: sm_auto_assign_shift tries the
+        // pending bids oldest first and awards the first that passes compliance.
+        const outcome = await biddingApi.autoAssignShift(shift.id);
+        if (outcome.assigned) {
           assigned++;
+        } else {
+          rpcRejections.set(outcome.code, (rpcRejections.get(outcome.code) ?? 0) + 1);
+          skipped++;
         }
       } catch {
         failed++;
@@ -1272,12 +991,14 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
       return;
     }
 
-    // Human-readable breakdown of guarded RPC rejections, appended to the toast.
+    // Human-readable breakdown of why shifts were left unfilled, appended to the toast.
     const REJECTION_LABELS: Record<string, string> = {
-      BIDDING_CLOSED:     'shift already started',
-      WINNER_NOT_PENDING: 'bid no longer pending',
-      ILLEGAL_STATE:      'not open for selection',
-      SHIFT_GONE:         'shift removed',
+      NO_COMPLIANT_BIDDER: 'no bidder passes compliance',
+      BIDDING_CLOSED:      'shift already started',
+      WINNER_NOT_PENDING:  'bid no longer pending',
+      ILLEGAL_STATE:       'not open for selection',
+      SHIFT_GONE:          'shift removed',
+      FORBIDDEN:           'not yours to assign',
     };
     const rejectionBreakdown = [...rpcRejections.entries()]
       .map(([reason, n]) => `${n} ${REJECTION_LABELS[reason] ?? reason.toLowerCase()}`)
@@ -1288,7 +1009,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
         `${assigned} assigned · ${skipped} skipped · ${failed} failed` +
         (rejectionBreakdown ? ` (${rejectionBreakdown})` : ''),
     });
-  }, [shifts, toast, queryClient, organizationId]);
+  }, [shifts, toast, queryClient]);
 
   // Expose auto-assign to controlling parent (so the button lives in
   // GoldStandardHeader, not duplicated inside the view).
@@ -1325,8 +1046,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
               />
             </div>
             <div className="flex items-center gap-1 overflow-x-auto flex-nowrap pb-0.5 -mx-1 px-1">
-              <ToggleChip active={activeToggle === 'standard'} onClick={() => setActiveToggle('standard')} icon={<Clock className="h-3 w-3" />} label="Standard" count={counts.standard} activeClass="bg-amber-500/10 text-amber-400 border-amber-500/20" />
-              <ToggleChip active={activeToggle === 'urgent'} onClick={() => setActiveToggle('urgent')} icon={<Flame className="h-3 w-3" />} label="Urgent" count={counts.urgent} activeClass="bg-rose-500/10 text-rose-400 border-rose-500/20" />
+              <ToggleChip active={activeToggle === 'open'} onClick={() => setActiveToggle('open')} icon={<Clock className="h-3 w-3" />} label="Open" count={counts.open} activeClass="bg-amber-500/10 text-amber-400 border-amber-500/20" />
               <ToggleChip active={activeToggle === 'resolved'} onClick={() => setActiveToggle('resolved')} icon={<CheckCircle className="h-3 w-3" />} label="Resolved" count={counts.resolved} activeClass="bg-emerald-500/10 text-emerald-400 border-emerald-500/20" />
               <ToggleChip active={activeToggle === 'expired'} onClick={() => setActiveToggle('expired')} icon={<CircleSlash className="h-3 w-3" />} label="Expired" count={counts.expired} activeClass="bg-slate-500/10 text-slate-400 border-slate-500/20" />
             </div>
@@ -1346,8 +1066,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
             <Separator orientation="vertical" className="h-5 bg-border/40" />
 
             <div className="flex items-center gap-1 p-0.5 bg-muted/20 rounded-xl border border-border/40">
-              <ToggleChip active={activeToggle === 'standard'} onClick={() => setActiveToggle('standard')} icon={<Clock className="h-3 w-3" />} label="Standard" count={counts.standard} activeClass="bg-amber-500/10 text-amber-400 border-amber-500/20" />
-              <ToggleChip active={activeToggle === 'urgent'} onClick={() => setActiveToggle('urgent')} icon={<Flame className="h-3 w-3" />} label="Urgent" count={counts.urgent} activeClass="bg-rose-500/10 text-rose-400 border-rose-500/20" />
+              <ToggleChip active={activeToggle === 'open'} onClick={() => setActiveToggle('open')} icon={<Clock className="h-3 w-3" />} label="Open" count={counts.open} activeClass="bg-amber-500/10 text-amber-400 border-amber-500/20" />
               <ToggleChip active={activeToggle === 'resolved'} onClick={() => setActiveToggle('resolved')} icon={<CheckCircle className="h-3 w-3" />} label="Resolved" count={counts.resolved} activeClass="bg-emerald-500/10 text-emerald-400 border-emerald-500/20" />
               <ToggleChip active={activeToggle === 'expired'} onClick={() => setActiveToggle('expired')} icon={<CircleSlash className="h-3 w-3" />} label="Expired" count={counts.expired} activeClass="bg-slate-500/10 text-slate-400 border-slate-500/20" />
             </div>
@@ -1580,9 +1299,6 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
                                   <p className="text-[11px] text-muted-foreground/30 mt-1 font-mono">{bidsPanel.result?.summary.passed ?? 0} checks passed</p>
                                 </div>
                               </div>
-                            )}
-                            {bidsPanel.ledgerImpact && (
-                              <BidLedgerImpact impact={bidsPanel.ledgerImpact} />
                             )}
                           </div>
                         )}

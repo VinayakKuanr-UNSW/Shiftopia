@@ -253,9 +253,6 @@ const EmployeeBidsPage: React.FC = () => {
             const unpaidBreak = s.unpaid_break_minutes || 0;
             const netLength = durationMin - unpaidBreak;
 
-            const timeToStartHours = (shiftStartAt.getTime() - new Date().getTime()) / (1000 * 60 * 60);
-            const isUrgent = timeToStartHours > 0 && timeToStartHours < 24;
-
             const { groupId, groupName: group, subGroupName, badgeClass: subGroupColor } =
                 resolveBidShiftGroup(s as any, shiftGroupIndex);
 
@@ -285,10 +282,8 @@ const EmployeeBidsPage: React.FC = () => {
                 isEligible: eligibilityMap.get(s.id)?.eligible ?? true,
                 ineligibilityReason: eligibilityMap.get(s.id)?.reasons.join(' · ') ?? undefined,
                 groupType: groupId ?? group,
-                priority: isUrgent ? 'urgent' : 'normal',
                 biddingWindowOpens: (s as any).bidding_open_at || null,
                 biddingWindowCloses: (s as any).bidding_close_at || null,
-                isUrgent,
                 stateId: determineShiftState(s as any),
                 lifecycleStatus: s.lifecycle_status,
                 subGroupColor,
@@ -859,11 +854,8 @@ const EmployeeBidsPage: React.FC = () => {
                                                             {(() => {
                                                                 const tr = calculateTimeRemaining(biddingCloses.toISOString());
                                                                 if (tr.isExpired) return <span className="text-muted-foreground/50 italic">Closed</span>;
-                                                                const totalMs = biddingCloses.getTime() - Date.now();
-                                                                // urgent lane: TTS <= 24h (03-bidding-fsm.md B-D3)
-                                                                const urgent = totalMs <= 24 * 60 * 60 * 1000;
                                                                 return (
-                                                                    <span className={cn(urgent ? 'text-amber-500 font-bold' : 'text-foreground/70')}>
+                                                                    <span className="text-foreground/70">
                                                                         {formatTimeRemaining(tr)}
                                                                     </span>
                                                                 );

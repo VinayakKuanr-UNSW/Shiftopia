@@ -44,7 +44,7 @@ export interface AdvancedFilters {
   lifecycleStatus: 'all' | 'draft' | 'published' | 'cancelled';
   stateId: string | null;
   assignmentOutcome: 'all' | 'pending' | 'offered' | 'confirmed' | 'emergency_assigned' | 'none';
-  biddingStatus: 'all' | 'not_on_bidding' | 'on_bidding' | 'on_bidding_normal' | 'on_bidding_urgent' | 'bidding_closed_no_winner';
+  biddingStatus: 'all' | 'not_on_bidding' | 'on_bidding' | 'bidding_closed_no_winner';
   tradingStatus: 'all' | 'requested' | 'none';
   searchQuery: string;
 }
