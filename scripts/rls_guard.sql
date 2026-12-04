@@ -31,7 +31,7 @@ BEGIN
     AND tablename IN (
       'timesheets','department_budgets','work_rules','system_config',
       'employee_performance_metrics','employee_performance_snapshots',
-      'swap_requests','attendance_records','deleted_shifts',
+      'attendance_records','deleted_shifts',
       'gross_pay_records','shift_payroll_records'
     )
     AND cmd <> 'SELECT'
@@ -63,7 +63,7 @@ BEGIN
     AND c.relname IN (
       'timesheets','department_budgets','work_rules','system_config',
       'employee_performance_metrics','employee_performance_snapshots',
-      'swap_requests','attendance_records','deleted_shifts','swap_review_queue'
+      'attendance_records','deleted_shifts'
     )
     AND c.relrowsecurity = false;
   IF v_bad IS NOT NULL THEN

@@ -4280,7 +4280,6 @@ export type Database = {
         Row: {
           approved_at: string | null
           approved_by: string | null
-          auto_decision_id: string | null
           created_at: string | null
           expires_at: string | null
           id: string
@@ -4289,20 +4288,15 @@ export type Database = {
           rejection_reason: string | null
           requester_id: string
           requester_shift_id: string
-          review_flag: boolean | null
           status: Database["public"]["Enums"]["swap_request_status"] | null
           status_changed_at: string | null
-          swap_type: string
-          target_accepted: boolean | null
           target_id: string | null
-          target_response_at: string | null
           target_shift_id: string | null
           updated_at: string | null
         }
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
-          auto_decision_id?: string | null
           created_at?: string | null
           expires_at?: string | null
           id?: string
@@ -4311,20 +4305,15 @@ export type Database = {
           rejection_reason?: string | null
           requester_id: string
           requester_shift_id: string
-          review_flag?: boolean | null
           status?: Database["public"]["Enums"]["swap_request_status"] | null
           status_changed_at?: string | null
-          swap_type?: string
-          target_accepted?: boolean | null
           target_id?: string | null
-          target_response_at?: string | null
           target_shift_id?: string | null
           updated_at?: string | null
         }
         Update: {
           approved_at?: string | null
           approved_by?: string | null
-          auto_decision_id?: string | null
           created_at?: string | null
           expires_at?: string | null
           id?: string
@@ -4333,13 +4322,9 @@ export type Database = {
           rejection_reason?: string | null
           requester_id?: string
           requester_shift_id?: string
-          review_flag?: boolean | null
           status?: Database["public"]["Enums"]["swap_request_status"] | null
           status_changed_at?: string | null
-          swap_type?: string
-          target_accepted?: boolean | null
           target_id?: string | null
-          target_response_at?: string | null
           target_shift_id?: string | null
           updated_at?: string | null
         }
@@ -4853,95 +4838,6 @@ export type Database = {
             columns: ["swap_request_id"]
             isOneToOne: false
             referencedRelation: "shift_swaps"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      swap_requests: {
-        Row: {
-          approved_by_manager_id: string | null
-          created_at: string | null
-          department_id: string | null
-          id: string
-          manager_approved_at: string | null
-          offered_shift_id: string | null
-          open_swap: boolean | null
-          organization_id: string | null
-          original_shift_id: string
-          priority: string | null
-          reason: string | null
-          rejection_reason: string | null
-          requested_by_employee_id: string
-          responded_at: string | null
-          status: string
-          swap_with_employee_id: string | null
-          updated_at: string | null
-        }
-        Insert: {
-          approved_by_manager_id?: string | null
-          created_at?: string | null
-          department_id?: string | null
-          id?: string
-          manager_approved_at?: string | null
-          offered_shift_id?: string | null
-          open_swap?: boolean | null
-          organization_id?: string | null
-          original_shift_id: string
-          priority?: string | null
-          reason?: string | null
-          rejection_reason?: string | null
-          requested_by_employee_id: string
-          responded_at?: string | null
-          status?: string
-          swap_with_employee_id?: string | null
-          updated_at?: string | null
-        }
-        Update: {
-          approved_by_manager_id?: string | null
-          created_at?: string | null
-          department_id?: string | null
-          id?: string
-          manager_approved_at?: string | null
-          offered_shift_id?: string | null
-          open_swap?: boolean | null
-          organization_id?: string | null
-          original_shift_id?: string
-          priority?: string | null
-          reason?: string | null
-          rejection_reason?: string | null
-          requested_by_employee_id?: string
-          responded_at?: string | null
-          status?: string
-          swap_with_employee_id?: string | null
-          updated_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "swap_requests_department_id_fkey"
-            columns: ["department_id"]
-            isOneToOne: false
-            referencedRelation: "departments"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "swap_requests_offered_shift_id_fkey"
-            columns: ["offered_shift_id"]
-            isOneToOne: false
-            referencedRelation: "shifts"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "swap_requests_organization_id_fkey"
-            columns: ["organization_id"]
-            isOneToOne: false
-            referencedRelation: "organizations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "swap_requests_original_shift_id_fkey"
-            columns: ["original_shift_id"]
-            isOneToOne: false
-            referencedRelation: "shifts"
             referencedColumns: ["id"]
           },
         ]
@@ -8059,7 +7955,6 @@ export type Database = {
         | "TradeRequested"
         | "TradeAccepted"
         | "TradeApproved"
-      swap_auto_decision_kind: "AUTO_APPROVE" | "MANUAL_REVIEW" | "AUTO_REJECT"
       swap_offer_status:
         | "SUBMITTED"
         | "SELECTED"
@@ -8076,14 +7971,6 @@ export type Database = {
         | "REJECTED"
         | "CANCELLED"
         | "EXPIRED"
-      swap_status:
-        | "pending"
-        | "approved"
-        | "rejected"
-        | "cancelled"
-        | "completed"
-        | "pending_employee"
-        | "pending_manager"
       synthesis_run_status: "draft" | "generated" | "reviewed" | "locked"
       system_role: "admin" | "manager" | "team_lead" | "team_member"
       template_status: "draft" | "published" | "archived"
@@ -8365,7 +8252,6 @@ export const Constants = {
         "TradeAccepted",
         "TradeApproved",
       ],
-      swap_auto_decision_kind: ["AUTO_APPROVE", "MANUAL_REVIEW", "AUTO_REJECT"],
       swap_offer_status: [
         "SUBMITTED",
         "SELECTED",
@@ -8383,15 +8269,6 @@ export const Constants = {
         "REJECTED",
         "CANCELLED",
         "EXPIRED",
-      ],
-      swap_status: [
-        "pending",
-        "approved",
-        "rejected",
-        "cancelled",
-        "completed",
-        "pending_employee",
-        "pending_manager",
       ],
       synthesis_run_status: ["draft", "generated", "reviewed", "locked"],
       system_role: ["admin", "manager", "team_lead", "team_member"],
