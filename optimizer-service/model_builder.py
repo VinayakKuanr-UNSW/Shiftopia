@@ -185,6 +185,31 @@ def normalize_scheduler_mode(value: Optional[str]) -> Optional[str]:
 # ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
+class OvertimeCapPolicy:
+    """V8_OVERTIME_CAP's params (Vietnam Labour Code 2019 Art 107), field for
+    field. Overtime is a day's minutes past `normal_daily_minutes`, plus a
+    week's normal minutes past `normal_weekly_minutes` (`overtimeByDate`)."""
+    normal_daily_minutes: int
+    normal_weekly_minutes: int
+    max_daily_overtime_minutes: int
+    max_daily_total_minutes: int
+    max_monthly_overtime_minutes: int
+    max_annual_overtime_minutes: int
+    week_start_dow: int
+    requires_consent: bool
+
+
+@dataclass(frozen=True)
+class WeeklyRestPolicy:
+    """V8_WEEKLY_REST's params (VN Art 111; HK EO s 17), field for field."""
+    min_rest_minutes: int
+    rolling_window: bool
+    week_start_dow: int
+    continuous_contract_only: bool
+    consent_waivable: bool
+
+
+@dataclass(frozen=True)
 class CompliancePolicy:
     # V8_MIN_REST_GAP.multi_hire_min_minutes — the reduced rest gap either side
     # of a multi-hire shift. The standard gap is `ConstraintsReq.min_rest_minutes`.
@@ -259,6 +284,19 @@ class CompliancePolicy:
     enforce_split_shift_gap: bool = True
     split_shift_gap_blocking: bool = False
     enforce_ft_one_shift_per_day: bool = True
+    # Phase 4 opt-in kinds. None = the set does not enable the rule as
+    # BLOCKING, which is ICC's state, so ICC solves exactly as before. They
+    # carry the rule's params whole rather than a default of their own: no
+    # number here can be ICC's, because ICC has no such rule.
+    overtime_cap: Optional[OvertimeCapPolicy] = None
+    weekly_rest: Optional[WeeklyRestPolicy] = None
+
+    def __post_init__(self):
+        # The wire sends the nested policies as dicts.
+        if isinstance(self.overtime_cap, dict):
+            object.__setattr__(self, 'overtime_cap', OvertimeCapPolicy(**self.overtime_cap))
+        if isinstance(self.weekly_rest, dict):
+            object.__setattr__(self, 'weekly_rest', WeeklyRestPolicy(**self.weekly_rest))
 
     def daily_cap_minutes(self, is_security: bool = False) -> int:
         """The most anyone may work in a day (mirrors V8 maxDailyHoursRule)."""
@@ -797,6 +835,11 @@ class EmployeeInput:
     # MUST be a declared field — otherwise it is dropped at the
     # Pydantic/dataclass wire boundary and SC-11 silently no-ops.
     fairness_debts: dict = field(default_factory=dict)
+    # Dates in the horizon an `overtime` / `work_on_rest_day` consent covers
+    # (public.compliance_consents, resolved by the controller). D5: without a
+    # consent on a date, the solver plans no overtime on it.
+    overtime_consent_dates: list[str] = field(default_factory=list)
+    rest_day_consent_dates: list[str] = field(default_factory=list)
     # Pinned/already-committed shifts for this employee. The optimizer treats
     # these as immutable: it will not propose any shift that overlaps or
     # violates the rest gap against them, and it counts their minutes
@@ -2957,6 +3000,11 @@ class ScheduleModelBuilder:
                         # Tier 0: Hard Legal Compliance (100,000,000 penalty)
                         self._hard_legal_slack_terms.append(100_000_000 * wd_over)
 
+            if policy.overtime_cap is not None:
+                self._add_overtime_cap(emp, policy.overtime_cap, day_vars, day_strs, day_ub)
+            if policy.weekly_rest is not None:
+                self._add_weekly_rest(emp, policy.weekly_rest, work_day_vars, day_strs)
+
             if policy.enforce_casual_max_daily_engagements and emp.employment_type == 'Casual':
                 max_eng = policy.casual_max_daily_engagements
                 eng_new: dict[int, list] = {}
@@ -3105,6 +3153,102 @@ class ScheduleModelBuilder:
                 self._workload_slack_terms.append(100_000_000 * max_slack)
 
     # -- HC-9: Daily Spread (cl 39.2 + Sch 3 §5.3(g)) --------------------------
+    def _hard_slack(self, name: str, ub: int):
+        """A Tier-0 slack: legal limits stay soft so pinned history alone can
+        never make the model infeasible, at the hard-legal penalty."""
+        v = self.model.NewIntVar(0, max(1, ub), name)
+        self._hard_legal_slack_terms.append(100_000_000 * v)
+        return v
+
+    def _add_overtime_cap(self, emp, p: 'OvertimeCapPolicy', day_vars, day_strs, day_ub):
+        """V8_OVERTIME_CAP (`overtimeCapRule`). Per date: at most
+        `max_daily_overtime_minutes` past the normal day and `max_daily_total_minutes`
+        in all. Per calendar month and year: the overtime minutes within the caps.
+
+        Two deliberate over-counts, both in the safe direction (the solver may
+        refuse a roster the rule allows, never the reverse):
+          - a week's excess over `normal_weekly_minutes` counts against EVERY
+            month and year the week touches, where the rule books it on the
+            week's last worked date, which the solver has not decided yet;
+          - with `requires_consent`, D5: a date without a covering consent gets
+            no overtime, and a week with any such date gets no weekly excess.
+        Minutes already worked count through `existing_shifts`, which reach 28
+        days behind the horizon; months and years before that are not seen
+        (things-we-flag #57), by the solver or by the re-check.
+        """
+        tag = emp.id[:4]
+        consented = set(emp.overtime_consent_dates or [])
+        ot_day = []
+        for i, day in enumerate(day_strs):
+            ok = (not p.requires_consent) or day in consented
+            cap = min(p.normal_daily_minutes + (p.max_daily_overtime_minutes if ok else 0), p.max_daily_total_minutes)
+            self.model.Add(day_vars[i] - self._hard_slack(f'otd_{tag}_{i}', day_ub) <= cap)
+            ot = self.model.NewIntVar(0, day_ub, f'ot_{tag}_{i}')
+            self.model.AddMaxEquality(ot, [0, day_vars[i] - p.normal_daily_minutes])
+            ot_day.append(ot)
+
+        weeks: dict[str, list[int]] = {}
+        for i, day in enumerate(day_strs):
+            d = datetime.date.fromisoformat(day)
+            ws = d - datetime.timedelta(days=(d.isoweekday() % 7 - p.week_start_dow) % 7)
+            weeks.setdefault(ws.isoformat(), []).append(i)
+        week_excess: list[tuple[list[int], Any]] = []
+        for w, idxs in weeks.items():
+            normal = cp_model.LinearExpr.Sum([day_vars[i] - ot_day[i] for i in idxs])
+            ex = self.model.NewIntVar(0, 7 * day_ub, f'otw_{tag}_{w}')
+            self.model.AddMaxEquality(ex, [0, normal - p.normal_weekly_minutes])
+            if p.requires_consent and any(day_strs[i] not in consented for i in idxs):
+                self.model.Add(ex - self._hard_slack(f'otwc_{tag}_{w}', 7 * day_ub) <= 0)
+            week_excess.append((idxs, ex))
+
+        for width, limit, label in ((7, p.max_monthly_overtime_minutes, 'm'), (4, p.max_annual_overtime_minutes, 'y')):
+            periods: dict[str, list[int]] = {}
+            for i, day in enumerate(day_strs):
+                periods.setdefault(day[:width], []).append(i)
+            for key, idxs in periods.items():
+                inside = set(idxs)
+                terms = [ot_day[i] for i in idxs] + [ex for w_idxs, ex in week_excess if inside.intersection(w_idxs)]
+                ub = len(terms) * 7 * day_ub
+                self.model.Add(cp_model.LinearExpr.Sum(terms) - self._hard_slack(f'ot{label}_{tag}_{key}', ub) <= limit)
+
+    def _add_weekly_rest(self, emp, p: 'WeeklyRestPolicy', work_day_vars, day_strs):
+        """V8_WEEKLY_REST (`weeklyRestRule`) as whole days off: every 7-day
+        window (rolling, or the calendar weeks from `week_start_dow`) holds
+        ceil(min_rest_minutes / 1440) consecutive days no shift touches.
+        Whole free days are at least that much unbroken rest, so this is the
+        rule or stricter (it ignores rest that straddles midnights).
+
+        Windows reaching past the horizon are not constrained: no shift lies
+        out there, so the rule counts that time as rest too. With
+        `consent_waivable`, a window every one of whose days a `work_on_rest_day`
+        consent covers is skipped (the rule waives the dates it covers; a
+        window with one uncovered date still needs its rest). With
+        `continuous_contract_only`, the rule is applied to everyone: the solver
+        cannot know the status, so it takes the stricter reading.
+        """
+        n = len(day_strs)
+        need = max(1, -(-p.min_rest_minutes // 1440))
+        if need > 7 or n < 7:
+            return
+        tag = emp.id[:4]
+        waived = set(emp.rest_day_consent_dates or []) if p.consent_waivable else set()
+        if p.rolling_window:
+            starts = range(0, n - 6)
+        else:
+            starts = [i for i, day in enumerate(day_strs)
+                      if datetime.date.fromisoformat(day).isoweekday() % 7 == p.week_start_dow and i + 6 < n]
+        for a in starts:
+            window = range(a, a + 7)
+            if waived and all(day_strs[i] in waived for i in window):
+                continue
+            runs = []
+            for j in range(a, a + 8 - need):
+                run = self.model.NewBoolVar(f'rest_{tag}_{a}_{j}')
+                for t in range(j, j + need):
+                    self.model.Add(work_day_vars[t] == 0).OnlyEnforceIf(run)
+                runs.append(run)
+            self.model.Add(cp_model.LinearExpr.Sum(runs) + self._hard_slack(f'restw_{tag}_{a}', 1) >= 1)
+
     def _add_spread_of_hours(self):
         """Daily spread caps — two clauses, two populations, two measures.
 

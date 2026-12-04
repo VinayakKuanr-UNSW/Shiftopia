@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ICC_SEED, ICC_SHAPE_CONFIG, ICC_V8_CONFIG } from '@/modules/compliance/testing';
+import { ICC_SEED, ICC_SHAPE_CONFIG, ICC_V8_CONFIG, makeSyntheticRuleSet } from '@/modules/compliance/testing';
+import { RULE_REGISTRY } from '../rules';
 import { solverCompliancePolicy } from '@/modules/scheduling/auto-scheduler.controller';
 
 /**
@@ -64,7 +65,7 @@ function wireDefaults(): Record<string, number | boolean> {
 /** Solver-only: no rule carries Sch 3 §5.3(e), so no rule set can (things-we-flag). */
 const SOLVER_ONLY = ['casual_event_security_min_engagement_minutes'];
 
-const FROM_SEED: Record<string, number | boolean> = { ...solverCompliancePolicy(ICC_SEED) } as Record<string, number | boolean>;
+const FROM_SEED: Record<string, number | boolean> = { ...solverCompliancePolicy(ICC_SEED) } as unknown as Record<string, number | boolean>;
 
 describe('the solver\'s defaults are ICC\'s rule set', () => {
     it('the dataclass and the wire model declare the same fields with the same defaults', () => {
@@ -158,7 +159,12 @@ describe('the solver reads the policy, not a number of its own', () => {
             /policy\.enforce_casual_max_daily_engagements/,
             /policy\.enforce_20_in_28/,
             /policy\.security_meal_break_paid/,
+            /cp\.enforce_split_shift_gap/,
             /policy\.split_shift_gap_blocking/,
+            /policy\.overtime_cap/,
+            /policy\.weekly_rest/,
+            /emp\.overtime_consent_dates/,
+            /emp\.rest_day_consent_dates/,
         ]) {
             expect(code).toMatch(read);
         }
@@ -212,5 +218,71 @@ describe('the solver reads the policy, not a number of its own', () => {
         // stale copy that disagrees with the grid the following July.
         expect(code).not.toMatch(/^SPLIT_SHIFT_ALLOWANCE\w*\s*=\s*\d/m);
         expect(code).toMatch(/self\.data\.constraints\.split_shift_allowance_cents/);
+    });
+
+    it('forwards Phase 4 overtime_cap and weekly_rest policies only when enabled as BLOCKING', () => {
+        expect(solverCompliancePolicy(ICC_SEED).overtime_cap).toBeUndefined();
+        expect(solverCompliancePolicy(ICC_SEED).weekly_rest).toBeUndefined();
+
+        const vnSet = makeSyntheticRuleSet({
+            V8_OVERTIME_CAP: {
+                enabled: true,
+                tier: 'BLOCKING',
+                params: {
+                    normal_daily_minutes: 480,
+                    normal_weekly_minutes: 2880,
+                    max_daily_overtime_minutes: 240,
+                    max_daily_total_minutes: 720,
+                    max_monthly_overtime_minutes: 2400,
+                    max_annual_overtime_minutes: 12000,
+                    week_start_dow: 1,
+                    requires_consent: true,
+                },
+            },
+            V8_WEEKLY_REST: {
+                enabled: true,
+                tier: 'BLOCKING',
+                params: {
+                    min_rest_minutes: 1440,
+                    rolling_window: false,
+                    week_start_dow: 1,
+                    continuous_contract_only: false,
+                    consent_waivable: false,
+                },
+            },
+        });
+        const pol = solverCompliancePolicy(vnSet);
+        expect(pol.overtime_cap).toEqual(vnSet.rules.V8_OVERTIME_CAP.params);
+        expect(pol.weekly_rest).toEqual(vnSet.rules.V8_WEEKLY_REST.params);
+
+        // Retiered to WARNING: solver does not enforce as hard legal cap; front-door re-check warns.
+        const warnOnly = makeSyntheticRuleSet({
+            V8_OVERTIME_CAP: { enabled: true, tier: 'WARNING', params: vnSet.rules.V8_OVERTIME_CAP.params },
+            V8_WEEKLY_REST: { enabled: true, tier: 'WARNING', params: vnSet.rules.V8_WEEKLY_REST.params },
+        });
+        expect(solverCompliancePolicy(warnOnly).overtime_cap).toBeUndefined();
+        expect(solverCompliancePolicy(warnOnly).weekly_rest).toBeUndefined();
+    });
+
+    it('pins the exact list of LABOUR rules the solver does not model (re-checked by the front door)', () => {
+        // Phase 4 step 4: every LABOUR rule without a solver constraint must be
+        // named here explicitly so the unmodeled list cannot grow silently.
+        // AutoScheduler re-checks every solver proposal through checkCompliance.
+        const UNMODELED_LABOUR_RULES: Record<string, string> = {
+            V8_SPLIT_SHIFT: 'advisory gap warning (allowance & optional blocking gap live on CompliancePolicy)',
+            V8_MULTI_HIRE_ELIGIBILITY: 'advisory secondary-contract eligibility warning; re-checked by front door',
+            V8_ORD_HOURS_CONTRACTED: 'advisory contracted-hours warning; re-checked by front door',
+            V8_ORD_HOURS_PEAK: 'advisory peak-window warning; re-checked by front door',
+            V8_CONTINUOUS_CONTRACT: 'Phase 4 status_threshold (WARNING only, not a constraint); re-checked by front door',
+            V8_NIGHT_MEAL_BREAK: 'Phase 4 per-shift night meal break; re-checked by front door',
+            V8_WEEKEND_DAYS_CAP: 'Phase 4 annual 52-weekend-day cap; re-checked by front door',
+            V8_ROSTER_CHANGE_NOTICE: 'Phase 4 roster publication notice (solver plans drafts); re-checked by front door',
+            V8_CONSECUTIVE_DAYS: 'Phase 4 basis-specific consecutive days + annual extension; re-checked by front door',
+        };
+        const actualUnmodeled = Object.values(RULE_REGISTRY)
+            .filter(r => r.layer === 'LABOUR' && r.engines.solver === null)
+            .map(r => r.id)
+            .sort();
+        expect(actualUnmodeled).toEqual(Object.keys(UNMODELED_LABOUR_RULES).sort());
     });
 });

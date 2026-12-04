@@ -161,11 +161,9 @@ describe('cross-engine coverage is recorded, not assumed', () => {
             'V8_NIGHT_MEAL_BREAK',
             'V8_ORD_HOURS_CONTRACTED',
             'V8_ORD_HOURS_PEAK',
-            'V8_OVERTIME_CAP',
             'V8_ROSTER_CHANGE_NOTICE',
             'V8_SPLIT_SHIFT',
             'V8_WEEKEND_DAYS_CAP',
-            'V8_WEEKLY_REST',
         ]);
     });
 

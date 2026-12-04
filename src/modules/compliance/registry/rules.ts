@@ -613,7 +613,7 @@ export const RULE_REGISTRY: Readonly<Record<string, RuleSpec>> = Object.freeze({
         category: 'LEGAL',
         employment: 'ALL',
         authority: { source: 'statute', clauses: [], instrument: 'Vietnam Labour Code 2019 (Art 105, 107)' },
-        engines: { shape: false, v8: true, solver: null },
+        engines: { shape: false, v8: true, solver: 'HC-4 (overtime_cap)' },
         description:
             'Minutes past the normal day or week are overtime. Overtime needs the employee\'s consent ' +
             'and stays within the daily, calendar-month and calendar-year caps.',
@@ -628,7 +628,7 @@ export const RULE_REGISTRY: Readonly<Record<string, RuleSpec>> = Object.freeze({
         category: 'LEGAL',
         employment: 'ALL',
         authority: { source: 'statute', clauses: [], instrument: 'Vietnam Labour Code 2019 Art 111; HK Employment Ordinance s 17' },
-        engines: { shape: false, v8: true, solver: null },
+        engines: { shape: false, v8: true, solver: 'HC-4 (weekly_rest)' },
         description:
             'Every week (or every 7-day period) holds an unbroken rest of at least the set\'s minimum.',
     },

@@ -24,6 +24,8 @@ from model_builder import (
     CompliancePolicy,
     ExistingShiftInput,
     OptimizerConstraints,
+    OvertimeCapPolicy,
+    WeeklyRestPolicy,
     employee_eligible,
     existing_blocks_proposal,
 )
@@ -219,6 +221,19 @@ LIVENESS = [
     ("enforce_ft_one_shift_per_day", False,                # two FT shifts on one day: blocked at ICC, allowed when disabled
      lambda p: _blocks(make_shift("p", date=MON, start="14:00", end="18:00", target_employment_type="FT"),
                        [_existing("x", MON, "06:00", "10:00")], make_employee("ft", employment_type="FT"), p)),
+    ("overtime_cap", OvertimeCapPolicy(                    # 10h day without consent: allowed at ICC, blocked under VN overtime cap
+        normal_daily_minutes=480, normal_weekly_minutes=2880,
+        max_daily_overtime_minutes=240, max_daily_total_minutes=720,
+        max_monthly_overtime_minutes=2400, max_annual_overtime_minutes=12000,
+        week_start_dow=1, requires_consent=True,
+     ),
+     lambda p: _assigned([make_shift("ot", date=MON, start="08:00", end="18:00")],
+                         [make_employee("c", **CASUAL)], p)),
+    ("weekly_rest", WeeklyRestPolicy(                      # 7 consecutive days: allowed at ICC, capped at 6 under weekly rest
+        min_rest_minutes=1440, rolling_window=False,
+        week_start_dow=1, continuous_contract_only=False, consent_waivable=False,
+     ),
+     lambda p: _assigned(*_days(make_employee("c", **CASUAL), 7), p)),
 ]
 
 
@@ -336,3 +351,96 @@ def test_bcec_vs_icc_solver_divergence():
     assert len(out_icc.assignments) == 2
     assert len(out_bcec.assignments) == 2
     assert out_bcec.objective_breakdown["cost"] > out_icc.objective_breakdown["cost"]
+
+
+VN_OVERTIME = OvertimeCapPolicy(
+    normal_daily_minutes=480,
+    normal_weekly_minutes=2880,
+    max_daily_overtime_minutes=240,
+    max_daily_total_minutes=720,
+    max_monthly_overtime_minutes=2400,
+    max_annual_overtime_minutes=12000,
+    week_start_dow=1,
+    requires_consent=True,
+)
+
+
+def _vn_policy(ot: OvertimeCapPolicy = VN_OVERTIME, wr: WeeklyRestPolicy | None = None) -> CompliancePolicy:
+    return replace(
+        ICC_COMPLIANCE,
+        ord_avg_weekly_limit_hours=168.0,
+        enforce_casual_max_daily_engagements=False,
+        enforce_20_in_28=False,
+        enforce_daily_meal_break=False,
+        overtime_cap=ot,
+        weekly_rest=wr,
+    )
+
+
+def _with_consents(emp, *, overtime=None, rest_day=None):
+    if overtime is not None:
+        emp.overtime_consent_dates = list(overtime)
+    if rest_day is not None:
+        emp.rest_day_consent_dates = list(rest_day)
+    return emp
+
+
+def test_vietnam_overtime_cap_enforces_d5_consent_and_daily_monthly_annual_caps():
+    # D5: without a standing consent on MON, a 10h shift (2h overtime) is NOT assigned;
+    # with an overtime consent covering MON, the 10h shift IS assigned.
+    ten_h = [make_shift("ot", date=MON, start="08:00", end="18:00")]
+    no_consent = make_employee("vn1", **CASUAL, max_weekly_minutes=4000)
+    with_consent = _with_consents(make_employee("vn2", **CASUAL, max_weekly_minutes=4000), overtime=[MON])
+    assert _assigned(ten_h, [no_consent], _vn_policy()) == 0
+    assert _assigned(ten_h, [with_consent], _vn_policy()) == 1
+
+    # Daily overtime cap (max_daily_overtime_minutes = 120): a 11h shift (3h OT) is refused even with consent.
+    tight_daily = replace(VN_OVERTIME, max_daily_overtime_minutes=120)
+    eleven_h = [make_shift("ot11", date=MON, start="07:00", end="18:00")]
+    assert _assigned(eleven_h, [with_consent], _vn_policy(tight_daily)) == 0
+    assert _assigned(ten_h, [with_consent], _vn_policy(tight_daily)) == 1
+
+    # Monthly overtime cap (max_monthly_overtime_minutes = 240): three 10h days (3x2h = 360m OT) -> only 2 assigned.
+    three_days = [f"2027-07-{5 + i:02d}" for i in range(3)]
+    shifts_3 = [make_shift(f"s{i}", date=d, start="08:00", end="18:00") for i, d in enumerate(three_days)]
+    emp_3 = _with_consents(make_employee("vn3", **CASUAL, max_weekly_minutes=4000), overtime=three_days)
+    tight_month = replace(VN_OVERTIME, max_monthly_overtime_minutes=240)
+    assert _assigned(shifts_3, [emp_3], _vn_policy(tight_month)) == 2
+    assert _assigned(shifts_3, [emp_3], _vn_policy(VN_OVERTIME)) == 3
+
+    # Annual overtime cap across a month boundary: Jul 30 (2h OT) + Aug 2 (2h OT) = 240m OT;
+    # annual cap 180m allows only 1 even though monthly cap 240m allows both.
+    cross_month = ["2027-07-30", "2027-08-02"]
+    shifts_xm = [make_shift(f"x{i}", date=d, start="08:00", end="18:00") for i, d in enumerate(cross_month)]
+    emp_xm = _with_consents(make_employee("vn4", **CASUAL, max_weekly_minutes=4000), overtime=cross_month)
+    tight_year = replace(VN_OVERTIME, max_monthly_overtime_minutes=240, max_annual_overtime_minutes=180)
+    assert _assigned(shifts_xm, [emp_xm], _vn_policy(tight_year)) == 1
+    assert _assigned(shifts_xm, [emp_xm], _vn_policy(VN_OVERTIME)) == 2
+
+
+def test_weekly_rest_rolling_fixed_and_consent_waiver():
+    # HK rolling 7-day rest day, waivable by work_on_rest_day consent:
+    hk_rest = WeeklyRestPolicy(
+        min_rest_minutes=1440,
+        rolling_window=True,
+        week_start_dow=0,
+        continuous_contract_only=True,
+        consent_waivable=True,
+    )
+    seven_days = [f"2027-07-{5 + i:02d}" for i in range(7)]
+    shifts_7 = [make_shift(f"d{i}", date=d, start="09:00", end="12:00") for i, d in enumerate(seven_days)]
+    emp_no_waiver = make_employee("hk1", **CASUAL)
+    emp_waived = _with_consents(make_employee("hk2", **CASUAL), rest_day=seven_days)
+    assert _assigned(shifts_7, [emp_no_waiver], _vn_policy(ot=None, wr=hk_rest)) == 6
+    assert _assigned(shifts_7, [emp_waived], _vn_policy(ot=None, wr=hk_rest)) == 7
+
+    # Wire round-trip for nested overtime_cap and weekly_rest policies:
+    req = ConstraintsReq(compliance_policy={
+        'overtime_cap': VN_OVERTIME.__dict__,
+        'weekly_rest': hk_rest.__dict__,
+    })
+    c = OptimizerConstraints(**{
+        k: v for k, v in req.model_dump().items() if k in OptimizerConstraints.__dataclass_fields__
+    })
+    assert c.compliance_policy.overtime_cap == VN_OVERTIME
+    assert c.compliance_policy.weekly_rest == hk_rest
