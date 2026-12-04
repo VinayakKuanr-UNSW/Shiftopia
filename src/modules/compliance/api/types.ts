@@ -42,7 +42,8 @@ export type Stage =
     | 'trade_accept'
     | 'trade_approve'
     | 'autoschedule_commit'
-    | 'synthesise';
+    | 'synthesise'
+    | 'completion';
 
 export type ComplianceEngineId = 'v8' | 'swap-engine' | 'server' | 'shape';
 export type VerdictStatus = 'PASS' | 'WARNING' | 'BLOCKING' | 'UNCHECKED';

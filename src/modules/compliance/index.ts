@@ -7,6 +7,7 @@
 
 // ── Front Door ────────────────────────────────────────────────────────────────
 export { checkCompliance, resetComplianceSecurityRoleCache } from './api/checkCompliance';
+export { actualShiftToComplianceFacts, type ActualShiftLike } from './api/completion';
 export { STAGE_POLICY } from './api/stage-policy';
 export {
     CONSENT_KINDS,
