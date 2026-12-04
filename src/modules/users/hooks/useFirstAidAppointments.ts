@@ -16,13 +16,12 @@ const appointmentsKey = (employeeId: string) => ['first_aid_appointments', emplo
  * An appointment changes what every shift of that person costs, without
  * touching any shift row — so the shift caches never notice on their own.
  * Refresh everything that prices a shift: roster lists, bucket summaries and
- * planner stats (all under shiftKeys.all), the planner prefetch, and payroll.
+ * planner stats (all under shiftKeys.all), and payroll.
  */
 async function invalidateCostViews(queryClient: QueryClient, employeeId: string) {
     await Promise.all([
         queryClient.invalidateQueries({ queryKey: appointmentsKey(employeeId) }),
         queryClient.invalidateQueries({ queryKey: shiftKeys.all }),
-        queryClient.invalidateQueries({ queryKey: ['roster-view-bff'] }),
         queryClient.invalidateQueries({ queryKey: ['gross_pay_period'] }),
     ]);
 }

@@ -100,7 +100,6 @@ export interface ShiftContext {
     employeeId?: string;
     roleId?: string;
     remunerationLevel?: number;
-    rosterId?: string;
     eventStartTime?: string;
     eventEndTime?: string;
     eventId?: string;
@@ -191,26 +190,6 @@ export interface Event {
     name: string;
 }
 
-export interface Roster {
-    id: string;
-    name: string;
-    description?: string;
-    start_date: string;
-    end_date: string;
-    department_id?: string;
-    status?: string;
-    sub_department_id?: string;
-    groups?: {
-        id: string;
-        name: string;
-        external_id?: string;
-        subGroups: {
-            id: string;
-            name: string;
-        }[]
-    }[];
-}
-
 /* ============================================================
    RENDER LAYERS
    The per-step prop interfaces (ScheduleStepProps, RoleStepProps,
@@ -233,7 +212,6 @@ export interface ShiftFormDrawerContentProps {
     skills: any[];
     licenses: License[];
     events: Event[];
-    rosters: any[];
     /** Active organisation groups & scoped subgroups from `shift_groups` / `shift_subgroups`. */
     availableGroups?: RosterGroupStructure[];
     rosterStructure: any;
@@ -245,8 +223,6 @@ export interface ShiftFormDrawerContentProps {
 
     // Derived / Computed
     resolvedContext: any;
-    selectedRosterId: string;
-    setSelectedRosterId: (id: string) => void;
     shiftLength: number;
     netLength: number;
     hardValidation: any;
@@ -313,7 +289,6 @@ export interface ShiftFormSheetProps {
     skills: Skill[];
     licenses: License[];
     events: Event[];
-    rosters: any[];
     /** Active organisation groups & scoped subgroups from `shift_groups` / `shift_subgroups`. */
     availableGroups?: RosterGroupStructure[];
     isLoadingData: boolean;
@@ -321,7 +296,6 @@ export interface ShiftFormSheetProps {
 
     // Derived / computed
     resolvedContext: any;
-    selectedRosterId: string;
     shiftLength: number;
     netLength: number;
     hardValidation: any;

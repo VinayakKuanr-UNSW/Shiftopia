@@ -48,7 +48,6 @@ interface DrillDownPanelProps {
   subDepartmentIds?: string[];
   groupName: string;
   groupColor?: string;
-  rosterId?: string;
 }
 
 export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
@@ -65,7 +64,6 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
   subDepartmentIds,
   groupName,
   groupColor,
-  rosterId,
 }) => {
   const { toast } = useToast();
   const openShiftFormNav = useShiftFormNav();
@@ -396,8 +394,6 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
   };
 
 
-  const activeRosterId = rosterId || filteredShifts[0]?.roster_id;
-
   // Open the Add/Edit Shift wizard as a centered modal OVER the roster grid.
   // Custom overlay (not a Radix Dialog), so nested dropdowns keep working.
   const openShiftForm = (shift: Shift | null) => {
@@ -425,7 +421,6 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
         groupColor,
         subGroupId: subgroupId,
         subGroupName,
-        rosterId: activeRosterId ?? undefined,
       },
     });
     // NOTE: this bucket modal is NOT closed here. The wizard sits at z-40

@@ -17,7 +17,6 @@ import type {
     Skill,
     License,
     Event,
-    Roster,
     ShiftContext,
 } from '../types';
 
@@ -29,8 +28,6 @@ interface UseShiftFormDataProps {
     context: ShiftContext;
     editMode: boolean;
     existingShift?: any;
-    selectedRosterId: string;
-    setSelectedRosterId: (id: string) => void;
     selectedV8RoleId?: string;
     selectedSkills?: string[];
     selectedLicenses?: string[];
@@ -43,7 +40,6 @@ interface UseShiftFormDataReturn {
     skills: Skill[];
     licenses: License[];
     events: Event[];
-    rosters: Roster[];
     availableGroups: RosterGroupStructure[];
     rosterStructure: { groupId: string; subgroupId: string; subGroupName: string }[];
     activeSubGroups: Record<string, string[]>;
@@ -161,7 +157,6 @@ export function useShiftFormData({
         skills: skills as Skill[],
         licenses: licenses as License[],
         events: events as Event[],
-        rosters: EMPTY_ARRAY as Roster[],
         availableGroups,
         rosterStructure,
         activeSubGroups,

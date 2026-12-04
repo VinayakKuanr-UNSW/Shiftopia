@@ -112,19 +112,7 @@ export function useShiftBids(shiftId: string | null): UseShiftBidsReturn {
       // 4. Batched held-qualifications for the skill match.
       const held = await loadHeldQualifications(empIds);
 
-      // 5. Optional precomputed override (employee_suitability_scores.overall_score).
-      const overrideMap = new Map<string, number>();
-      try {
-        const { data: scores } = await supabase
-          .from('employee_suitability_scores')
-          .select('employee_id, overall_score')
-          .in('employee_id', empIds);
-        for (const s of (scores ?? []) as any[]) {
-          if (typeof s.overall_score === 'number') overrideMap.set(s.employee_id, s.overall_score);
-        }
-      } catch { /* table optional */ }
-
-      // 6. Assemble.
+      // 5. Assemble.
       return (rows || []).map((b: any): EmployeeBid => {
         const profile = b.profiles;
         const name = profile
@@ -155,9 +143,6 @@ export function useShiftBids(shiftId: string | null): UseShiftBidsReturn {
           hasHistory,
         });
 
-        const override = overrideMap.get(empId);
-        const sss = typeof override === 'number' ? Math.min(100, Math.max(0, Math.round(override))) : composed.score;
-
         return {
           id: b.id,
           shiftId: b.shift_id,
@@ -167,7 +152,7 @@ export function useShiftBids(shiftId: string | null): UseShiftBidsReturn {
           status: b.status,
           submittedAt: b.created_at,
           isWinner: b.status === 'accepted' || b.status === 'assigned',
-          sss,
+          sss: composed.score,
           sssFlag: composed.flag,
           sssBreakdown: composed.breakdown,
           eligibility,

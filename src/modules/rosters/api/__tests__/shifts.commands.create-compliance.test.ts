@@ -57,7 +57,6 @@ import { ComplianceError, ComplianceUnavailableError } from '@/platform/supabase
 const EMP = '22222222-2222-4222-8222-222222222222';
 // Lawful under the shape gate: 8h net, 30m unpaid meal break, 30m paid rest.
 const baseShift = {
-    roster_id: 'r1',
     department_id: '11111111-1111-4111-8111-111111111111',
     shift_date: '2099-06-01',
     start_time: '09:00',

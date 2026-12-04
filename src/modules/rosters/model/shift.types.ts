@@ -56,15 +56,10 @@ export interface Shift {
     notes?: string;
     templateBatchId?: string;
     /**
-     * The DENORMALISED group. `roster_subgroup_id` is the structural link and is
-     * NOT NULL, but the Roster Planner buckets its cells on this text column
-     * (`GroupModeView` filters `cell.group_type === group.type`), so a shift
-     * with a correct subgroup and a null `group_type` is parented properly and
-     * renders nowhere.
-     *
-     * Typed as `TemplateGroupType` — the roster's five fixed groups. This field
-     * once listed three ('the_cutaway' was missing), so a fixed group could not
-     * be named through the typed create path at all.
+     * Legacy fixed-group key (`TemplateGroupType`), kept for display only.
+     * `shifts` has no such column any more: a shift's group is its subgroup's
+     * (`subgroup_id` → `shift_subgroups` → `shift_groups`, the organisation's
+     * own list), and the Roster Planner places shifts by that, never by this.
      */
     group_type?: TemplateGroupType;
     last_dropped_by?: string;

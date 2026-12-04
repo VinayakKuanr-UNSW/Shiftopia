@@ -170,7 +170,7 @@ Applied 2026-10-31 (`20261031054015_stats_rpcs_without_cost`): `get_roster_plann
 The dead pay-terms endpoints went the same day (`20261031053518`):
 `get_shift_pay_terms`, `my_shift_pay_terms`, `get_prospective_pay_terms`,
 `shift_pay_terms_for` and `internal.prospective_pay_terms`. **Kept on purpose:**
-`public.shift_pay_terms` (get-roster-view still selects it) and
+`public.shift_pay_terms` (its last caller, get-roster-view, was retired 2026-12-01, so it is now unused) and
 `internal.shift_pay_terms` (`internal.shift_cost` prices with it).
 
 ---

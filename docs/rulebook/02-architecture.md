@@ -20,10 +20,6 @@ graph TB
         Cron["pg_cron: shift-timer-sweep (every minute), nightly_leave_accrual, …"]
     end
 
-    subgraph EdgeFn["Supabase Edge Functions"]
-        RosterView[get-roster-view]
-    end
-
     subgraph Optimizer["Optimizer microservice (FastAPI + OR-Tools CP-SAT)"]
         OptAPI[optimize endpoint]
     end
@@ -37,7 +33,6 @@ graph TB
     RPCs --> Triggers
     Triggers --> Tables
     Cron --> RPCs
-    EdgeFn -- "roster view reads, push delivery" --> RPCs
     UI -- "scheduling/auto-scheduler.controller.ts" --> OptAPI
     OptAPI -- "proposals validated by compliance/v8, committed via" --> RPCs
 ```

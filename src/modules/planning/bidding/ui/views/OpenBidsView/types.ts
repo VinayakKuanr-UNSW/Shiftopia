@@ -16,7 +16,7 @@ export interface OpenShift extends ManagerBidShift {
   status: ShiftStatus;
 }
 
-type ShiftStatus = 'all' | 'urgent' | 'pending' | 'resolved';
+type ShiftStatus = 'all' | 'pending' | 'resolved';
 
 
 
@@ -39,7 +39,6 @@ export interface ManagerBidShift {
   biddingDeadline: string;
   stateId: string;
   toggle: BidToggle;
-  isUrgent: boolean;
   assignedEmployeeName?: string;
   assignedEmployeeId?: string;
   organizationId?: string;
@@ -84,7 +83,7 @@ export interface EmployeeBid {
 
 
 
-export type BidToggle = 'standard' | 'urgent' | 'resolved' | 'expired';
+export type BidToggle = 'open' | 'resolved' | 'expired';
 
 export interface TimeRemaining {
   years: number;
@@ -98,8 +97,7 @@ export interface TimeRemaining {
 }
 
 export interface ToggleCounts {
-  standard: number;
-  urgent: number;
+  open: number;
   resolved: number;
   expired: number;
 }

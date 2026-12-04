@@ -997,9 +997,8 @@ export const MyOffersModal: React.FC<MyOffersModalProps> = ({
                                                                     }
                                                                     const tr = calculateTimeRemaining(new Date(item.deadlineMs).toISOString());
                                                                     if (tr.isExpired) return <span className="text-muted-foreground/50 italic">Closed</span>;
-                                                                    const urgent = totalMs <= 24 * 60 * 60 * 1000;
                                                                     return (
-                                                                        <span className={cn(urgent ? 'text-amber-500 font-bold' : 'text-foreground/70')}>
+                                                                        <span className="text-foreground/70">
                                                                             {formatTimeRemainingNoSeconds(tr)}
                                                                         </span>
                                                                     );

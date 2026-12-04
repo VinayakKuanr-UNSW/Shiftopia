@@ -18,9 +18,9 @@ describe('OpenBidsFunctionBar', () => {
     onRangeChange: vi.fn(),
     groupBy: 'none' as const,
     onGroupByChange: vi.fn(),
-    activeToggle: 'urgent' as const,
+    activeToggle: 'resolved' as const,
     onToggleChange: vi.fn(),
-    counts: { standard: 5, urgent: 2, resolved: 8, expired: 1 },
+    counts: { open: 7, resolved: 8, expired: 1 },
     onRunBatch: vi.fn(),
     isBatchRunning: false,
     canRunBatch: true,
@@ -48,7 +48,7 @@ describe('OpenBidsFunctionBar', () => {
     const runBatchBtn = screen.getByRole('button', { name: /run batch assignment/i });
     expect(runBatchBtn).toBeInTheDocument();
 
-    const filterBtn = screen.getByRole('button', { name: /filter by status: urgent/i });
+    const filterBtn = screen.getByRole('button', { name: /filter by status: resolved/i });
     expect(filterBtn).toBeInTheDocument();
 
     const groupByBtn = screen.getByRole('button', { name: /group by/i });
@@ -69,21 +69,21 @@ describe('OpenBidsFunctionBar', () => {
 
   it('opens Global Scope popover when Filters icon button is clicked and allows selecting status', () => {
     render(<OpenBidsFunctionBar {...defaultProps} />);
-    const filterBtn = screen.getByRole('button', { name: /filter by status: urgent/i });
+    const filterBtn = screen.getByRole('button', { name: /filter by status: resolved/i });
     fireEvent.click(filterBtn);
 
     // Verify search input in detached top card
     expect(screen.getByPlaceholderText(/search status filters\.\.\./i)).toBeInTheDocument();
 
     // Verify status options
-    expect(screen.getByText('Standard')).toBeInTheDocument();
-    expect(screen.getByText('Urgent')).toBeInTheDocument();
+    expect(screen.getByText('Open')).toBeInTheDocument();
+    expect(screen.queryByText('Urgent')).not.toBeInTheDocument();
     expect(screen.getByText('Resolved')).toBeInTheDocument();
     expect(screen.getByText('Expired')).toBeInTheDocument();
 
-    // Select 'Standard'
-    fireEvent.click(screen.getByText('Standard'));
-    expect(defaultProps.onToggleChange).toHaveBeenCalledWith('standard');
+    // Select 'Open'
+    fireEvent.click(screen.getByText('Open'));
+    expect(defaultProps.onToggleChange).toHaveBeenCalledWith('open');
   });
 
   it('opens Global Scope popover when Group By icon button is clicked and allows selecting grouping', () => {

@@ -6,7 +6,7 @@
  * pointer-events:none, so all nested Select / Popover / Command dropdowns work
  * natively with zero modal-layering conflicts.
  *
- * Launch context (org/dept/group/role/date/rosterId, editMode, existingShift)
+ * Launch context (org/dept/group/role/date, editMode, existingShift)
  * is passed via router location state by the launcher (e.g. DrillDownPanel).
  * Reuses the exact same orchestrator + render layer as the modal did, so all
  * business logic (compliance, validation, submit) is unchanged.
@@ -63,7 +63,6 @@ const ShiftFormPage: React.FC = () => {
         skills,
         licenses,
         events,
-        rosters,
         availableGroups,
         rosterStructure,
         activeSubGroups,
@@ -91,10 +90,6 @@ const ShiftFormPage: React.FC = () => {
         // Read-only
         isPublished,
         isReadOnly,
-
-        // Roster
-        selectedRosterId,
-        setSelectedRosterId,
 
         // Validation
         canSave,
@@ -220,15 +215,12 @@ const ShiftFormPage: React.FC = () => {
                         skills={skills}
                         licenses={licenses}
                         events={events}
-                        rosters={rosters}
                         availableGroups={availableGroups}
                         rosterStructure={rosterStructure}
                         activeSubGroups={Object.values(activeSubGroups).flat()}
                         isLoadingData={isLoadingData}
                         isLoadingShifts={isLoadingShifts}
                         resolvedContext={resolvedContext}
-                        selectedRosterId={selectedRosterId}
-                        setSelectedRosterId={setSelectedRosterId}
                         shiftLength={shiftLength}
                         netLength={netLength}
                         hardValidation={hardValidation}

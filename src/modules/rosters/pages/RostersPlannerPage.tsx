@@ -64,7 +64,6 @@ import {
 } from '@/modules/rosters/api/shifts.api';
 import { useRosterProjections } from '@/modules/rosters/hooks/useRosterProjections';
 import { useRosterStructure } from '@/modules/rosters/state/useRosterStructure';
-import { useRosterViewPrefetch } from '@/modules/rosters/hooks/useRosterViewPrefetch';
 import { shiftKeys, type ShiftFilters } from '@/modules/rosters/api/queryKeys';
 import { useScopeFilter } from '@/platform/auth/useScopeFilter';
 import { JurisdictionProvider, useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
@@ -92,9 +91,7 @@ import { computeTTS } from '@/modules/rosters/domain/bidding-urgency';
 import { applyAdvancedFilters } from '@/modules/rosters/domain/projections/utils/filters';
 import { determineShiftState } from '@/modules/rosters/domain/shift-state.utils';
 
-// Server-side pagination cap on the employee lookup. Hoisted to module
-// scope so the BFF prefetch hook can reuse it as part of the cache key
-// (the seeded key must match the read key, which includes this limit).
+// Server-side pagination cap on the employee lookup.
 const EMPLOYEE_PAGE_SIZE = 200;
 
 // Month view is bounded to the selected month ± this many days (calendar
@@ -217,9 +214,6 @@ const NewRostersPage: React.FC = () => {
     isScopeLoading,
   );
 
-  // ==================== CONTEXT STATE ====================
-  const [selectedRosterId] = useState<string | null>(null);
-
   // ==================== TEMPLATE DATE BOUNDS (for Ghost Cell navigation) ====================
   const [templateStartDate, setTemplateStartDate] = useState<Date | undefined>(undefined);
   const [templateEndDate, setTemplateEndDate] = useState<Date | undefined>(undefined);
@@ -289,22 +283,6 @@ const NewRostersPage: React.FC = () => {
   const endDate = useMemo(() =>
     dates.length > 0 ? format(dates[dates.length - 1], 'yyyy-MM-dd') : null
     , [dates]);
-
-  // ==================== BFF PREFETCH ====================
-  // Single round-trip that seeds the shift list + lookup caches before the
-  // individual hooks fire. On navigation back to this page the caches are
-  // already warm — no waterfall of 5-7 separate network requests.
-  useRosterViewPrefetch({
-    orgId: scopedOrgId,
-    startDate,
-    endDate,
-    deptIds: selectedDepartmentIds,
-    subDeptIds: selectedSubDepartmentIds,
-    shiftFilters: queryFilters,
-    // Must match the limit passed to useEmployees below so the BFF-seeded
-    // cache key collides with the consumer's read key (else duplicate fetch).
-    employeePageSize: EMPLOYEE_PAGE_SIZE,
-  });
 
   // ==================== DELTA SYNC ====================
   // Subscribes to Realtime and applies surgical cache patches instead of
@@ -545,7 +523,6 @@ const NewRostersPage: React.FC = () => {
       launchSource: 'grid', // Date will be locked
       date: shift.date,
       organizationId: selectedOrganizationId || undefined,
-      rosterId: selectedRosterId || undefined,
       departmentIds: selectedDepartmentIds,
       subDepartmentIds: selectedSubDepartmentIds,
     };
@@ -1076,7 +1053,6 @@ const NewRostersPage: React.FC = () => {
       organizationId: rawShift.organization_id || selectedOrganizationId || undefined,
       departmentIds: selectedDepartmentIds,
       subDepartmentIds: selectedSubDepartmentIds,
-      rosterId: rawShift.roster_id || selectedRosterId || undefined,
       roleId: rawShift.role_id || undefined,
       employeeId: rawShift.assigned_employee_id || undefined,
       groupId: rawShift.group_id || rawShift.shift_subgroup?.group_id || undefined,
@@ -1291,7 +1267,6 @@ const NewRostersPage: React.FC = () => {
                 launchSource: 'grid', // Date will be locked
                 date: format(date || selectedDate, 'yyyy-MM-dd'),
                 organizationId: selectedOrganizationId || undefined,
-                rosterId: selectedRosterId || undefined,
                 departmentIds: selectedDepartmentIds,
                 subDepartmentIds: selectedSubDepartmentIds,
                 employeeId: employee?.id,
@@ -1313,7 +1288,6 @@ const NewRostersPage: React.FC = () => {
             canEdit={canEdit}
             organizationId={selectedOrganizationId || undefined}
             organizationName={undefined} // TODO: Get from context
-            rosterId={selectedRosterId || undefined}
             departmentId={soleId(selectedDepartmentIds) ?? undefined}
             departmentName={undefined} // TODO: Get from RosterFunctionBar
             subDepartmentId={soleId(selectedSubDepartmentIds) ?? undefined}
@@ -1359,7 +1333,6 @@ const NewRostersPage: React.FC = () => {
             organizationId={selectedOrganizationId || undefined}
             departmentIds={selectedDepartmentIds}
             subDepartmentIds={selectedSubDepartmentIds}
-            rosterId={selectedRosterId || undefined}
             shifts={shifts}
             projection={projection.roles ?? undefined}
             onEditShift={handleEditShift}
@@ -1509,7 +1482,6 @@ const NewRostersPage: React.FC = () => {
         subDepartmentIds={selectedSubDepartmentIds}
         groupName={drillDownState.groupName}
         groupColor={drillDownState.groupColor}
-        rosterId={selectedRosterId || undefined}
       />
 
     </PageLayout>

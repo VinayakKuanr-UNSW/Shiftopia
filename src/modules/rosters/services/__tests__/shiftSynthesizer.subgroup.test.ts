@@ -199,7 +199,7 @@ describe('shiftSynthesizer dynamic shift-group placement', () => {
     expect(id).toBe(SG_BANQUETS);
   });
 
-  it('synthesizeAndInsertShifts writes subgroup_id and roster_id: null without legacy group_type or shift_subgroup_id', async () => {
+  it('synthesizeAndInsertShifts writes subgroup_id and none of the retired roster/group columns', async () => {
     mockFrom.mockImplementation((table: string) => {
       if (table === 'shift_groups') {
         return queryChain({
@@ -252,7 +252,7 @@ describe('shiftSynthesizer dynamic shift-group placement', () => {
     expect(mockCreateShift).toHaveBeenCalledTimes(1);
     const payload = mockCreateShift.mock.calls[0][0];
     expect(payload.subgroup_id).toBe(SG_BANQUETS);
-    expect(payload.roster_id).toBeNull();
+    expect(payload).not.toHaveProperty('roster_id');
     expect(payload.group_type).toBeUndefined();
     expect(payload.shift_subgroup_id).toBeUndefined();
   });

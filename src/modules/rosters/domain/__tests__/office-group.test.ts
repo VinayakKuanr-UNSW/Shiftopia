@@ -58,19 +58,12 @@ describe('rosters and swept surfaces do not revive retired fixed-group maps or l
         expect(offenders).toEqual([]);
     });
 
-    it('has no queries selecting from rosters, roster_groups, or roster_subgroups anywhere in src/modules or get-roster-view', () => {
+    it('has no queries selecting from rosters, roster_groups, or roster_subgroups anywhere in src/modules', () => {
         const LEGACY_QUERY = /roster_(?:sub)?groups\s*\(|\.from\(\s*['"](?:rosters|roster_(?:sub)?groups)['"]\s*\)/;
         const offenders = walk(MODULES)
             .filter((p) => LEGACY_QUERY.test(stripComments(readFileSync(p, 'utf-8'))))
             .map((p) => p.slice(SRC.length + 1));
         expect(offenders).toEqual([]);
-
-        const bff = stripComments(
-            readFileSync(resolve(process.cwd(), 'supabase/functions/get-roster-view/index.ts'), 'utf-8'),
-        );
-        expect(bff).not.toMatch(/\b(roster_id|roster_subgroup_id|shift_group_id|roster_subgroups|roster_groups)\b/);
-        expect(bff).toContain('subgroup_id');
-        expect(bff).toContain('shift_subgroup:shift_subgroups(');
     });
 
     it('has no roster_groups, roster_subgroups, or hardcoded venue keys in planning, timesheets, payroll, or shift-groups', () => {

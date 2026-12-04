@@ -48,7 +48,6 @@ function TestWrapper({ defaultValues = {}, drawerProps = {} }: { defaultValues?:
         skills: [{ id: 'sk-1', name: 'Forklift' }],
         licenses: [{ id: 'lic-1', name: 'RSA' }],
         events: [{ id: 'ev-1', name: 'Tech Expo 2026' }],
-        rosters: [],
         availableGroups: [
             {
                 id: GRP_BALLROOM,
@@ -100,8 +99,6 @@ function TestWrapper({ defaultValues = {}, drawerProps = {} }: { defaultValues?:
         isRoleLocked: false,
         isEmployeeLocked: false,
         resolvedContext: { organizationName: 'ICC Sydney', departmentName: 'Event Delivery', subDepartmentName: 'Set-up', date: '2026-08-25' },
-        selectedRosterId: 'roster-1',
-        setSelectedRosterId: vi.fn(),
         shiftLength: 8,
         netLength: 7.5,
         hardValidation: { passed: true, errors: [] },
