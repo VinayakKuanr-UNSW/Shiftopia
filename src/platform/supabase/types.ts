@@ -1527,6 +1527,7 @@ export type Database = {
       compliance_rule_set_rules: {
         Row: {
           citation: string
+          citation_variants: Json | null
           enabled: boolean
           params: NonNullable<Json>
           rule_id: string
@@ -1536,6 +1537,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           citation?: string
+          citation_variants?: Json | null
           enabled?: boolean
           params?: NonNullable<Json>
           rule_id: string
@@ -1544,6 +1546,7 @@ export type Database = {
         }
         Update: {
           citation?: string
+          citation_variants?: Json | null
           enabled?: boolean
           params?: NonNullable<Json>
           rule_id?: string
@@ -1567,7 +1570,14 @@ export type Database = {
           id: string
           instrument: string
           jurisdiction: string | null
+          layer: string
           name: string
+          organization_id: string | null
+          published_at: string | null
+          published_by: string | null
+          status: string
+          supersedes: string | null
+          version: number
         }
         ComputedFields: never
         Insert: {
@@ -1576,7 +1586,14 @@ export type Database = {
           id?: string
           instrument: string
           jurisdiction?: string | null
+          layer?: string
           name: string
+          organization_id?: string | null
+          published_at?: string | null
+          published_by?: string | null
+          status?: string
+          supersedes?: string | null
+          version?: number
         }
         Update: {
           code?: string
@@ -1584,7 +1601,14 @@ export type Database = {
           id?: string
           instrument?: string
           jurisdiction?: string | null
+          layer?: string
           name?: string
+          organization_id?: string | null
+          published_at?: string | null
+          published_by?: string | null
+          status?: string
+          supersedes?: string | null
+          version?: number
         }
         Relationships: [
           {
@@ -1593,6 +1617,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "jurisdictions"
             referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "compliance_rule_sets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "compliance_rule_sets_supersedes_fkey"
+            columns: ["supersedes"]
+            isOneToOne: false
+            referencedRelation: "compliance_rule_sets"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -2738,6 +2776,82 @@ export type Database = {
           },
         ]
       }
+      jurisdiction_employment_types: {
+        Row: {
+          created_at: string
+          display_name: string
+          jurisdiction: string
+          local_code: string
+          rule_basis: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          display_name: string
+          jurisdiction: string
+          local_code: string
+          rule_basis: string
+        }
+        Update: {
+          created_at?: string
+          display_name?: string
+          jurisdiction?: string
+          local_code?: string
+          rule_basis?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jurisdiction_employment_types_jurisdiction_fkey"
+            columns: ["jurisdiction"]
+            isOneToOne: false
+            referencedRelation: "jurisdictions"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      jurisdiction_statute_rule_sets: {
+        Row: {
+          created_at: string
+          id: string
+          jurisdiction: string
+          rule_set_id: string
+          valid_from: string
+          valid_to: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          jurisdiction: string
+          rule_set_id: string
+          valid_from: string
+          valid_to?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          jurisdiction?: string
+          rule_set_id?: string
+          valid_from?: string
+          valid_to?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jurisdiction_statute_rule_sets_jurisdiction_fkey"
+            columns: ["jurisdiction"]
+            isOneToOne: false
+            referencedRelation: "jurisdictions"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "jurisdiction_statute_rule_sets_rule_set_id_fkey"
+            columns: ["rule_set_id"]
+            isOneToOne: false
+            referencedRelation: "compliance_rule_sets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       jurisdictions: {
         Row: {
           code: string
@@ -3104,6 +3218,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          layer: string
           organization_id: string
           rule_set_id: string
           valid_from: string
@@ -3113,6 +3228,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          layer?: string
           organization_id: string
           rule_set_id: string
           valid_from: string
@@ -3121,6 +3237,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          layer?: string
           organization_id?: string
           rule_set_id?: string
           valid_from?: string
@@ -6112,6 +6229,7 @@ export type Database = {
       roles: {
         Row: {
           code: string | null
+          compliance_overlays: string[] | null
           created_at: string | null
           description: string | null
           eba_level_max: number | null
@@ -6133,6 +6251,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           code?: string | null
+          compliance_overlays?: string[] | null
           created_at?: string | null
           description?: string | null
           eba_level_max?: number | null
@@ -6153,6 +6272,7 @@ export type Database = {
         }
         Update: {
           code?: string | null
+          compliance_overlays?: string[] | null
           created_at?: string | null
           description?: string | null
           eba_level_max?: number | null
@@ -6176,6 +6296,8 @@ export type Database = {
       user_contracts: {
         Row: {
           access_level: Database["public"]["Enums"]["access_level"] | null
+          agreement_excluded: boolean | null
+          agreement_rule_set_id: string | null
           annual_guaranteed_hours: number | null
           annual_salary: number | null
           apprentice_type: string | null
@@ -6227,6 +6349,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           access_level?: Database["public"]["Enums"]["access_level"] | null
+          agreement_excluded?: boolean | null
+          agreement_rule_set_id?: string | null
           annual_guaranteed_hours?: number | null
           annual_salary?: number | null
           apprentice_type?: string | null
@@ -6277,6 +6401,8 @@ export type Database = {
         }
         Update: {
           access_level?: Database["public"]["Enums"]["access_level"] | null
+          agreement_excluded?: boolean | null
+          agreement_rule_set_id?: string | null
           annual_guaranteed_hours?: number | null
           annual_salary?: number | null
           apprentice_type?: string | null
@@ -6773,6 +6899,7 @@ export type Database = {
         Args: { p_changes: Json; p_stage: string }
         Returns: {
           citation: string
+          decided_by: string
           details: string
           employee_id: string
           is_compliant: boolean
@@ -6805,6 +6932,14 @@ export type Database = {
         }
         Returns: number
       }
+      create_policy_rule_set_draft: {
+        Args: {
+          p_from_rule_set_id?: string
+          p_name?: string
+          p_organization_id: string
+        }
+        Returns: string
+      }
       create_rate_card: {
         Args: {
           p_code: string
@@ -6826,6 +6961,10 @@ export type Database = {
         Returns: number
       }
       delete_user_entirely: { Args: { user_uuid: string }; Returns: undefined }
+      discard_policy_rule_set_draft: {
+        Args: { p_rule_set_id: string }
+        Returns: undefined
+      }
       discard_rate_card: { Args: { p_card_id: string }; Returns: undefined }
       eba_check_assignment: {
         Args: {
@@ -7028,7 +7167,11 @@ export type Database = {
         }[]
       }
       get_compliance_rule_set: {
-        Args: { p_on_date: string; p_organization_id: string }
+        Args: {
+          p_contract_id?: string
+          p_on_date: string
+          p_organization_id: string
+        }
         Returns: Json
       }
       get_dept_insights_breakdown: {
@@ -7510,6 +7653,10 @@ export type Database = {
         Args: { p_employee: string; p_from: string }
         Returns: number
       }
+      list_org_compliance_rule_sets: {
+        Args: { p_on_date?: string; p_organization_id: string }
+        Returns: Json
+      }
       notify_user:
         | {
             Args: {
@@ -7574,6 +7721,14 @@ export type Database = {
         Args: { p_jurisdiction: string }
         Returns: string
       }
+      publish_compliance_rule_set: {
+        Args: {
+          p_rule_set_id: string
+          p_valid_from?: string
+          p_valid_to?: string
+        }
+        Returns: undefined
+      }
       publish_rate_card: { Args: { p_card_id: string }; Returns: undefined }
       quarter_date_range: {
         Args: { p_quarter: number; p_year: number }
@@ -7592,6 +7747,14 @@ export type Database = {
       register_push_token: {
         Args: { p_platform?: string; p_token: string }
         Returns: undefined
+      }
+      remove_policy_rule_set_rule: {
+        Args: { p_rule_id: string; p_rule_set_id: string }
+        Returns: undefined
+      }
+      resolve_employment_basis: {
+        Args: { p_jurisdiction: string; p_local_type: string }
+        Returns: string
       }
       resolve_user_permissions: {
         Args: Record<PropertyKey, never>
@@ -7957,6 +8120,17 @@ export type Database = {
           p_label?: string
           p_matrix: Json
           p_source?: string
+        }
+        Returns: undefined
+      }
+      upsert_policy_rule_set_rule: {
+        Args: {
+          p_citation?: string
+          p_enabled: boolean
+          p_params?: Json
+          p_rule_id: string
+          p_rule_set_id: string
+          p_tier: string
         }
         Returns: undefined
       }
