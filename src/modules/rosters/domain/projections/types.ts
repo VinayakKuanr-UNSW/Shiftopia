@@ -54,7 +54,6 @@ interface ProjectedShift {
 
   // Status flags — derived so consumers never re-derive
   isLocked:        boolean;
-  isUrgent:        boolean;
   isOnBidding:     boolean;
   isTrading:       boolean;
   isCancelled:     boolean;

@@ -21,8 +21,8 @@ const ManagerBidsPage: React.FC = () => {
 
     const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
     const [groupBy, setGroupBy] = useState<RowGroupBy>('none');
-    const [activeToggle, setActiveToggle] = useState<BidToggle>('urgent');
-    const [counts, setCounts] = useState<ToggleCounts>({ standard: 0, urgent: 0, resolved: 0, expired: 0 });
+    const [activeToggle, setActiveToggle] = useState<BidToggle>('open');
+    const [counts, setCounts] = useState<ToggleCounts>({ open: 0, resolved: 0, expired: 0 });
     const [autoAssign, setAutoAssign] = useState<{ run: () => void; isRunning: boolean }>({ run: () => {}, isRunning: false });
 
     // Period / Date navigation: defaults to current month (matches forward-looking open bids)

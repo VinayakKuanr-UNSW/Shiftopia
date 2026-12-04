@@ -115,7 +115,7 @@ export interface Shift {
     kickoff_cancel_code?: KickoffCancelCode | null;
 
     offer_expires_at?: string | null; // Made optional as not in all views
-    bidding_status: 'not_on_bidding' | 'on_bidding' | 'on_bidding_normal' | 'on_bidding_urgent' | 'bidding_closed_no_winner';
+    bidding_status: 'not_on_bidding' | 'on_bidding' | 'bidding_closed_no_winner';
 
     trade_requested_at: string | null;
     is_trade_requested?: boolean;

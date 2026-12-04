@@ -7,7 +7,6 @@ import { shiftKeys } from '@/modules/rosters/api/queryKeys';
 import { parseZonedDateTime } from '@/modules/core/lib/date.utils';
 import { shiftZone } from '@/modules/core/lib/venue';
 import { determineShiftState } from '@/modules/rosters/domain/shift-state.utils';
-import { computeShiftUrgency, isOnBidding } from '@/modules/rosters/domain/bidding-urgency';
 import { resolveBidShiftGroup } from '../../utils/bid-dept-styles';
 import type { ManagerBidShift, BidToggle } from './types';
 
@@ -63,25 +62,18 @@ export function useManagerBidShifts(filters: ManagerBidFilters): UseManagerBidSh
 
         const stateId = determineShiftState(s);
 
-        // Determine toggle category. Four terminal/active buckets:
+        // Determine toggle category:
         //   resolved → a winner was assigned (assigned_employee_id set)
         //   expired  → went unfilled: cancelled / past start with nobody assigned
-        //   urgent   → still open for bidding, TTS ≤ 24h
-        //   standard → still open for bidding, plenty of lead time
+        //   open     → still open for bidding
         let toggle: BidToggle;
         if (s.assigned_employee_id) {
           toggle = 'resolved';
         } else {
           const isPastStart = shiftStart.getTime() <= Date.now();
-          const onBidding = isOnBidding(s.bidding_status);
-          const urgency = computeShiftUrgency(s.shift_date, s.start_time, s.start_at);
-          if (s.bidding_status === 'bidding_closed_no_winner' || s.is_cancelled || isPastStart) {
-            toggle = 'expired';
-          } else if (onBidding && urgency === 'urgent') {
-            toggle = 'urgent';
-          } else {
-            toggle = 'standard';
-          }
+          toggle = s.bidding_status === 'bidding_closed_no_winner' || s.is_cancelled || isPastStart
+            ? 'expired'
+            : 'open';
         }
 
         // Bid count = live bids, matching the bidder list
@@ -134,7 +126,6 @@ export function useManagerBidShifts(filters: ManagerBidFilters): UseManagerBidSh
           biddingDeadline,
           stateId,
           toggle,
-          isUrgent: toggle === 'urgent',
           assignedEmployeeName: assignedName,
           assignedEmployeeId: s.assigned_employee_id || undefined,
           organizationId: s.organization_id,

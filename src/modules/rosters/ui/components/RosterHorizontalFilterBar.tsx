@@ -261,8 +261,6 @@ export const RosterHorizontalFilterBar: React.FC<RosterHorizontalFilterBarProps>
     all: 'All',
     not_on_bidding: 'Not on Bidding',
     on_bidding: 'On Bidding',
-    on_bidding_normal: 'On Bidding',
-    on_bidding_urgent: 'On Bidding (Urgent)',
     bidding_closed_no_winner: 'Closed',
   }[draftFilters.biddingStatus] || 'All';
   const currentTradingDisplay = {

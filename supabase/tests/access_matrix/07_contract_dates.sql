@@ -142,7 +142,7 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'P0099' THEN NULL;
               WHEN OTHERS THEN res := 'refused(' || SQLSTATE || '): ' || SQLERRM;
     END;
-    RAISE NOTICE 'last day before an assigned shift: %', res;
+    RAISE NOTICE 'last day before an assigned shift: %', regexp_replace(res, '[0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}', '<date>', 'g');
     BEGIN
         UPDATE hr.user_contracts SET start_date = public._t_anchor() + 1 WHERE id = k_x;
         res := 'allowed';
@@ -150,7 +150,7 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'P0099' THEN NULL;
               WHEN OTHERS THEN res := 'refused(' || SQLSTATE || '): ' || SQLERRM;
     END;
-    RAISE NOTICE 'start after an assigned shift: %', res;
+    RAISE NOTICE 'start after an assigned shift: %', regexp_replace(res, '[0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}', '<date>', 'g');
 
     -- 11. the 38-hour rule compares contracts whose dates overlap
     INSERT INTO hr.user_contracts (user_id, role_id, organization_id, department_id, sub_department_id, employment_status, pay_basis, remuneration_level, contracted_weekly_hours, start_date, end_date)

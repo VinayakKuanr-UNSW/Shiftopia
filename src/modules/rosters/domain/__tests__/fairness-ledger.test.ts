@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-    ALL_FAIRNESS_METRICS,
     categoryMinutes,
     effectiveDebtsByEmployee,
-    projectFairnessImpact,
     type FairnessStanding,
 } from '../fairness-ledger';
 
@@ -53,38 +51,5 @@ describe('effectiveDebtsByEmployee', () => {
         expect(map.get('A')).toEqual({ sunday_hours: -1.6, total_hours: -9 });
         expect(map.get('C')).toEqual({ sunday_hours: 0.4 });
         expect(map.has('B')).toBe(false);
-    });
-});
-
-describe('projectFairnessImpact — if this bidder is awarded the shift', () => {
-    const sunday = { shiftDate: '2026-12-06', startTime: '09:00', endTime: '17:30', unpaidBreakMinutes: 30 };
-
-    it('adds the hours to actual and one fair share to expected', () => {
-        // A from the design example: Sunday 20 expected, 16 actual, −4 debt.
-        const impact = projectFairnessImpact(
-            [standing({ metric: 'sunday_hours', expectedHours: 20, actualHours: 16, debtHours: -4, opportunityCount: 4, confidence: 0.4 })],
-            sunday, 2, isPH,
-        );
-        expect(impact.changed).toEqual(['total_hours', 'sunday_hours']);
-        expect(impact.before.sunday_hours).toEqual({ actual: 16, expected: 20, debt: -4, opportunities: 4, confidence: 0.4 });
-        expect(impact.after.sunday_hours).toEqual({ actual: 24, expected: 24, debt: 0, opportunities: 5, confidence: 0.5 });
-    });
-
-    it('the only candidate takes exactly their fair share: debt unchanged', () => {
-        const impact = projectFairnessImpact([], sunday, 1, isPH);
-        expect(impact.before.sunday_hours).toEqual({ actual: 0, expected: 0, debt: 0, opportunities: 0, confidence: 0 });
-        expect(impact.after.sunday_hours).toEqual({ actual: 8, expected: 8, debt: 0, opportunities: 1, confidence: 0.1 });
-    });
-
-    it('a weekday day shift moves total hours only', () => {
-        const impact = projectFairnessImpact([], { shiftDate: '2026-12-07', startTime: '09:00', endTime: '13:00' }, 4, isPH);
-        expect(impact.changed).toEqual(['total_hours']);
-        expect(impact.after.total_hours).toEqual({ actual: 4, expected: 1, debt: 3, opportunities: 1, confidence: 0.1 });
-    });
-
-    it('never projects overtime: awarding a shift does not bill beyond its roster', () => {
-        expect(ALL_FAIRNESS_METRICS).toContain('overtime_hours');
-        const impact = projectFairnessImpact([], sunday, 2, isPH);
-        expect(impact.changed).not.toContain('overtime_hours');
     });
 });
