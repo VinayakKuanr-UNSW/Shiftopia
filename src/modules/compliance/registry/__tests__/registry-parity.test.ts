@@ -33,6 +33,7 @@ import { V8_RULE_METADATA } from '../../v8/metadata';
 
 const V8_RULES_DIR = 'src/modules/compliance/v8/rules';
 const SHAPE_EVALUATE = 'src/modules/compliance/shape/evaluate.ts';
+const PREVALIDATION = 'src/modules/compliance/prevalidation.ts';
 const REGISTRY_RULES = 'src/modules/compliance/registry/rules.ts';
 // Outside the engines: bid review synthesises V8_AVAILABILITY_CONFLICT itself.
 const OPEN_BIDS_VIEW = 'src/modules/planning/bidding/ui/views/OpenBidsView/index.tsx';
@@ -81,10 +82,13 @@ describe('registry parity with the implementations', () => {
     it('lists no rule that no implementation emits', () => {
         // The failure that put a phantom `V8_MAX_CONSECUTIVE_DAYS` in the panel's
         // "Passed" column on every single evaluation.
+        const prevalidationSource = readFileSync(PREVALIDATION, 'utf8');
+        const dbPrevalidationRules = [...prevalidationSource.matchAll(/rule:\s*'([A-Z_0-9]+)'/g)].map(m => m[1]);
         const emitted = new Set([
             ...emittedV8().keys(),
             ...emittedShape().keys(),
             ...scrape(readFileSync(OPEN_BIDS_VIEW, 'utf8'), 'V8_').keys(),
+            ...dbPrevalidationRules,
         ]);
         const phantom = allRules().map(r => r.id).filter(id => !emitted.has(id));
         expect(phantom, `registered but never emitted: ${phantom.join(', ')}`).toEqual([]);
@@ -125,9 +129,9 @@ describe('registry parity with the implementations', () => {
 });
 
 describe('V8_RULE_METADATA is a faithful projection', () => {
-    it('covers every labour rule and nothing else', () => {
+    it('covers every V8-emitted labour rule and nothing else', () => {
         expect(Object.keys(V8_RULE_METADATA).sort())
-            .toEqual(rulesForLayer('LABOUR').map(r => r.id).sort());
+            .toEqual(rulesForLayer('LABOUR').filter(r => r.engines.v8).map(r => r.id).sort());
     });
 
     it('never contains a shape rule', () => {

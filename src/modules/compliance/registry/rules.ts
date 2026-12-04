@@ -1,7 +1,7 @@
 /**
  * Compliance Rule Registry — the table.
  *
- * 37 rules: 15 shape, 22 labour. See `./types.ts` for why this exists and which
+ * 38 rules: 15 shape, 23 labour. See `./types.ts` for why this exists and which
  * fields are machine-verified.
  *
  * REGISTERED AS IMPLEMENTED, NOT AS PROPOSED. Several rules diverge from the
@@ -583,5 +583,18 @@ export const RULE_REGISTRY: Readonly<Record<string, RuleSpec>> = Object.freeze({
         description:
             'A shift should fall inside the employee’s declared availability and clear of any ' +
             'stated unavailability.',
+    },
+
+    FT_ONE_SHIFT_PER_DAY: {
+        id: 'FT_ONE_SHIFT_PER_DAY',
+        name: 'Full-Time One Shift Per Day',
+        tier: 'BLOCKING',
+        layer: 'LABOUR',
+        category: 'TIME',
+        employment: ['FT'],
+        authority: eba('cl 39.1'),
+        engines: { shape: false, v8: false, solver: 'HC-4 (FT)', db: true },
+        description:
+            'A full-time employee works at most one shift per day; split shifts are not permitted.',
     },
 });

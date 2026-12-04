@@ -99,6 +99,8 @@ interface RuleEngines {
     v8: boolean;
     /** CP-SAT constraint id in `optimizer-service/model_builder.py`, or null. */
     solver: string | null;
+    /** Enforced by a database trigger/function directly (not emitted by V8/shape). */
+    db?: boolean;
 }
 
 export interface RuleSpec {

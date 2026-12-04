@@ -38,6 +38,9 @@ WITH spec(ord, sch, rel, blank) AS (VALUES
     -- pay and calendar (cards first: the rate tables reference them)
     (10.5, 'public', 'pay_rate_cards',         '{}'),
     (10.6, 'public', 'pay_rate_card_loadings', '{}'),
+    (10.7, 'public', 'compliance_rule_sets',   '{}'),
+    (10.8, 'public', 'compliance_rule_set_rules', '{}'),
+    (10.9, 'public', 'organization_compliance_rule_sets', '{}'),
     (11, 'public', 'eba_rate',                 '{}'),
     (12, 'public', 'eba_allowance',            '{}'),
     (13, 'public', 'eba_trainee_schedule',     '{}'),

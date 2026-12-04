@@ -9,6 +9,25 @@ import { RULE_REGISTRY } from './rules';
 import type { RuleLayer, RuleSpec } from './types';
 
 export { RULE_REGISTRY };
+export {
+    RULE_PARAM_SCHEMAS,
+    RuleSetError,
+    validateRuleParams,
+    validateRuleSetRules,
+    requireRuleEntry,
+    type RegisteredRuleId,
+    type RuleParamsMap,
+    type ComplianceRuleEntry,
+    type ComplianceRuleSetRules,
+    type ComplianceRuleSet,
+} from './param-schemas';
+export {
+    ICC_RULE_SET_META,
+    ICC_ORG_MAPPINGS,
+    ICC_SEED,
+    makeSyntheticRuleSet,
+    type OrgRuleSetMapping,
+} from './icc-seed';
 
 /** Every rule, in registration order (shape first, then labour). */
 export function allRules(): RuleSpec[] {

@@ -53,7 +53,7 @@ function isV8Category(c: RuleSpec['category']): c is V8RuleCategory {
 export const V8_RULE_METADATA: Record<string, V8RuleMeta> = Object.freeze(
     Object.fromEntries(
         Object.values(RULE_REGISTRY)
-            .filter(r => r.layer === 'LABOUR')
+            .filter(r => r.layer === 'LABOUR' && r.engines.v8)
             .filter(r => isV8Category(r.category))
             .map(r => [r.id, {
                 id:          r.id,
