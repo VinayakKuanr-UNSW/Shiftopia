@@ -48,16 +48,11 @@ export type VerdictStatus = 'PASS' | 'WARNING' | 'BLOCKING' | 'UNCHECKED';
 export type VerdictHitTier = 'BLOCKING' | 'WARNING';
 
 /**
- * Operational compliance thresholds supplied from a rate card or rule set.
- * Owned by compliance so the module does not depend on `rosters`'s pricing types.
+ * Per-check contextual compliance toggles supplied alongside a rule set.
+ * Legal caps and engagement floors live exclusively in `ComplianceRuleSet`
+ * (Phase 3 D5 / flag #41 removed the legacy rate-card cap fields).
  */
 export interface ComplianceThresholds {
-    ordinaryDailyCapHours?: number;
-    securityOrdinaryCapHours?: number;
-    minEngagementMinutes?: number;
-    minEngagementSundayMinutes?: number;
-    minEngagementPublicHolidayMinutes?: number;
-    minEngagementTrainingMinutes?: number;
     restGapHours?: number;
     /** The employee's written rest-gap agreement: use the rule set's reduced break. */
     restGapAgreement?: boolean;
@@ -196,6 +191,8 @@ export interface VerdictHit {
     message: string;
     details: string;
     citation?: string;
+    layer?: string;
+    decidedBy?: string;
     employeeId?: string;
     employeeName?: string;
     shiftIds: string[];

@@ -11,7 +11,7 @@
  * template authoring/application, AutoScheduler's inner validation loop).
  */
 
-import { evaluateShiftShape, shapeConfigFromLoadings } from '../shape/evaluate';
+import { evaluateShiftShape } from '../shape/evaluate';
 import type { ShapeConfig, ShapeEmploymentTarget, ShapeHit, ShapeInput } from '../shape/types';
 import { runHardValidation, type HardValidationResult } from '../prevalidation';
 import { isSecurityRole } from '../security-role';
@@ -182,55 +182,12 @@ function toSwapContractType(
     }
 }
 
-function thresholdsToShapeConfig(thresholds?: ComplianceThresholds): Partial<ShapeConfig> {
-    if (!thresholds) return {};
-    const hasAllLoadings =
-        thresholds.ordinaryDailyCapHours != null &&
-        thresholds.securityOrdinaryCapHours != null &&
-        thresholds.minEngagementMinutes != null &&
-        thresholds.minEngagementSundayMinutes != null &&
-        thresholds.minEngagementPublicHolidayMinutes != null &&
-        thresholds.minEngagementTrainingMinutes != null;
-    if (hasAllLoadings) {
-        return shapeConfigFromLoadings({
-            ordinaryDailyCapHours: thresholds.ordinaryDailyCapHours!,
-            securityOrdinaryCapHours: thresholds.securityOrdinaryCapHours!,
-            minEngagementMinutes: thresholds.minEngagementMinutes!,
-            minEngagementSundayMinutes: thresholds.minEngagementSundayMinutes!,
-            minEngagementPublicHolidayMinutes: thresholds.minEngagementPublicHolidayMinutes!,
-            minEngagementTrainingMinutes: thresholds.minEngagementTrainingMinutes!,
-        });
-    }
-    const cfg: Partial<ShapeConfig> = {};
-    if (thresholds.ordinaryDailyCapHours != null) {
-        cfg.max_shift_minutes = Math.round(thresholds.ordinaryDailyCapHours * 60);
-    }
-    if (thresholds.securityOrdinaryCapHours != null) {
-        cfg.security_max_shift_minutes = Math.round(thresholds.securityOrdinaryCapHours * 60);
-    }
-    if (thresholds.minEngagementMinutes != null) {
-        cfg.min_engagement_minutes = thresholds.minEngagementMinutes;
-    }
-    if (thresholds.minEngagementSundayMinutes != null) {
-        cfg.min_engagement_sunday_minutes = thresholds.minEngagementSundayMinutes;
-    }
-    if (thresholds.minEngagementPublicHolidayMinutes != null) {
-        cfg.public_holiday_min_engagement_minutes = thresholds.minEngagementPublicHolidayMinutes;
-    }
-    if (thresholds.minEngagementTrainingMinutes != null) {
-        cfg.min_engagement_training_minutes = thresholds.minEngagementTrainingMinutes;
-    }
-    return cfg;
-}
-
 function thresholdsToSolverConfig(
     v8Config: V8Config,
     thresholds?: ComplianceThresholds,
     actionType?: SolverConfig['action_type'],
 ): SolverConfig {
     const cfg: SolverConfig = { v8Config };
-    if (thresholds?.ordinaryDailyCapHours != null) cfg.max_daily_hours = thresholds.ordinaryDailyCapHours;
-    if (thresholds?.securityOrdinaryCapHours != null) cfg.security_max_daily_hours = thresholds.securityOrdinaryCapHours;
     if (thresholds?.restGapHours != null) cfg.rest_gap_hours = thresholds.restGapHours;
     else if (thresholds?.restGapAgreement) cfg.rest_gap_hours = v8Config.agreement_rest_gap_minutes / 60;
     if (thresholds?.averagingCycleWeeks != null) cfg.averaging_cycle_weeks = thresholds.averagingCycleWeeks;
@@ -247,6 +204,7 @@ function thresholdsToSolverConfig(
 // =============================================================================
 
 interface EngineConfigs {
+    ruleSet: ComplianceRuleSet;
     shape: ShapeConfig;
     v8: V8Config;
     ruleSetCode: string;
@@ -264,9 +222,10 @@ function ruleSetLookup(request: CheckRequest): { organizationId: string | null; 
     };
 }
 
-function buildEngineConfigs(ruleSet: ComplianceRuleSet, thresholds?: ComplianceThresholds): EngineConfigs {
+function buildEngineConfigs(ruleSet: ComplianceRuleSet): EngineConfigs {
     return {
-        shape: Object.assign({}, shapeConfigFromRuleSet(ruleSet), thresholdsToShapeConfig(thresholds)),
+        ruleSet,
+        shape: shapeConfigFromRuleSet(ruleSet),
         v8: v8ConfigFromRuleSet(ruleSet),
         ruleSetCode: ruleSet.code,
     };
@@ -285,13 +244,13 @@ function engineConfigsSync(request: CheckRequest): EngineConfigs {
     const { organizationId, onDate } = ruleSetLookup(request);
     const ruleSet = request.ruleSet ?? getCachedComplianceRuleSet(organizationId, onDate);
     if (!ruleSet) throw missingRuleSetError(organizationId, onDate);
-    return buildEngineConfigs(ruleSet, request.thresholds);
+    return buildEngineConfigs(ruleSet);
 }
 
 async function engineConfigsAsync(request: CheckRequest): Promise<EngineConfigs> {
     const { organizationId, onDate } = ruleSetLookup(request);
     const ruleSet = request.ruleSet ?? (await fetchComplianceRuleSet(organizationId, onDate));
-    return buildEngineConfigs(ruleSet, request.thresholds);
+    return buildEngineConfigs(ruleSet);
 }
 
 /**
@@ -430,6 +389,7 @@ function runShapePathSync(
             is_template: request.hardValidation.isTemplate ?? request.stage === 'template_save',
             shift_id: request.hardValidation.shiftId ?? shift.id,
             target_employment_type: shift.targetEmploymentType ?? null,
+            rule_set: configs.ruleSet,
         });
         for (const err of hardValidation.errors) {
             hits.push({
@@ -742,29 +702,49 @@ async function runServerPath(request: CheckRequest): Promise<Verdict> {
         overrideV8RoleId: request.serverOverrides?.roleId,
         overrideSkillIds: request.serverOverrides?.skillIds,
         overrideLicenseIds: request.serverOverrides?.licenseIds,
+        stage: request.stage,
+        organizationId: shift.organizationId ?? request.organizationId ?? null,
+        userContractId: shift.userContractId ?? null,
     });
 
     const engineReached = !(res.checksSkipped ?? []).includes(REMOTE_ENGINE_SKIPPED);
-    const hits: VerdictHit[] = [
-        ...res.violations.map(msg => ({
-            ruleId: 'SERVER_VIOLATION',
-            ruleName: 'EBA Compliance',
-            tier: 'BLOCKING' as const,
-            message: msg,
-            details: msg,
-            employeeId: change.employeeId,
-            shiftIds: shift.id ? [shift.id] : [],
-        })),
-        ...res.warnings.map(msg => ({
-            ruleId: 'SERVER_WARNING',
-            ruleName: 'EBA Compliance',
-            tier: 'WARNING' as const,
-            message: msg,
-            details: msg,
-            employeeId: change.employeeId,
-            shiftIds: shift.id ? [shift.id] : [],
-        })),
-    ];
+    const hits: VerdictHit[] = res.hits && res.hits.length > 0
+        ? res.hits.map(row => {
+            const isBlocking = row.tier === 'BLOCKING' || row.is_compliant === false;
+            const msg = row.details || row.summary || row.rule_name || 'Compliance rule violation';
+            return {
+                ruleId: row.rule_id || (isBlocking ? 'SERVER_VIOLATION' : 'SERVER_WARNING'),
+                ruleName: row.rule_name || 'Compliance',
+                tier: isBlocking ? ('BLOCKING' as const) : ('WARNING' as const),
+                message: row.summary || msg,
+                details: msg,
+                ...(row.citation ? { citation: row.citation } : {}),
+                ...(row.layer ? { layer: row.layer } : {}),
+                ...(row.decided_by ? { decidedBy: row.decided_by } : {}),
+                employeeId: row.employee_id || change.employeeId,
+                shiftIds: (row.shift_id || shift.id) ? [row.shift_id || shift.id!] : [],
+            };
+        })
+        : [
+            ...res.violations.map(msg => ({
+                ruleId: 'SERVER_VIOLATION',
+                ruleName: 'Compliance',
+                tier: 'BLOCKING' as const,
+                message: msg,
+                details: msg,
+                employeeId: change.employeeId,
+                shiftIds: shift.id ? [shift.id] : [],
+            })),
+            ...res.warnings.map(msg => ({
+                ruleId: 'SERVER_WARNING',
+                ruleName: 'Compliance',
+                tier: 'WARNING' as const,
+                message: msg,
+                details: msg,
+                employeeId: change.employeeId,
+                shiftIds: shift.id ? [shift.id] : [],
+            })),
+        ];
 
     // Step 6: "never answered" is never a pass. When the remote engine was not
     // reached, the local fallback sees only past dates and zero-length shifts,

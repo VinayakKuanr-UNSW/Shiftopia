@@ -232,7 +232,10 @@ const SINGLE_MODE_STRATEGY: OptimizerStrategy = {
 
 // Default per-employee daily working-minute cap used by the capacity pre-check
 // when employee.max_daily_minutes is not supplied. 10h = 600m.
-const DEFAULT_MAX_DAILY_MINUTES = 600;
+    // Fallback daily-cap heuristic used only when callers invoke the standalone
+    // `capacityCheck()` helper directly without a resolved ComplianceRuleSet.
+    // Inside `run()`, the active rule set's `V8_MAX_DAILY_HOURS` caps are always used.
+const CAPACITY_FALLBACK_DAILY_MINUTES = 600;
 
 // ── Security Schedule 3 rate resolution (compliance audit finding — 2026-08-02) ──
 // Full-time Security Level 3-6 is paid the Schedule 2 §2 ANNUALISED rate, not
@@ -938,7 +941,8 @@ function solverEmploymentType(e: EmployeeMeta): string {
  * 12h shift). A sizing heuristic, not a verdict: the run's limits come from the
  * organization's rule set (things-we-flag).
  */
-const FT_MAX_DAILY_NET_MINUTES = 720;
+// Rule-set daily cap fallback for standalone `capacityCheck()` without a ruleSet.
+const CAPACITY_FALLBACK_SECURITY_DAILY_MINUTES = 720;
 
 /**
  * Sch 3 §5.3(e) — casual EVENT security works at least four hours on any day.
@@ -1814,11 +1818,24 @@ export class AutoSchedulerController {
                             ? candidateEmployees.filter(isCasualEmployee)
                             : candidateEmployees;
 
+        // ── Resolve the run's compliance rule set before Layer 0 capacity check (Flag #45) ──
+        const firstScopedDate = scopedShifts.map(s => s.shift_date).sort()[0];
+        const ruleSetOrgId = input.organizationId ?? scopedShifts.find(s => s.organization_id)?.organization_id;
+        let complianceRuleSet: ComplianceRuleSet;
+        try {
+            complianceRuleSet = input.ruleSet ?? await fetchComplianceRuleSet(ruleSetOrgId, firstScopedDate);
+        } catch (err) {
+            throw new Error(
+                `Compliance rules could not be loaded for ${firstScopedDate}: ` +
+                `${err instanceof Error ? err.message : String(err)}`,
+            );
+        }
+
         // ── Layer 0: Demand-vs-supply pre-check ──────────────────────────────
         // Cheap arithmetic check before we burn CPU on the solver. Surfaces
         // mathematically-impossible days (more shift-hours than worker-hours)
         // that would otherwise just appear as silently uncovered shifts.
-        const capacityCheck = this._capacityCheck(scopedShifts, scopedEmployees, employeeDetails);
+        const capacityCheck = this._capacityCheck(scopedShifts, scopedEmployees, employeeDetails, complianceRuleSet);
         if (!capacityCheck.sufficient) {
             console.warn(
                 '[AutoScheduler] Capacity deficit detected on %d day(s) — total deficit %d min',
@@ -1938,18 +1955,7 @@ export class AutoSchedulerController {
                 );
             }
         }
-        // The organization's compliance rule set in force at the window's start
-        // judges every proposal in this run. None ⇒ refuse, as for the card.
-        const ruleSetOrgId = orgId ?? futureShifts.find(s => s.organization_id)?.organization_id;
-        let complianceRuleSet: ComplianceRuleSet;
-        try {
-            complianceRuleSet = input.ruleSet ?? await fetchComplianceRuleSet(ruleSetOrgId, dates[0]);
-        } catch (err) {
-            throw new Error(
-                `Compliance rules could not be loaded for ${dates[0]}: ` +
-                `${err instanceof Error ? err.message : String(err)}`,
-            );
-        }
+        // Compliance rule set was resolved before Layer 0 capacity check above.
 
         const orgJurisdictions = await fetchOrganizationJurisdictions([
             input.organizationId,
@@ -2771,30 +2777,33 @@ export class AutoSchedulerController {
         shifts: ShiftMeta[],
         employees: EmployeeMeta[],
         employeeDetails?: Map<string, Partial<OptimizerEmployee>>,
+        ruleSet?: ComplianceRuleSet,
     ): CapacityCheck {
-        return this._capacityCheck(shifts, employees, employeeDetails);
+        return this._capacityCheck(shifts, employees, employeeDetails, ruleSet);
     }
 
     private _capacityCheck(
         shifts: ShiftMeta[],
         employees: EmployeeMeta[],
         employeeDetails?: Map<string, Partial<OptimizerEmployee>>,
+        ruleSet?: ComplianceRuleSet,
     ): CapacityCheck {
-        // Per-employee daily cap (default 8h). Today employees don't carry
-        // a max_daily_minutes field on the public type, but the optimizer
-        // overrides do — fall back to default for the rest.
+        const v8CapCfg = ruleSet ? v8ConfigFromRuleSet(ruleSet) : null;
+        const secDailyCap = v8CapCfg
+            ? Math.round(v8CapCfg.security_max_daily_hours * 60)
+            : CAPACITY_FALLBACK_SECURITY_DAILY_MINUTES;
+        const genDailyCap = v8CapCfg
+            ? Math.round(v8CapCfg.max_daily_hours * 60)
+            : CAPACITY_FALLBACK_DAILY_MINUTES;
         const secRoleIds = deriveSecurityRoleIds(shifts);
         const dailyCapFor = (emp: EmployeeMeta): number => {
             const det = employeeDetails?.get(emp.id) as Partial<OptimizerEmployee> | undefined;
             const weekly = det?.max_weekly_minutes;
-            // Approximate daily cap as weekly / 5 if provided (matches typical
-            // 5-day work weeks); else 12h (720m) for Sch 3 Security (whose
-            // standard shift is 12h, §3.1(a)) or 10h (600m) general default.
             if (weekly && weekly > 0) return Math.round(weekly / 5);
             const isSec = det?.is_security_role
                 ?? (emp.contracted_role_ids ?? []).some(id => secRoleIds.has(id));
-            if (isSec) return FT_MAX_DAILY_NET_MINUTES;
-            return DEFAULT_MAX_DAILY_MINUTES;
+            if (isSec) return secDailyCap;
+            return genDailyCap;
         };
 
         // aggregate demand by day

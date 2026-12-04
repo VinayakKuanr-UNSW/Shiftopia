@@ -77,12 +77,6 @@ function candidateToShiftFacts(s: CandidateShift): ShiftFacts {
 function normaliseThresholds(cfg?: ComplianceConfigInput): ComplianceThresholds | undefined {
     if (!cfg) return undefined;
     const out: ComplianceThresholds = {};
-    if (cfg.ordinaryDailyCapHours ?? cfg.max_daily_hours) {
-        out.ordinaryDailyCapHours = cfg.ordinaryDailyCapHours ?? cfg.max_daily_hours;
-    }
-    if (cfg.securityOrdinaryCapHours ?? cfg.security_max_daily_hours) {
-        out.securityOrdinaryCapHours = cfg.securityOrdinaryCapHours ?? cfg.security_max_daily_hours;
-    }
     if (cfg.restGapHours ?? cfg.rest_gap_hours) {
         out.restGapHours = cfg.restGapHours ?? cfg.rest_gap_hours;
     }

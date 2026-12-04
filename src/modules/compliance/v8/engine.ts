@@ -24,6 +24,7 @@ import { qualificationRule } from './rules/employment-rules';
 import { employmentTargetRule } from './rules/employment-target';
 import { leaveConflictRule } from './rules/leave-conflict';
 import { ftDaysOffRule } from './rules/ft-days-off';
+import { ftOneShiftPerDayRule } from './rules/ft-one-shift-per-day';
 
 /**
  * MOVED OUT — shift-shape rules (2026-08-15)
@@ -61,6 +62,7 @@ const ACTIVE_RULES: V8RuleEvaluator[] = [
     splitShiftRule,          // clause 39 — PT/flexi same-day gap (warns on >3h)
     multiHireEligibilityRule, // clause 13.1(f) — flags same-role "multi-hire" pairs (audit M-1)
     maxDailyEngagementsRule, // clause 35.4(f) — casual hard cap of 2 shifts/day
+    ftOneShiftPerDayRule,    // FT_ONE_SHIFT_PER_DAY — full-time max shifts per day (flag #47)
     dailyMealBreakRule,      // clause 36.1 — the per-DAY limb the shape layer cannot see
     minRestGapRule,          // clause 40 — cross-day pairs only
     

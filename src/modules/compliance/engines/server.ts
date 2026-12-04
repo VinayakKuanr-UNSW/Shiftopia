@@ -52,6 +52,8 @@ export interface ServerComplianceResult {
     checksSkipped: string[];
     /** Structured qualification violations (role/license/skill) */
     qualificationViolations: QualificationViolation[];
+    /** Structured violation/warning rows returned by `compliance_check`. */
+    hits?: EbaCheckRow[];
 }
 
 export type ComplianceResult = ServerComplianceResult;
@@ -64,6 +66,11 @@ export interface EbaCheckRow {
     summary: string | null;
     details: string | null;
     payload: Record<string, any> | null;
+    layer?: string | null;
+    decided_by?: string | null;
+    citation?: string | null;
+    shift_id?: string | null;
+    employee_id?: string | null;
 }
 
 const MAX_WEEKLY_HOURS = 48;
@@ -76,15 +83,17 @@ export function mapEbaRowsToComplianceResult(data: EbaCheckRow | EbaCheckRow[]):
     const violations: string[] = [];
     const warnings: string[] = [];
     const qualificationViolations: QualificationViolation[] = [];
+    const hitRows: EbaCheckRow[] = [];
     let weeklyHours = 0;
 
     for (const row of rows) {
         if (!row || (!row.rule_id && row.is_compliant)) {
             continue;
         }
-        const message = row.details || row.summary || row.rule_name || 'EBA compliance rule violation';
+        const message = row.details || row.summary || row.rule_name || 'Compliance rule violation';
         if (row.tier === 'BLOCKING' || row.is_compliant === false) {
             violations.push(message);
+            hitRows.push(row);
             if (
                 row.rule_id === 'V8_QUALIFICATIONS' ||
                 row.rule_id === 'V8_QUALIFICATION_EXPIRED' ||
@@ -108,6 +117,7 @@ export function mapEbaRowsToComplianceResult(data: EbaCheckRow | EbaCheckRow[]):
             }
         } else if (row.tier === 'WARNING') {
             warnings.push(message);
+            hitRows.push(row);
         }
 
         if (row.payload?.total_hours != null) {
@@ -128,9 +138,10 @@ export function mapEbaRowsToComplianceResult(data: EbaCheckRow | EbaCheckRow[]):
         warnings,
         weeklyHours,
         maxWeeklyHours: MAX_WEEKLY_HOURS,
-        checksPerformed: ['eba_check_assignment'],
+        checksPerformed: ['compliance_check'],
         checksSkipped: [],
         qualificationViolations,
+        hits: hitRows,
     };
 }
 
@@ -176,6 +187,12 @@ export interface ServerComplianceInput {
     overrideLicenseIds?: string[];
     /** Optional explicit unpaid break minutes */
     unpaidBreakMinutes?: number;
+    /** Front-door stage forwarded to `public.compliance_check(stage, changes)`. Defaults to `'assign'`. */
+    stage?: string;
+    /** Organization owning this shift (required by `compliance_check` when `shiftId` is absent). */
+    organizationId?: string | null;
+    /** Contract governing this shift (optional per-contract agreement scoping). */
+    userContractId?: string | null;
 }
 
 const UNAVAILABLE_RESULT: ServerComplianceResult = {
@@ -207,27 +224,39 @@ export async function validateCompliance(input: ServerComplianceInput): Promise<
         ? input.shiftId
         : (isValidUuid(input.excludeV8ShiftId) ? input.excludeV8ShiftId : null);
 
-    // 1. Direct database RPC via SECURITY DEFINER eba_check_assignment
+    // 1. Direct database RPC via SECURITY DEFINER public.compliance_check(stage, changes)
     if (typeof (supabase as any)?.rpc === 'function') {
         try {
-            const { data, error } = await (supabase as any).rpc('eba_check_assignment', {
-                p_shift_id: targetShiftId,
-                p_employee_id: input.employeeId,
-                p_shift_date: input.shiftDate,
-                p_start_time: input.startTime,
-                p_end_time: input.endTime,
-                p_unpaid_break_mins: unpaidBreakMins,
-                p_role_id: isValidUuid(input.overrideV8RoleId) ? input.overrideV8RoleId : null,
+            const stage = input.stage ?? 'assign';
+            const change: Record<string, unknown> = {
+                shift_id: targetShiftId,
+                employee_id: input.employeeId,
+                shift_date: input.shiftDate,
+                start_time: input.startTime,
+                end_time: input.endTime,
+                unpaid_break_minutes: unpaidBreakMins,
+                role_id: isValidUuid(input.overrideV8RoleId) ? input.overrideV8RoleId : null,
+            };
+            if (isValidUuid(input.organizationId)) {
+                change.organization_id = input.organizationId;
+            }
+            if (isValidUuid(input.userContractId)) {
+                change.user_contract_id = input.userContractId;
+            }
+
+            const { data, error } = await (supabase as any).rpc('compliance_check', {
+                p_stage: stage,
+                p_changes: [change],
             });
 
             if (!error && data) {
                 return mapEbaRowsToComplianceResult(data);
             }
             if (error) {
-                console.warn('[validateCompliance] supabase.rpc(eba_check_assignment) error, performing local fallback check:', error);
+                console.warn('[validateCompliance] supabase.rpc(compliance_check) error, performing local fallback check:', error);
             }
         } catch (rpcErr) {
-            console.warn('[validateCompliance] supabase.rpc(eba_check_assignment) threw, performing local fallback check:', rpcErr);
+            console.warn('[validateCompliance] supabase.rpc(compliance_check) threw, performing local fallback check:', rpcErr);
         }
     }
 

@@ -20,7 +20,7 @@ import { validateCompliance, complianceService, mapEbaRowsToComplianceResult } f
 const EMP = '11111111-1111-4111-8111-111111111111';
 const FUTURE = '2099-11-20';
 
-describe('validateCompliance — direct database eba_check_assignment RPC', () => {
+describe('validateCompliance — direct database compliance_check RPC', () => {
     beforeEach(() => {
         h.rpc = async () => ({ data: null, error: null });
         h.invoke = async () => ({ data: null, error: null });
@@ -28,8 +28,9 @@ describe('validateCompliance — direct database eba_check_assignment RPC', () =
 
     it('maps compliant return row to passed status', async () => {
         h.rpc = async (fn: string, args: any) => {
-            expect(fn).toBe('eba_check_assignment');
-            expect(args.p_employee_id).toBe(EMP);
+            expect(fn).toBe('compliance_check');
+            expect(args.p_stage).toBe('assign');
+            expect(args.p_changes[0].employee_id).toBe(EMP);
             return {
                 data: [
                     {
@@ -38,8 +39,11 @@ describe('validateCompliance — direct database eba_check_assignment RPC', () =
                         rule_name: null,
                         tier: null,
                         summary: 'Compliant',
-                        details: 'Shift assignment complies with EBA rules.',
+                        details: 'Shift assignment complies with rules.',
                         payload: {},
+                        layer: null,
+                        decided_by: null,
+                        citation: null,
                     },
                 ],
                 error: null,
@@ -58,7 +62,7 @@ describe('validateCompliance — direct database eba_check_assignment RPC', () =
         expect(res.status).toBe('passed');
         expect(res.violations).toHaveLength(0);
         expect(res.warnings).toHaveLength(0);
-        expect(res.checksPerformed).toContain('eba_check_assignment');
+        expect(res.checksPerformed).toContain('compliance_check');
     });
 
     it('maps BLOCKING row to violated status with violation details', async () => {

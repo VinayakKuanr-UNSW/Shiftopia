@@ -10,7 +10,6 @@
  */
 
 import { getShiftDayType } from '@/modules/core/lib/holidays';
-import type { ComplianceThresholds } from '../api/types';
 import { shiftDurationMinutes, parseTimeToMinutes } from '../v8/utils/time';
 import { resolveRuleCitation } from '../registry/config-builders';
 import {
@@ -20,30 +19,6 @@ import {
     ShapeInput,
     ShapeResult,
 } from './types';
-
-/** Map operational thresholds (from a rate card or rule set) onto ShapeConfig (lockstep with Python PricingPolicy). */
-export function shapeConfigFromLoadings(
-    loadings: Required<
-        Pick<
-            ComplianceThresholds,
-            | 'ordinaryDailyCapHours'
-            | 'securityOrdinaryCapHours'
-            | 'minEngagementMinutes'
-            | 'minEngagementSundayMinutes'
-            | 'minEngagementPublicHolidayMinutes'
-            | 'minEngagementTrainingMinutes'
-        >
-    >,
-): Partial<ShapeConfig> {
-    return {
-        max_shift_minutes: Math.round(loadings.ordinaryDailyCapHours * 60),
-        security_max_shift_minutes: Math.round(loadings.securityOrdinaryCapHours * 60),
-        min_engagement_minutes: loadings.minEngagementMinutes,
-        min_engagement_sunday_minutes: loadings.minEngagementSundayMinutes,
-        public_holiday_min_engagement_minutes: loadings.minEngagementPublicHolidayMinutes,
-        min_engagement_training_minutes: loadings.minEngagementTrainingMinutes,
-    };
-}
 
 /**
  * The EBA minimum-engagement tier table.

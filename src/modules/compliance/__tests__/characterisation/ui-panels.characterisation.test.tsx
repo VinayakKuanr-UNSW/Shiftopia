@@ -109,7 +109,7 @@ vi.mock('@/platform/supabase/client', () => ({
                 const empId = String(args.p_employee_id ?? '');
                 return Promise.resolve({ data: h.employees[empId]?.history ?? [], error: null });
             }
-            if (fn === 'eba_check_assignment') {
+            if (fn === 'compliance_check') {
                 return Promise.resolve(h.ebaRpcResponse);
             }
             return Promise.resolve({ data: [], error: null });
