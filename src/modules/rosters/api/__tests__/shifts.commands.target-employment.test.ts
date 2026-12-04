@@ -107,10 +107,15 @@ vi.mock('../shifts.queries', () => ({
     },
 }));
 
-vi.mock('../../services/compliance.service', () => ({
-    complianceService: {
-        validateShiftCompliance: async () => ({ isValid: true, violations: [] }),
-    },
+vi.mock('@/modules/compliance', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/modules/compliance')>()),
+    checkCompliance: async () => ({
+        status: 'PASS',
+        hits: [],
+        perEmployee: {},
+        engine: 'server',
+        raw: { server: { engineReached: true } },
+    }),
 }));
 
 import { shiftsCommands } from '../shifts.commands';
