@@ -22,7 +22,7 @@ import i18n from '@/platform/i18n';
 import { BiometricToggle } from '@/modules/settings/ui/components/BiometricToggle';
 import { NotificationToggle } from '@/modules/settings/ui/components/NotificationToggle';
 import { GroupsSettings } from '@/modules/shift-groups/ui/GroupsSettings';
-import { ComplianceRuleSetsSettings } from '@/modules/compliance/ui';
+import { ComplianceConsentsSection, ComplianceRuleSetsSettings } from '@/modules/compliance/ui';
 
 
 /* ============================================================
@@ -592,7 +592,11 @@ const SettingsPage: React.FC = () => {
               <GroupsSettings />
             </TabsContent>
             <TabsContent value="compliance">
-              <ComplianceRuleSetsSettings />
+              <div className="space-y-10">
+                <ComplianceConsentsSection />
+                <div className="h-px bg-border/60 w-full" />
+                <ComplianceRuleSetsSettings />
+              </div>
             </TabsContent>
 
             {/* Static placeholders for pending features */}

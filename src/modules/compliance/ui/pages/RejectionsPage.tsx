@@ -7,7 +7,7 @@
 
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { RefreshCw, ShieldX, Cpu, ListFilter } from 'lucide-react';
+import { RefreshCw, ShieldX, Cpu, ListFilter, FileCheck2 } from 'lucide-react';
 import { supabase } from '@/platform/supabase/client';
 import { useScopeFilter } from '@/platform/auth/useScopeFilter';
 import { useIsMobile } from '@/modules/core/hooks/use-mobile';
@@ -31,9 +31,10 @@ import { parseISO } from 'date-fns';
 import { formatInTimezone } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
 import { V8RulesTable } from '../components/V8RulesTable';
+import { ComplianceTeamConsentsView } from '../consents/ComplianceConsentsSection';
 
 type Window = '24h' | '7d' | '30d';
-type ViewMode = 'rules' | 'audit';
+type ViewMode = 'rules' | 'audit' | 'consents';
 
 interface Rejection {
   id: string;
@@ -147,6 +148,7 @@ export default function RejectionsPage() {
                 options={[
                   { id: 'rules', label: 'V8 Active Rules', count: 22, icon: <Cpu className="h-3.5 w-3.5" aria-hidden="true" /> },
                   { id: 'audit', label: 'Rejections Audit Feed', icon: <ListFilter className="h-3.5 w-3.5" aria-hidden="true" /> },
+                  { id: 'consents', label: 'Consents', icon: <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" /> },
                 ]}
               />
             }
@@ -190,6 +192,8 @@ export default function RejectionsPage() {
         <div className={cn('h-full overflow-auto space-y-6', page.bodyInset, surface.bodyCard)}>
           {viewMode === 'rules' ? (
             <V8RulesTable />
+          ) : viewMode === 'consents' ? (
+            <ComplianceTeamConsentsView organizationId={scope.org_ids[0] ?? null} />
           ) : (
             <div className="space-y-6">
               <div>

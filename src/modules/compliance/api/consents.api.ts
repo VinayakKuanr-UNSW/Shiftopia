@@ -31,6 +31,16 @@ export interface ComplianceConsent extends V8Consent {
     note: string | null;
 }
 
+export interface ConsentEmployeeOption {
+    id: string;
+    name: string;
+    email: string;
+}
+
+export interface ConsentWithEmployee extends ComplianceConsent {
+    employeeName: string;
+}
+
 interface ConsentRow {
     id: string;
     employee_id: string;
@@ -140,4 +150,73 @@ export async function evidenceUrl(path: string): Promise<string> {
     const { data, error } = await supabase.storage.from(EVIDENCE_BUCKET).createSignedUrl(path, 300);
     if (error || !data) throw new Error(`Could not open the signed consent: ${error?.message ?? 'no link'}`);
     return data.signedUrl;
+}
+
+function formatProfileName(p: { first_name: string | null; last_name: string | null; email: string | null }, fallbackId: string): string {
+    const full = `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim();
+    return full || p.email || fallbackId.slice(0, 8);
+}
+
+/**
+ * All consents in this organisation that row-level security lets the caller see
+ * (their own, plus anyone whose schedule they can view), enriched with employee names.
+ */
+export async function listScopedConsents(organizationId: string): Promise<ConsentWithEmployee[]> {
+    const { data, error } = await supabase
+        .from('compliance_consents')
+        .select(COLUMNS)
+        .eq('organization_id', organizationId)
+        .order('given_at', { ascending: false });
+    if (error) throw new Error(`Could not load consents: ${error.message}`);
+
+    const rows = (data ?? []) as ConsentRow[];
+    if (rows.length === 0) return [];
+
+    const employeeIds = [...new Set(rows.map((r) => r.employee_id))];
+    const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id, first_name, last_name, email')
+        .in('id', employeeIds);
+
+    const namesById = new Map<string, string>();
+    for (const p of (profiles ?? []) as Array<{ id: string; first_name: string | null; last_name: string | null; email: string | null }>) {
+        namesById.set(p.id, formatProfileName(p, p.id));
+    }
+
+    return rows.map((row) => ({
+        ...toConsent(row),
+        employeeName: namesById.get(row.employee_id) ?? row.employee_id.slice(0, 8),
+    }));
+}
+
+/**
+ * Employees with an active contract in this organisation visible in the caller's scope,
+ * used by the manager paper-consent picker. The database RPC re-verifies `shift.assign`
+ * in scope when recording.
+ */
+export async function listConsentScopeEmployees(organizationId: string): Promise<ConsentEmployeeOption[]> {
+    const { data: contracts, error: contractsError } = await supabase
+        .from('user_contracts')
+        .select('user_id')
+        .eq('organization_id', organizationId)
+        .ilike('status', 'active');
+    if (contractsError) throw new Error(`Could not load employees in scope: ${contractsError.message}`);
+
+    const userIds = [...new Set(((contracts ?? []) as Array<{ user_id: string }>).map((c) => c.user_id).filter(Boolean))];
+    if (userIds.length === 0) return [];
+
+    const { data: profiles, error: profilesError } = await supabase
+        .from('profiles')
+        .select('id, first_name, last_name, email')
+        .in('id', userIds)
+        .order('first_name');
+    if (profilesError) throw new Error(`Could not load employee profiles: ${profilesError.message}`);
+
+    return ((profiles ?? []) as Array<{ id: string; first_name: string | null; last_name: string | null; email: string | null }>)
+        .map((p) => ({
+            id: p.id,
+            name: formatProfileName(p, p.id),
+            email: p.email ?? '',
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name));
 }

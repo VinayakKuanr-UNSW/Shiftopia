@@ -12,11 +12,15 @@ export { STAGE_POLICY } from './api/stage-policy';
 export {
     CONSENT_KINDS,
     listConsents,
+    listScopedConsents,
+    listConsentScopeEmployees,
     giveConsent,
     recordConsent,
     withdrawConsent,
     evidenceUrl,
     type ComplianceConsent,
+    type ConsentEmployeeOption,
+    type ConsentWithEmployee,
     type ConsentScope,
 } from './api/consents.api';
 export { consentCovers } from './v8/utils/calendar';
