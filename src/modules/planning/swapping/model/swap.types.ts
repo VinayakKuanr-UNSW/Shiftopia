@@ -67,7 +67,6 @@ export interface SwapRequestWithDetails extends SwapRequest {
         offerer?: { id: string; first_name: string; last_name: string; avatar_url?: string } | null;
     }[];
     managerApprovedAt?: string;
-    priority?: string;
     organizationId?: string;
     departmentId?: string;
 }

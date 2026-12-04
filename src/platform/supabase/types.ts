@@ -4207,7 +4207,6 @@ export type Database = {
           created_at: string | null
           expires_at: string | null
           id: string
-          manager_approved: boolean | null
           reason: string | null
           rejection_reason: string | null
           requester_id: string
@@ -4224,7 +4223,6 @@ export type Database = {
           created_at?: string | null
           expires_at?: string | null
           id?: string
-          manager_approved?: boolean | null
           reason?: string | null
           rejection_reason?: string | null
           requester_id: string
@@ -4241,7 +4239,6 @@ export type Database = {
           created_at?: string | null
           expires_at?: string | null
           id?: string
-          manager_approved?: boolean | null
           reason?: string | null
           rejection_reason?: string | null
           requester_id?: string

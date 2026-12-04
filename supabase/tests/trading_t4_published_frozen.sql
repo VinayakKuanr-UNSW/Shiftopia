@@ -1,38 +1,28 @@
+-- Run after trading_fixture.sql in the same session (CI: trading.int.test.ts);
+-- everything rolls back.
 -- Trading T4 — no edits while published (docs/design/shift-trading/01-trading-fsm.md D8).
 --
 -- Takes two future assigned shifts and makes them S4, plus one unassigned
 -- published (S5). Each probe tries one write as the database owner, so only the
--- trigger can refuse it. It ends by raising, so the fixture rows are always
--- rolled back.
+-- trigger can refuse it.
 --
--- Expected output (as the error text):
+-- Expected output (a NOTICE):
 --   time REFUSED; notes REFUSED; order REFUSED; date REFUSED; reassign REFUSED; drop ok; fill ok;
 --   unpublish-then-edit ok; legal edit S1,S2; legal assign S1,S2,S5
 -- Before the T4 migration only the date change was refused (by an older guard);
 -- time, notes, order and reassignment all went through, and edit/assign were
 -- legal in S3-S7.
 
+BEGIN;
 DO $$
 DECLARE
   sft uuid[]; emp uuid[];
   s4 uuid; s4b uuid; other uuid;
   res text := '';
 BEGIN
-  SELECT array_agg(id ORDER BY start_at), array_agg(assigned_employee_id ORDER BY start_at) INTO sft, emp
-    FROM (SELECT id, assigned_employee_id, start_at FROM public.shifts
-           WHERE assigned_employee_id IS NOT NULL AND NOT is_cancelled AND start_at > now() + interval '1 day'
-             -- The probes put a shift on bidding; trg_full_time_shift_rules refuses that for FT.
-             AND target_employment_type <> 'FT'
-           ORDER BY start_at LIMIT 2) x;
-  IF coalesce(array_length(sft, 1), 0) < 2 OR emp[1] = emp[2] THEN
-    RAISE EXCEPTION 'SKIPPED: need two future assigned shifts for two employees';
-  END IF;
+  SELECT f.emp, f.sft INTO emp, sft FROM pg_temp.trading_fixture(2) f;
   s4 := sft[1]; s4b := sft[2]; other := emp[2];
 
-  SET LOCAL session_replication_role = replica;
-  UPDATE public.shifts SET lifecycle_status = 'Published', assignment_status = 'assigned',
-         assignment_outcome = 'confirmed', trading_status = 'NoTrade' WHERE id = ANY (sft);
-  SET LOCAL session_replication_role = origin;
 
   BEGIN UPDATE public.shifts SET start_time = start_time + interval '15 minutes' WHERE id = s4;
         res := res || 'time ok; '; EXCEPTION WHEN check_violation THEN res := res || 'time REFUSED; '; END;
@@ -68,5 +58,6 @@ BEGIN
   res := res || 'legal edit ' || (SELECT string_agg(s, ',' ORDER BY s) FROM unnest(array['S1','S2','S3','S4','S5','S6','S7']) s WHERE public.fsm_op_is_legal(s, 'edit'))
              || '; legal assign ' || (SELECT string_agg(s, ',' ORDER BY s) FROM unnest(array['S1','S2','S3','S4','S5','S6','S7']) s WHERE public.fsm_op_is_legal(s, 'assign'));
 
-  RAISE EXCEPTION '%', res;
+  RAISE NOTICE '%', res;
 END $$;
+ROLLBACK;

@@ -1,15 +1,17 @@
+-- Run after trading_fixture.sql in the same session (CI: trading.int.test.ts);
+-- everything rolls back.
 -- Trading T3 — cascades (docs/design/shift-trading/01-trading-fsm.md §6).
 --
 -- Three future assigned shifts become S4 for A, B and C. Each case then ends a
--- trade from outside it: unpublish, cancel, delete, and approved leave. It ends
--- by raising, so the fixture rows are always rolled back.
+-- trade from outside it: unpublish, cancel, delete, and approved leave.
 --
--- Expected output (as the error text):
+-- Expected output (a NOTICE):
 --   unpublish-offered CANCELLED/OPEN; cancel-requester CANCELLED S4; delete-target A=S4;
 --   unpublish-requester CANCELLED/CANCELLED; leave-offerer CANCELLED/OPEN
 -- Before the T3 migration: every offer stayed SUBMITTED (still holding its shift),
 -- the requests stayed live, and after the delete A's shift was stuck in S7.
 
+BEGIN;
 DO $$
 DECLARE
   sft uuid[]; emp uuid[];
@@ -18,22 +20,12 @@ DECLARE
   claims_a text; claims_b text; claims_c text;
   res text := '';
 BEGIN
-  SELECT array_agg(id ORDER BY start_at), array_agg(assigned_employee_id ORDER BY start_at) INTO sft, emp
-    FROM (SELECT id, assigned_employee_id, start_at FROM public.shifts
-           WHERE assigned_employee_id IS NOT NULL AND NOT is_cancelled AND start_at > now() + interval '1 day'
-           ORDER BY start_at LIMIT 3) x;
-  IF coalesce(array_length(sft, 1), 0) < 3 OR (SELECT count(DISTINCT e) FROM unnest(emp) e) < 3 THEN
-    RAISE EXCEPTION 'SKIPPED: need three future assigned shifts across three employees';
-  END IF;
+  SELECT f.emp, f.sft INTO emp, sft FROM pg_temp.trading_fixture(3) f;
   a := emp[1]; b := emp[2]; c := emp[3]; a1 := sft[1]; b1 := sft[2]; c1 := sft[3];
   claims_a := json_build_object('sub', a, 'role', 'authenticated')::text;
   claims_b := json_build_object('sub', b, 'role', 'authenticated')::text;
   claims_c := json_build_object('sub', c, 'role', 'authenticated')::text;
 
-  SET LOCAL session_replication_role = replica;
-  UPDATE public.shifts SET lifecycle_status = 'Published', assignment_status = 'assigned',
-         assignment_outcome = 'confirmed', trading_status = 'NoTrade' WHERE id = ANY (sft);
-  SET LOCAL session_replication_role = origin;
 
   -- 1. B's offered (held) shift is unpublished: the offer ends, A's request stays open
   PERFORM set_config('request.jwt.claims', claims_a, true);
@@ -83,5 +75,6 @@ BEGIN
   res := concat(res, 'leave-offerer ', (SELECT status FROM public.swap_offers WHERE id = ob), '/',
                 (SELECT status FROM public.shift_swaps WHERE id = sw));
 
-  RAISE EXCEPTION '%', res;
+  RAISE NOTICE '%', res;
 END $$;
+ROLLBACK;

@@ -1,16 +1,18 @@
+-- Run after trading_fixture.sql in the same session (CI: trading.int.test.ts);
+-- everything rolls back.
 -- Trading T1 — offer integrity (docs/design/shift-trading/01-trading-fsm.md §4, §5, §7).
 --
--- Takes four future assigned shifts and makes them S4 for A, B (two shifts) and C.
--- Then drives the offer RPCs as each employee. It ends by raising, so the fixture
--- rows are always rolled back.
+-- Four fixture shifts, confirmed (S4), for A, B (two shifts) and C.
+-- Then drives the offer RPCs as each employee.
 --
--- Expected output (as the error text):
+-- Expected output (a NOTICE):
 --   post-S3 INVALID_STATE; offer ok; second-offer OFFER_EXISTS; drop-held TRADE_IN_PROGRESS;
 --   post-held TRADE_IN_PROGRESS; offer-held SHIFT_ALREADY_OFFERED; decline ok; held-after-decline false;
 --   reoffer ok; withdraw ok; held-after-withdraw false; direct-insert REFUSED; giveaway REFUSED
 -- Before 20261104070049 the second offer, the drop and the re-offer all succeeded,
 -- the S3 post succeeded, and the direct insert and giveaway were accepted.
 
+BEGIN;
 DO $$
 DECLARE
   sft uuid[];
@@ -21,21 +23,12 @@ DECLARE
   r json; rb jsonb;
   res text := '';
 BEGIN
-  SELECT array_agg(id ORDER BY start_at), array_agg(assigned_employee_id ORDER BY start_at) INTO sft, emp
-    FROM (SELECT id, assigned_employee_id, start_at FROM public.shifts
-           WHERE assigned_employee_id IS NOT NULL AND NOT is_cancelled AND start_at > now() + interval '1 day'
-           ORDER BY start_at LIMIT 4) x;
-  IF coalesce(array_length(sft, 1), 0) < 4 OR (SELECT count(DISTINCT e) FROM unnest(emp[1:3]) e) < 3 THEN
-    RAISE EXCEPTION 'SKIPPED: need four future assigned shifts across three employees';
-  END IF;
+  SELECT f.emp, f.sft INTO emp, sft FROM pg_temp.trading_fixture(4) f;
   a := emp[1]; b := emp[2]; c := emp[3];
   a1 := sft[1]; b1 := sft[2]; c1 := sft[3]; b2 := sft[4];
 
-  -- Fixture: all four confirmed (S4); the fourth moves to B. Triggers are off for the setup only.
+  -- B holds two shifts: the fourth moves to B. Triggers are off for the setup only.
   SET LOCAL session_replication_role = replica;
-  UPDATE public.shifts SET lifecycle_status = 'Published', assignment_status = 'assigned',
-         assignment_outcome = 'confirmed', trading_status = 'NoTrade'
-   WHERE id = ANY (sft);
   UPDATE public.shifts SET assigned_employee_id = b WHERE id = b2;
   SET LOCAL session_replication_role = origin;
 
@@ -108,5 +101,6 @@ BEGIN
     res := res || 'giveaway REFUSED';
   END;
 
-  RAISE EXCEPTION '%', res;
+  RAISE NOTICE '%', res;
 END $$;
+ROLLBACK;

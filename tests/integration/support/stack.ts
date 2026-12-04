@@ -104,12 +104,22 @@ export function psql(container: string, sql: string): string[][] {
  * raised (the SQL harnesses report through RAISE NOTICE). Throws on error.
  */
 export function sqlFileNotices(container: string, path: string): string[] {
+    return sqlFilesNotices(container, [path]);
+}
+
+/**
+ * Run several SQL files in ONE psql session, in order, and return the NOTICE
+ * lines. For a harness that needs a session-scoped fixture first (a `pg_temp`
+ * function, e.g. supabase/tests/trading_fixture.sql). Throws on error.
+ */
+export function sqlFilesNotices(container: string, paths: readonly string[]): string[] {
+    const input = paths.map((p) => readFileSync(resolve(REPO_ROOT, p), 'utf8')).join('\n');
     const res = spawnSync(
         'docker',
         ['exec', '-i', container, 'psql', '-U', 'postgres', '-d', 'postgres', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', '-'],
-        { input: readFileSync(resolve(REPO_ROOT, path), 'utf8'), encoding: 'utf8' },
+        { input, encoding: 'utf8' },
     );
-    if (res.status !== 0) throw new Error(`${path} failed (exit ${res.status}): ${res.stderr}`);
+    if (res.status !== 0) throw new Error(`${paths.join(' + ')} failed (exit ${res.status}): ${res.stderr}`);
     return res.stderr.split('\n')
         .map((l) => /NOTICE:\s{2}(.*)$/.exec(l)?.[1])
         .filter((l): l is string => l !== undefined);
