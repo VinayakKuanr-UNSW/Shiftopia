@@ -39,10 +39,12 @@ export type {
 } from './swap-engine/types';
 
 /**
- * UI Compatibility Helper: Get all registered V8 rules
+ * UI Compatibility Helper: the V8 rules a panel that cannot see the governing
+ * rule set may list. Opt-in kinds are left out: listed, they would read as
+ * checked and passing for a set that never enables them.
  */
 export function getRegisteredRules() {
-    return Object.values(V8_RULE_METADATA);
+    return Object.values(V8_RULE_METADATA).filter(r => !r.optIn);
 }
 
 /**

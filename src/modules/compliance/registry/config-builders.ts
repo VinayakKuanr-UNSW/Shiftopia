@@ -13,7 +13,7 @@
  */
 
 import type { ShapeConfig } from '../shape/types';
-import type { V8Config } from '../v8/types';
+import type { V8Config, V8ExtendedParams, V8ExtendedRuleId } from '../v8/types';
 import type { RuleTier } from './types';
 import {
     type ComplianceDecisionLayer,
@@ -161,6 +161,26 @@ export function shapeConfigFromRuleSet(input: ComplianceRuleSet | null | undefin
     };
 }
 
+const EXTENDED_RULE_IDS: readonly V8ExtendedRuleId[] = [
+    'V8_OVERTIME_CAP',
+    'V8_WEEKLY_REST',
+    'V8_CONTINUOUS_CONTRACT',
+    'V8_NIGHT_MEAL_BREAK',
+    'V8_WEEKEND_DAYS_CAP',
+    'V8_ROSTER_CHANGE_NOTICE',
+    'V8_CONSECUTIVE_DAYS',
+];
+
+/** Each Phase 4 kind's params when the set enables it; null when it does not. */
+function extendedParamsOf(ruleSet: ComplianceRuleSet): V8ExtendedParams {
+    const out: Record<string, unknown> = {};
+    for (const id of EXTENDED_RULE_IDS) {
+        const entry = requireRuleEntry(ruleSet, id);
+        out[id] = entry.enabled ? { ...entry.params } : null;
+    }
+    return out as V8ExtendedParams;
+}
+
 export function v8ConfigFromRuleSet(input: ComplianceRuleSet | null | undefined): V8Config {
     const ruleSet = checkedRuleSet(input, 'V8');
     const restGap = paramsOrDisabled(ruleSet, 'V8_MIN_REST_GAP', { min_minutes: 0, agreement_min_minutes: 0, multi_hire_min_minutes: 0 });
@@ -221,6 +241,7 @@ export function v8ConfigFromRuleSet(input: ComplianceRuleSet | null | undefined)
         ft_days_off_pair_length_days: ftDaysOff.pair_length_days,
         ft_days_off_min_window_days: ftDaysOff.min_observable_window_days,
         ft_max_shifts_per_day: ftOnePerDay.max_shifts,
+        extended: extendedParamsOf(ruleSet),
         citations: citationsOf(ruleSet),
         citationVariants: citationVariantsOf(ruleSet),
         enabledRules: enabledRulesOf(ruleSet),

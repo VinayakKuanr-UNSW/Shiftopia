@@ -25,6 +25,10 @@ import { employmentTargetRule } from './rules/employment-target';
 import { leaveConflictRule } from './rules/leave-conflict';
 import { ftDaysOffRule } from './rules/ft-days-off';
 import { ftOneShiftPerDayRule } from './rules/ft-one-shift-per-day';
+import { overtimeCapRule } from './rules/overtime-cap';
+import { weeklyRestRule, continuousContractRule } from './rules/weekly-rest';
+import { nightMealBreakRule } from './rules/night-meal-break';
+import { weekendDaysCapRule, rosterChangeNoticeRule, consecutiveDaysByBasisRule } from './rules/bcec-rules';
 
 /**
  * MOVED OUT — shift-shape rules (2026-08-15)
@@ -71,6 +75,15 @@ const ACTIVE_RULES: V8RuleEvaluator[] = [
     ftDaysOffRule,           // clause 35.1(e) — paired-days-off half
     studentVisaRule,
     ordinaryHoursAvgRule,
+
+    // 5. Phase 4 kinds: silent unless the rule set enables them (config.extended).
+    nightMealBreakRule,      // VN Art 109
+    rosterChangeNoticeRule,  // BCEC cl 4.8 — only when the caller gives proposedAt
+    overtimeCapRule,         // VN Art 107
+    weeklyRestRule,          // VN Art 111, HK s 17
+    continuousContractRule,  // HK First Schedule para 2A (WARNING)
+    weekendDaysCapRule,      // BCEC cl 4.13
+    consecutiveDaysByBasisRule, // BCEC cl 4.1(2), 4.3(6), 4A(2)
 ];
 
 export class V8Engine {

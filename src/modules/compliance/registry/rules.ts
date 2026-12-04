@@ -1,7 +1,7 @@
 /**
  * Compliance Rule Registry — the table.
  *
- * 38 rules: 15 shape, 23 labour. See `./types.ts` for why this exists and which
+ * 45 rules: 15 shape, 30 labour. See `./types.ts` for why this exists and which
  * fields are machine-verified.
  *
  * REGISTERED AS IMPLEMENTED, NOT AS PROPOSED. Several rules diverge from the
@@ -596,5 +596,112 @@ export const RULE_REGISTRY: Readonly<Record<string, RuleSpec>> = Object.freeze({
         engines: { shape: false, v8: false, solver: 'HC-4 (FT)', db: true },
         description:
             'A full-time employee works at most one shift per day; split shifts are not permitted.',
+    },
+    // =========================================================================
+    // PHASE 4 — rule kinds for other countries and for BCEC v2.
+    // Each is generic: the numbers come from the rule set, the citation from
+    // the set's row. docs/architecture/compliance-phase-4-law-sources.md lists
+    // the article behind every seeded number.
+    // =========================================================================
+
+    V8_OVERTIME_CAP: {
+        id: 'V8_OVERTIME_CAP',
+        optIn: true,
+        name: 'Overtime Cap',
+        tier: 'BLOCKING',
+        layer: 'LABOUR',
+        category: 'LEGAL',
+        employment: 'ALL',
+        authority: { source: 'statute', clauses: [], instrument: 'Vietnam Labour Code 2019 (Art 105, 107)' },
+        engines: { shape: false, v8: true, solver: null },
+        description:
+            'Minutes past the normal day or week are overtime. Overtime needs the employee\'s consent ' +
+            'and stays within the daily, calendar-month and calendar-year caps.',
+    },
+
+    V8_WEEKLY_REST: {
+        id: 'V8_WEEKLY_REST',
+        optIn: true,
+        name: 'Weekly Rest',
+        tier: 'BLOCKING',
+        layer: 'LABOUR',
+        category: 'LEGAL',
+        employment: 'ALL',
+        authority: { source: 'statute', clauses: [], instrument: 'Vietnam Labour Code 2019 Art 111; HK Employment Ordinance s 17' },
+        engines: { shape: false, v8: true, solver: null },
+        description:
+            'Every week (or every 7-day period) holds an unbroken rest of at least the set\'s minimum.',
+    },
+
+    V8_CONTINUOUS_CONTRACT: {
+        id: 'V8_CONTINUOUS_CONTRACT',
+        optIn: true,
+        name: 'Continuous Contract Status',
+        tier: 'WARNING',
+        layer: 'LABOUR',
+        category: 'CONTRACT',
+        employment: 'ALL',
+        authority: { source: 'statute', clauses: [], instrument: 'HK Employment Ordinance, First Schedule para 2A (468 rule)' },
+        engines: { shape: false, v8: true, solver: null },
+        description:
+            'Warns when a change makes a week start or stop counting toward continuous-contract status ' +
+            '(17h in the week, or 68h over it and the 3 weeks before).',
+    },
+
+    V8_NIGHT_MEAL_BREAK: {
+        id: 'V8_NIGHT_MEAL_BREAK',
+        optIn: true,
+        name: 'Night Meal Break',
+        tier: 'BLOCKING',
+        layer: 'LABOUR',
+        category: 'TIME',
+        employment: 'ALL',
+        authority: { source: 'statute', clauses: [], instrument: 'Vietnam Labour Code 2019 Art 106, 109' },
+        engines: { shape: false, v8: true, solver: null },
+        description: 'A long shift worked mostly at night includes the longer night break.',
+    },
+
+    V8_WEEKEND_DAYS_CAP: {
+        id: 'V8_WEEKEND_DAYS_CAP',
+        optIn: true,
+        name: 'Weekend Days Cap',
+        tier: 'BLOCKING',
+        layer: 'LABOUR',
+        category: 'TIME',
+        employment: 'ALL',
+        authority: eba('BCEC cl 4.13'),
+        engines: { shape: false, v8: true, solver: null },
+        description:
+            'Weekend days worked in the twelve-month period stay within the cap unless the employee chooses to work more.',
+    },
+
+    V8_ROSTER_CHANGE_NOTICE: {
+        id: 'V8_ROSTER_CHANGE_NOTICE',
+        optIn: true,
+        name: 'Roster Change Notice',
+        tier: 'BLOCKING',
+        layer: 'LABOUR',
+        category: 'TIME',
+        employment: 'ALL',
+        authority: eba('BCEC cl 4.8'),
+        engines: { shape: false, v8: true, solver: null },
+        description:
+            'A manager\'s change to someone\'s roster gives the notice their employment basis requires, ' +
+            'unless they agree to less or it is an emergency.',
+    },
+
+    V8_CONSECUTIVE_DAYS: {
+        id: 'V8_CONSECUTIVE_DAYS',
+        optIn: true,
+        name: 'Consecutive Days by Basis',
+        tier: 'BLOCKING',
+        layer: 'LABOUR',
+        category: 'TIME',
+        employment: ['FT', 'FPT', 'CASUAL'],
+        authority: eba('BCEC cl 4.1(2)', 'BCEC cl 4.3(6)', 'BCEC cl 4A(2)'),
+        engines: { shape: false, v8: true, solver: null },
+        description:
+            'Full-time staff work at most the week\'s cap of days; flexible part-time and casual staff ' +
+            'at most the consecutive-day cap, extendable by agreement within limits.',
     },
 });
