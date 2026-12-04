@@ -56,10 +56,10 @@ import {
     assertShapeForShiftId,
     resetSecurityRoleCache,
 } from '@/modules/rosters/api/shift-shape-gate';
-import { runHardValidation } from '@/modules/compliance';
+import { runHardValidation } from '../../prevalidation';
 import { evaluateShiftShape } from '@/modules/compliance/shape';
 import { runV8Orchestrator } from '@/modules/compliance/v8';
-import { buildSkeletonInput } from '@/modules/planning/unified/compliance/input-builder';
+import { buildSkeletonInput } from '../../context/input-builder';
 import { ComplianceError } from '@/platform/supabase/rpc/errors';
 
 function ruleSummary(hits: Array<{ rule_id: string; blocking: boolean; status: string }>) {

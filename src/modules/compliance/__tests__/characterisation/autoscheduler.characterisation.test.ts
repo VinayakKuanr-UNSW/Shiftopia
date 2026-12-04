@@ -56,7 +56,7 @@ vi.mock('@/platform/supabase/client', () => ({
 import { complianceEvaluator } from '@/modules/scheduling/validation/engine/compliance-evaluator';
 import { scenarioLoader } from '@/modules/scheduling/validation/engine/scenario-loader';
 import { v8ConfigFromLoadings } from '@/modules/compliance/v8/swap-engine/constraint-engine';
-import { clearEmployeeContextCache } from '@/modules/compliance/employee-context';
+import { clearEmployeeContextCache } from '@/modules/compliance';
 import { ICC_SYDNEY_EA_LOADINGS } from '@/modules/rosters/domain/projections/utils/cost/loadings';
 import type { CandidateShift, EmployeeInfo, SimulatedRoster } from '@/modules/scheduling/validation/types';
 

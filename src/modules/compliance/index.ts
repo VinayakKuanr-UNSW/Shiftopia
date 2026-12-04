@@ -92,22 +92,13 @@ export type {
 export { clearEmployeeContextCache, loadEmployeeComplianceProfile } from './context';
 export type { ComplianceEmployeeProfile } from './context';
 
-// ── Legacy Engine Exports (pruned in Phase 1 Step 8 once callers migrate) ─────
-export type {
-    RosterShift,
-    ConstraintViolation,
-} from './v8';
-
+// ── Phase 1 UI / History-Window Compatibility Helpers ─────────────────────────
+// Retained for ComplianceTabContent (legacy 23-rule accordion inside
+// BidComplianceModal), useComplianceRunner, and ±28-day shift-window fetches.
+// Removed in Phase 2 once BidComplianceModal / ComplianceTabContent retire.
 export {
     getScenarioWindow,
     getRegisteredRules,
     runRule,
-    assignmentEvaluator,
     assignmentResultToComplianceResults,
-    swapEvaluator,
-    runSwapGuards,
 } from './v8';
-
-export {
-    runHardValidation,
-} from './prevalidation';

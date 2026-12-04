@@ -24,14 +24,10 @@ const ALLOWED_SPECIFIERS = new Set([
 ]);
 
 /**
- * Temporary Phase 1 migration allow-list. Must shrink each commit in Step 5
- * and be completely empty (`[]`) before Phase 1 completes.
+ * Phase 1 migration allow-list — completely empty now that all callers import
+ * strictly through `@/modules/compliance` or `@/modules/compliance/ui`.
  */
-const LEGACY_DEEP_IMPORT_ALLOWLIST: readonly string[] = [
-    'src/modules/planning/unified/__tests__/compliance/builders.test.ts',
-    'src/modules/planning/unified/compliance/input-builder.ts',
-    'src/modules/rosters/services/compliance.service.ts',
-];
+const LEGACY_DEEP_IMPORT_ALLOWLIST: readonly string[] = [];
 
 function walkTsFiles(dir: string): string[] {
     const out: string[] = [];

@@ -30,9 +30,6 @@ export * from './api/shifts.commands';
 export type { Shift } from './api/shifts.api';
 export { shiftsApi } from './api/shifts.api';
 
-// Services
-export * from './services/compliance.service';
-
 // State Management
 export * from './state/useEnhancedRosters';
 

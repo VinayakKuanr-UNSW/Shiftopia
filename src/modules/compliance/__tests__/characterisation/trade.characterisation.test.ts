@@ -123,8 +123,7 @@ vi.mock('@/modules/rosters/api/shifts.api', () => ({
 }));
 
 import { swapsApi } from '@/modules/planning/swapping/api/swaps.api';
-import { SwapGuardError } from '@/modules/compliance';
-import { clearEmployeeContextCache } from '@/modules/compliance/employee-context';
+import { clearEmployeeContextCache, SwapGuardError } from '@/modules/compliance';
 
 function makeShiftRow(id: string, shiftDate: string, start: string, end: string, over: Record<string, unknown> = {}) {
     return {

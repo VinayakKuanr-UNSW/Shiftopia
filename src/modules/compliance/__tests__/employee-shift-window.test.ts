@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const rpc = vi.fn();
 vi.mock('@/platform/supabase/client', () => ({ supabase: { rpc: (...a: unknown[]) => rpc(...a) } }));
 
-import { fetchEmployeeShiftsV2 } from '../employee-context';
+import { fetchEmployeeShiftsV2 } from '../context/employee-context';
 
 /**
  * The swap, bid and assign modals load an employee's history through this one

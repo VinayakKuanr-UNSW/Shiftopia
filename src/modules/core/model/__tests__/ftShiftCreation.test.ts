@@ -22,7 +22,7 @@ import {
     targetEmploymentTypeOptions,
     targetAfterGroupChange,
 } from '@/modules/core/model/employment.types';
-import { runHardValidation } from '@/modules/compliance';
+import { checkCompliance } from '@/modules/compliance';
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf-8');
 const stripComments = (code: string) =>
@@ -117,34 +117,67 @@ describe('one full-time shift per person per day (cl 39.1)', () => {
             { shift_id: 'morning', shift_date: '2099-03-10', start_time: '08:00', end_time: '12:00' },
         ],
     };
-    const rules = (r: ReturnType<typeof runHardValidation>) => r.errors.map(e => e.rule);
+    const checkHard = (over: {
+        shift_date?: string;
+        start_time?: string;
+        target_employment_type: 'FT' | 'PT' | 'Casual';
+        shift_id?: string;
+    }) => {
+        const verdict = checkCompliance.sync({
+            stage: 'create',
+            hardValidation: {
+                currentTime: base.current_time,
+                shiftId: over.shift_id,
+            },
+            changes: [{
+                employeeId: base.employee_id,
+                gains: [{
+                    id: over.shift_id,
+                    shiftDate: over.shift_date ?? base.shift_date,
+                    startTime: over.start_time ?? base.start_time,
+                    endTime: base.end_time,
+                    targetEmploymentType: over.target_employment_type,
+                }],
+                loses: [],
+                prefetched: {
+                    existingShifts: base.existing_shifts.map(s => ({
+                        id: s.shift_id,
+                        shiftDate: s.shift_date,
+                        startTime: s.start_time,
+                        endTime: s.end_time,
+                    })),
+                },
+            }],
+        });
+        return (verdict.raw?.hardValidation?.errors ?? []).map(e => e.rule);
+    };
 
     it('refuses a second shift on an FT day, even with no overlap', () => {
-        expect(rules(runHardValidation({ ...base, target_employment_type: 'FT' })))
+        expect(checkHard({ target_employment_type: 'FT' }))
             .toEqual(['FT_ONE_SHIFT_PER_DAY']);
     });
 
     it('does not apply to part-time or casual — split shifts are theirs', () => {
-        expect(rules(runHardValidation({ ...base, target_employment_type: 'PT' }))).toEqual([]);
-        expect(rules(runHardValidation({ ...base, target_employment_type: 'Casual' }))).toEqual([]);
+        expect(checkHard({ target_employment_type: 'PT' })).toEqual([]);
+        expect(checkHard({ target_employment_type: 'Casual' })).toEqual([]);
     });
 
     it('does not count the shift being edited against itself', () => {
-        expect(rules(runHardValidation({
-            ...base, target_employment_type: 'FT', shift_id: 'morning',
-        }))).toEqual([]);
+        expect(checkHard({
+            target_employment_type: 'FT', shift_id: 'morning',
+        })).toEqual([]);
     });
 
     it('says nothing extra when the shifts already overlap', () => {
-        expect(rules(runHardValidation({
-            ...base, start_time: '10:00', target_employment_type: 'FT',
-        }))).toEqual(['NO_OVERLAP']);
+        expect(checkHard({
+            start_time: '10:00', target_employment_type: 'FT',
+        })).toEqual(['NO_OVERLAP']);
     });
 
     it('allows the first shift of the day', () => {
-        expect(rules(runHardValidation({
-            ...base, shift_date: '2099-03-11', target_employment_type: 'FT',
-        }))).toEqual([]);
+        expect(checkHard({
+            shift_date: '2099-03-11', target_employment_type: 'FT',
+        })).toEqual([]);
     });
 });
 

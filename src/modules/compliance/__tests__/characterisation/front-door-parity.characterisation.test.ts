@@ -126,17 +126,17 @@ vi.mock('@/modules/availability/api/availability-view.api', () => ({
 
 import {
     checkCompliance,
+    clearEmployeeContextCache,
     resetComplianceSecurityRoleCache,
     STAGE_POLICY,
     SwapGuardError,
 } from '@/modules/compliance';
-import { clearEmployeeContextCache } from '@/modules/compliance/employee-context';
 import { evaluateShapeForRow, resetSecurityRoleCache } from '@/modules/rosters/api/shift-shape-gate';
 import { evaluateTemplateShiftShape } from '@/modules/templates/model/templateShape';
 import { complianceEvaluator } from '@/modules/scheduling/validation/engine/compliance-evaluator';
 import { v8ConfigFromLoadings } from '@/modules/compliance/v8/swap-engine/constraint-engine';
 import { ICC_SYDNEY_EA_LOADINGS } from '@/modules/rosters/domain/projections/utils/cost/loadings';
-import { validateCompliance } from '@/modules/rosters/services/compliance.service';
+import { validateCompliance } from '../../engines/server';
 
 function makeEmp(id: string, over: Partial<EmpDb> = {}): EmpDb {
     return {

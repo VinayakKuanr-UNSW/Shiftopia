@@ -15,7 +15,7 @@ vi.mock('@/platform/supabase/client', () => ({
     },
 }));
 
-import { validateCompliance, complianceService, mapEbaRowsToComplianceResult } from '../compliance.service';
+import { validateCompliance, complianceService, mapEbaRowsToComplianceResult } from '../server';
 
 const EMP = '11111111-1111-4111-8111-111111111111';
 const FUTURE = '2099-11-20';

@@ -103,7 +103,7 @@ vi.mock('@/modules/rosters/api/shifts.queries', () => ({
 }));
 
 import { shiftsCommands } from '@/modules/rosters/api/shifts.commands';
-import { validateCompliance } from '@/modules/rosters/services/compliance.service';
+import { validateCompliance } from '../../engines/server';
 import { resetSecurityRoleCache } from '@/modules/rosters/api/shift-shape-gate';
 import { ComplianceError, ComplianceUnavailableError } from '@/platform/supabase/rpc/errors';
 import type { Shift } from '@/modules/rosters/domain/shift.entity';

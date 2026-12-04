@@ -85,7 +85,7 @@ vi.mock('@/modules/availability/api/availability-view.api', () => ({
 }));
 
 import { executeAssignShift } from '@/modules/rosters/domain/commands/assignShift.command';
-import { clearEmployeeContextCache } from '@/modules/compliance/employee-context';
+import { clearEmployeeContextCache } from '@/modules/compliance';
 import { resetSecurityRoleCache } from '@/modules/rosters/api/shift-shape-gate';
 
 function defaultShift(over: Record<string, unknown> = {}) {

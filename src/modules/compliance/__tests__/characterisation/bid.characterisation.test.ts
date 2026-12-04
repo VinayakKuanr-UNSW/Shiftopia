@@ -68,9 +68,9 @@ vi.mock('@/modules/availability/api/availability.api', () => ({
 }));
 
 import { useBidsCompliancePanel } from '@/modules/planning/bidding/ui/views/OpenBidsView/index';
-import { clearEmployeeContextCache } from '@/modules/compliance/employee-context';
-import { assignmentEvaluator } from '@/modules/compliance';
-import { validateCompliance } from '@/modules/rosters/services/compliance.service';
+import { clearEmployeeContextCache } from '@/modules/compliance';
+import { assignmentEvaluator } from '../../v8';
+import { validateCompliance } from '../../engines/server';
 
 function makeBidShift(over: Record<string, unknown> = {}) {
     return {

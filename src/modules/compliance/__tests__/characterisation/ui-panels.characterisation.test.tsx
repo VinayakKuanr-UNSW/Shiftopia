@@ -142,7 +142,7 @@ import { useBidsCompliancePanel } from '@/modules/planning/bidding/ui/views/Open
 import { ManagerComplianceApprovalModal } from '@/modules/planning/swapping/ui/components/ManagerComplianceApprovalModal';
 import { ComplianceTabContent } from '@/modules/rosters/ui/components/ComplianceTabContent';
 import { CompliancePanel } from '@/modules/compliance/ui/CompliancePanel';
-import { clearEmployeeContextCache } from '@/modules/compliance/employee-context';
+import { clearEmployeeContextCache } from '@/modules/compliance';
 import type { ComplianceCheckInput, ComplianceResult } from '@/modules/compliance';
 
 function wrapQuery(node: React.ReactNode) {

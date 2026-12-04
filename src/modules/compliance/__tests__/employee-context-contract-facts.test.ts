@@ -17,7 +17,7 @@ vi.mock('@/platform/supabase/client', () => ({
     },
 }));
 
-import { fetchV8EmployeeContext, clearEmployeeContextCache } from '../employee-context';
+import { fetchV8EmployeeContext, clearEmployeeContextCache } from '../context/employee-context';
 
 function makeBuilder(rows: any) {
     const result = Promise.resolve({ data: rows, error: null });

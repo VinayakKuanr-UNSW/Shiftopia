@@ -1,14 +1,10 @@
 /**
- * useCompliancePanel — Shared hook for V8 compliance evaluation.
- *
- * Accepts either `buildRequest` (the Phase 1 front-door path through
- * `checkCompliance`) or legacy `buildInputs` (kept during Step 5 migration).
+ * useCompliancePanel — Shared hook for compliance evaluation via `checkCompliance`.
  */
 
 import { useState, useCallback, useRef } from 'react';
 import { checkCompliance } from '../api/checkCompliance';
 import type { CheckRequest } from '../api/types';
-import { runV8Orchestrator } from '@/modules/compliance/v8';
 import type { V8OrchestratorResult } from '@/modules/compliance/v8/orchestrator/types';
 import { classifyBuckets, getV8BucketSummary } from './bucket-map';
 import type { BucketMap, BucketSummary } from './bucket-map';
@@ -28,10 +24,8 @@ export interface PanelResult {
 }
 
 interface UseCompliancePanelOptions {
-    /** Phase 1 front-door builder — preferred. */
-    buildRequest?: () => Promise<CheckRequest>;
-    /** Legacy V8 orchestrator input builder — retired after Step 5 migration. */
-    buildInputs?: () => Promise<[any] | [any, any]>;
+    /** Front-door request builder dispatched through `checkCompliance`. */
+    buildRequest: () => Promise<CheckRequest>;
     stage?: 'DRAFT' | 'PUBLISH';
 }
 
@@ -101,33 +95,19 @@ export function useCompliancePanel(opts: UseCompliancePanelOptions): UseComplian
         setWarningsAcknowledged(false);
 
         try {
-            if (opts.buildRequest) {
-                const request = await opts.buildRequest();
-                const verdict = await checkCompliance({
-                    ...request,
-                    v8StageOverride: request.v8StageOverride ?? stage,
-                });
-                const v8Map = verdict.raw?.v8 ?? {};
-                const empIds = request.changes.map(c => c.employeeId);
-                const rawResult = v8Map[empIds[0]] ?? Object.values(v8Map)[0];
-                const rawResultB = empIds.length >= 2 ? v8Map[empIds[1]] : undefined;
-                if (!rawResult) {
-                    throw new Error('V8 compliance check returned no result');
-                }
-                setResult(buildPanelResultFromV8(rawResult, rawResultB));
-            } else if (opts.buildInputs) {
-                const inputs = await opts.buildInputs();
-                if (inputs.length === 2) {
-                    const rawResult  = runV8Orchestrator(inputs[0], { stage });
-                    const rawResultB = runV8Orchestrator(inputs[1], { stage });
-                    setResult(buildPanelResultFromV8(rawResult, rawResultB));
-                } else {
-                    const rawResult = runV8Orchestrator(inputs[0], { stage });
-                    setResult(buildPanelResultFromV8(rawResult));
-                }
-            } else {
-                throw new Error('useCompliancePanel requires buildRequest or buildInputs');
+            const request = await opts.buildRequest();
+            const verdict = await checkCompliance({
+                ...request,
+                v8StageOverride: request.v8StageOverride ?? stage,
+            });
+            const v8Map = verdict.raw?.v8 ?? {};
+            const empIds = request.changes.map(c => c.employeeId);
+            const rawResult = v8Map[empIds[0]] ?? Object.values(v8Map)[0];
+            const rawResultB = empIds.length >= 2 ? v8Map[empIds[1]] : undefined;
+            if (!rawResult) {
+                throw new Error('V8 compliance check returned no result');
             }
+            setResult(buildPanelResultFromV8(rawResult, rawResultB));
             setStatus('results');
         } catch (e: unknown) {
             const msg = e instanceof Error ? e.message : 'V8 compliance check failed';
