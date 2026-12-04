@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { runV8ComplexBridge } from '../v2-to-v8';
 import type { V8OrchestratorInput, V8OrchestratorShift } from '../../orchestrator/types';
+import { ICC_V8_CONFIG } from '@/modules/compliance/testing';
 
 /**
  * The adapter must carry `contracts` through to the engine.
@@ -45,6 +46,7 @@ function shift(over: Partial<V8OrchestratorShift> = {}): V8OrchestratorShift {
 function input(shiftId = 's1'): V8OrchestratorInput {
     return {
         employee_id: 'e1',
+        config: ICC_V8_CONFIG,
         candidate_changes: { add_shifts: [{ id: shiftId }] },
         employee_context: {
             employee_id: 'e1',

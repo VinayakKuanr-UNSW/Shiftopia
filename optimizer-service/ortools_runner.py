@@ -40,17 +40,6 @@ from model_builder import (
     OptimizerConstraints,
     SolverParameters,
     StrategyInput,
-    FT_MIN_ORDINARY_DAY_MINUTES,
-    PT_MIN_ENGAGEMENT_MINUTES,
-    FPT_MIN_ENGAGEMENT_MINUTES,
-    FPT_TRAINING_MIN_ENGAGEMENT_MINUTES,
-    FPT_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES,
-    CASUAL_MIN_ENGAGEMENT_MINUTES,
-    CASUAL_TRAINING_MIN_ENGAGEMENT_MINUTES,
-    CASUAL_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES,
-    CASUAL_EVENT_SECURITY_MIN_ENGAGEMENT_MINUTES,
-    PUBLIC_HOLIDAY_MIN_ENGAGEMENT_MINUTES,
-    MAX_DAILY_MINUTES,
     net_shift_minutes,
     existing_blocks_proposal,
     override_blocks_shift,
@@ -228,7 +217,7 @@ class EmployeeReq(BaseModel):
     level: int = 0
     is_flexible: bool = False
     is_student: bool = False
-    visa_limit: int = 2880
+    visa_limit: Optional[int] = Field(None, ge=0)  # None ⇒ compliance_policy.student_visa_max_minutes
     contract_weekly_minutes: int = 2280
     # ICC EBA cl 35.x(a) / 12.2(b) — the DECLARED ordinary-hours work cycle.
     # MUST be declared here and not only on the dataclass: pydantic silently
@@ -276,12 +265,39 @@ class PricingPolicyReq(BaseModel):
     overtime_first_hours: float = Field(3.0, ge=0, le=12)
     overtime_first_multiplier: float = Field(1.5, ge=1, le=5)
     overtime_after_multiplier: float = Field(2.0, ge=1, le=5)
-    ordinary_daily_cap_hours: float = Field(12.0, gt=0, le=24)
-    security_ordinary_cap_hours: float = Field(12.0, gt=0, le=24)
+
+
+class CompliancePolicyReq(BaseModel):
+    """The organization's compliance rule set, as the solver reads it (see
+    model_builder.CompliancePolicy, which owns the meaning and the ICC defaults
+    this repeats). None of it is pay: pricing_policy carries the card."""
+    multi_hire_min_rest_minutes: int = Field(480, ge=0, le=1440)
+    ord_avg_cycle_weeks: int = Field(4, ge=1, le=52)
+    ord_avg_weekly_limit_hours: float = Field(38.0, gt=0, le=168)
+    security_ord_avg_cycle_weeks: int = Field(8, ge=1, le=52)
+    security_ord_avg_weekly_limit_hours: float = Field(42.0, gt=0, le=168)
+    max_daily_minutes: int = Field(720, gt=0, le=1440)
+    security_max_daily_minutes: int = Field(720, gt=0, le=1440)
+    max_shift_minutes: int = Field(720, gt=0, le=1440)
+    security_max_shift_minutes: int = Field(720, gt=0, le=1440)
+    split_shift_spread_minutes: int = Field(720, gt=0, le=1440)
+    casual_security_spread_minutes: int = Field(720, gt=0, le=1440)
+    casual_security_min_engagement_minutes: int = Field(180, ge=0, le=720)
+    casual_max_daily_engagements: int = Field(2, ge=1, le=10)
+    split_shift_max_gap_minutes: int = Field(180, ge=0, le=1440)
+    daily_meal_break_threshold_minutes: int = Field(300, ge=0, le=1440)
+    daily_meal_break_min_minutes: int = Field(30, ge=0, le=240)
+    ft_min_day_minutes: int = Field(456, ge=0, le=1440)
     min_engagement_minutes: int = Field(180, ge=0, le=720)
     min_engagement_sunday_minutes: int = Field(240, ge=0, le=720)
-    min_engagement_public_holiday_minutes: int = Field(240, ge=0, le=720)
     min_engagement_training_minutes: int = Field(120, ge=0, le=720)
+    min_engagement_public_holiday_minutes: int = Field(240, ge=0, le=720)
+    max_workdays_in_window: int = Field(20, ge=1, le=366)
+    workdays_window_days: int = Field(28, ge=1, le=366)
+    max_consecutive_days_flexi_pt: int = Field(10, ge=1, le=366)
+    student_visa_max_minutes: int = Field(2880, ge=0, le=40320)
+    student_visa_window_days: int = Field(14, ge=1, le=366)
+    casual_event_security_min_engagement_minutes: int = Field(240, ge=0, le=720)
 
 
 class ConstraintsReq(BaseModel):
@@ -309,6 +325,9 @@ class ConstraintsReq(BaseModel):
     scheduler_mode: Optional[str] = None
     # The organization's rate card (see PricingPolicyReq). None = ICC defaults.
     pricing_policy: Optional[PricingPolicyReq] = None
+    # The organization's compliance rule set (see CompliancePolicyReq). None =
+    # ICC Sydney EA 2025, the one ICC default left outside the seed.
+    compliance_policy: Optional[CompliancePolicyReq] = None
 
 
 class StrategyReq(BaseModel):
@@ -710,17 +729,17 @@ def _explain_eligibility(
     """
     reasons: list[str] = []
 
-    # Layer 1 (Mode Isolation) — mirrors `employee_eligible` using the card's policy.
-    policy = c.pricing_policy
+    # Layer 1 (Mode Isolation) — mirrors `employee_eligible` using the compliance policy.
+    policy = c.compliance_policy
     if c.scheduler_mode == 'FT_STANDARD':
         if emp.employment_type != 'FT' or emp.is_flexible or emp.is_security_role:
             reasons.append('MODE_MISMATCH')
         if shift.target_employment_type not in (None, 'FT') or shift.target_requires_flexible:
             reasons.append('EMPLOYMENT_TARGET')
         net_mins = net_shift_minutes(shift, is_security=False)
-        if net_mins < FT_MIN_ORDINARY_DAY_MINUTES:
+        if net_mins < policy.ft_min_day_minutes:
             reasons.append('FT_MIN_DAILY_HOURS')
-        elif net_mins > policy.daily_cap_minutes(False):
+        elif net_mins > policy.shift_ceiling_minutes(False):
             reasons.append('MAX_DAILY_HOURS')
     elif c.scheduler_mode == 'FT_SECURITY':
         if emp.employment_type != 'FT' or emp.is_flexible or not emp.is_security_role:
@@ -728,9 +747,9 @@ def _explain_eligibility(
         if shift.target_employment_type not in (None, 'FT') or shift.target_requires_flexible:
             reasons.append('EMPLOYMENT_TARGET')
         paid_mins = net_shift_minutes(shift, is_security=True)
-        if paid_mins < FT_MIN_ORDINARY_DAY_MINUTES:
+        if paid_mins < policy.ft_min_day_minutes:
             reasons.append('FT_MIN_DAILY_HOURS')
-        elif paid_mins > policy.daily_cap_minutes(True):
+        elif paid_mins > policy.shift_ceiling_minutes(True):
             reasons.append('MAX_DAILY_HOURS')
     elif c.scheduler_mode == 'PT':
         if emp.employment_type != 'PT' or emp.is_flexible:
@@ -743,7 +762,7 @@ def _explain_eligibility(
         )
         if worked_mins < min_req:
             reasons.append('MIN_ENGAGEMENT')
-        elif worked_mins > policy.daily_cap_minutes(emp.is_security_role):
+        elif worked_mins > policy.shift_ceiling_minutes(emp.is_security_role):
             reasons.append('MAX_DAILY_HOURS')
     elif c.scheduler_mode == 'FPT':
         if emp.employment_type != 'PT' or not emp.is_flexible:
@@ -762,7 +781,7 @@ def _explain_eligibility(
         )
         if worked_mins < min_req:
             reasons.append('MIN_ENGAGEMENT')
-        elif worked_mins > policy.daily_cap_minutes(emp.is_security_role):
+        elif worked_mins > policy.shift_ceiling_minutes(emp.is_security_role):
             reasons.append('MAX_DAILY_HOURS')
     elif c.scheduler_mode == 'CASUAL':
         if emp.employment_type != 'Casual':
@@ -779,7 +798,7 @@ def _explain_eligibility(
         )
         if worked_mins < min_req:
             reasons.append('MIN_ENGAGEMENT')
-        elif worked_mins > policy.daily_cap_minutes(emp.is_security_role):
+        elif worked_mins > policy.shift_ceiling_minutes(emp.is_security_role):
             reasons.append('MAX_DAILY_HOURS')
 
     # Calendar-day unavailability
@@ -804,6 +823,7 @@ def _explain_eligibility(
         c.min_rest_minutes,
         emp=emp,
         scheduler_mode=c.scheduler_mode,
+        policy=c.compliance_policy,
     ):
         if not c.relax_constraints:
             reasons.append('REST_GAP')

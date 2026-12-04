@@ -278,6 +278,7 @@ const EmployeeBidsPage: React.FC = () => {
                 id: s.id,
                 role: s.roles?.name || 'Unknown',
                 organization: (s as any).organizations?.name || 'ICC Sydney',
+                organizationId: (s as any).organization_id ?? null,
                 department: s.departments?.name || 'Unknown',
                 subDepartment: s.sub_departments?.name || 'General',
                 subDepartmentId: (s as any).sub_department_id ?? null,

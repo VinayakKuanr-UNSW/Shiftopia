@@ -21,6 +21,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ICC_SEED } from '@/modules/compliance/testing';
 
 // The organization's published rate cards (Phase 4): ICC Sydney's.
 vi.mock('@/modules/payroll/data/ebaRates.read.api', async () => (await import('./fixtures/iccRateCards')).iccRateCardsModule);
@@ -56,9 +57,6 @@ vi.mock('@/modules/rosters/services/fairnessLedger.service', () => ({
 
 import {
     AutoSchedulerController,
-    PT_MIN_ENGAGEMENT_MINUTES,
-    PT_PH_MIN_ENGAGEMENT_MINUTES,
-    PT_MAX_DAILY_NET_MINUTES,
     baselineWeeklyContractMinutes,
     resolvePtWeeklyContractMinutes,
     isPtEmployee,
@@ -111,10 +109,7 @@ function ptShift(id: string, date: string, over: Partial<ShiftMeta> = {}): Shift
 }
 
 describe('PT Layer 1 predicates & contract baselines', () => {
-    it('pins the EBA cl 12.3(e), cl 35.2(e), cl 56.2 constants', () => {
-        expect(PT_MIN_ENGAGEMENT_MINUTES).toBe(180);
-        expect(PT_PH_MIN_ENGAGEMENT_MINUTES).toBe(240);
-        expect(PT_MAX_DAILY_NET_MINUTES).toBe(720);
+    it('pins the part-time contract baseline', () => {
         expect(baselineWeeklyContractMinutes('PT')).toBe(1200);
     });
 
@@ -195,7 +190,7 @@ describe('AutoSchedulerController.run({ mode: "PT" })', () => {
             },
         });
 
-        const result = await controller.run({
+        const result = await controller.run({ ruleSet: ICC_SEED,
             shifts: [s1, s2, sFt],
             employees: [p1, p2, ft, cas],
             mode: 'PT',
@@ -239,7 +234,7 @@ describe('AutoSchedulerController.run({ mode: "PT" })', () => {
             unassigned_shift_ids: [],
         });
 
-        const resLawful = await controller.run({
+        const resLawful = await controller.run({ ruleSet: ICC_SEED,
             shifts: [sAm, sPm],
             employees: [emp],
             mode: 'PT',
@@ -270,7 +265,7 @@ describe('AutoSchedulerController.run({ mode: "PT" })', () => {
                 unassigned_shift_ids: ['s_late'],
             });
 
-        const resUnlawful = await controller.run({
+        const resUnlawful = await controller.run({ ruleSet: ICC_SEED,
             shifts: [sTooEarly, sTooLate],
             employees: [emp],
             mode: 'PT',
@@ -305,7 +300,7 @@ describe('AutoSchedulerController.run({ mode: "PT" })', () => {
                 unassigned_shift_ids: ['s_m2'],
             });
 
-        const res = await controller.run({
+        const res = await controller.run({ ruleSet: ICC_SEED,
             shifts: [s1, s2],
             employees: [emp],
             mode: 'PT',
@@ -329,7 +324,7 @@ describe('AutoSchedulerController.run({ mode: "PT" })', () => {
             start_time: '09:00', end_time: '12:00',
         }); // 3.0h PH (King's Birthday) -> fails cl 56.2 (needs 4h)
 
-        const res = await controller.run({
+        const res = await controller.run({ ruleSet: ICC_SEED,
             shifts: [sOk, sShort, sPhShort],
             employees: [emp],
             mode: 'PT',
@@ -345,7 +340,7 @@ describe('AutoSchedulerController.run({ mode: "PT" })', () => {
 
 describe('Shape & V8 Compliance Parity for Standard PT and Event Security PT', () => {
     const evalShape = (shift: ShiftFacts) =>
-        checkCompliance.sync({ stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
+        checkCompliance.sync({ ruleSet: ICC_SEED, stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
 
     it('evaluates shift shape bounds: flat 3h min (no 2h training), 4h PH, 12h daily cap', () => {
         // Plain PT (isFlexible: false): 3.0h is valid, 2.0h training is NOT valid
@@ -439,7 +434,7 @@ describe('Shape & V8 Compliance Parity for Standard PT and Event Security PT', (
         }));
 
         for (const emp of profiles) {
-            const res = checkCompliance.sync({
+            const res = checkCompliance.sync({ ruleSet: ICC_SEED,
                 stage: 'autoschedule_commit',
                 changes: [{
                     employeeId: emp.id,

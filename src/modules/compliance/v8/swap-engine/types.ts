@@ -2,7 +2,7 @@
  * V8 Compliance Engine — Swap Engine Types
  */
 
-import { V8Shift, ContractRecordV2, QualificationV2 } from '../types';
+import { V8Shift, ContractRecordV2, QualificationV2, V8Config } from '../types';
 
 export type RosterShift = V8Shift;
 
@@ -83,10 +83,12 @@ export interface SwapPartyInput {
 export interface SwapEvaluationInput {
     partyA:  SwapPartyInput;
     partyB:  SwapPartyInput;
-    config?: SolverConfig;
+    config:  SolverConfig;
 }
 
 export interface SolverConfig {
+    /** The V8 rule config built from the organization's rule set. The optional fields below override it. */
+    v8Config:                  V8Config;
     max_daily_hours?:          number;
     /** Security daily ordinary cap (hours) from pay_rate_card_loadings.security_ordinary_cap_hours. */
     security_max_daily_hours?: number;
@@ -109,6 +111,8 @@ export interface ConstraintViolation {
     status:        'pass' | 'fail' | 'warning';
     summary:       string;
     details:       string;
+    /** The rule set's citation for this rule, when it has one. */
+    citation?:     string;
     blocking:      boolean;
     calculation?:  Record<string, any>;
 }

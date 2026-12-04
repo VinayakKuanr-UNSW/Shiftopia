@@ -22,8 +22,10 @@ import {
     buildSkeletonInput,
     buildSwapInputs,
     fetchComplianceAvailability,
+    fetchComplianceRuleSet,
     fetchEmployeeShiftsV2,
     fetchV8EmployeeContext,
+    getCachedComplianceRuleSet,
     resetComplianceSecurityRoleCache,
     resolveShiftIsSecurity,
     resolveShiftJurisdiction,
@@ -37,7 +39,9 @@ import {
     SwapGuardError,
     swapEvaluator,
 } from '../v8';
-import type { V8ContractType, V8Hit } from '../v8/types';
+import type { V8Config, V8ContractType, V8Hit } from '../v8/types';
+import { shapeConfigFromRuleSet, v8ConfigFromRuleSet } from '../registry/config-builders';
+import { RuleSetError, type ComplianceRuleSet } from '../registry/param-schemas';
 import type {
     V8AvailabilityData,
     V8EmployeeContext,
@@ -220,20 +224,91 @@ function thresholdsToShapeConfig(thresholds?: ComplianceThresholds): Partial<Sha
 }
 
 function thresholdsToSolverConfig(
+    v8Config: V8Config,
     thresholds?: ComplianceThresholds,
     actionType?: SolverConfig['action_type'],
-): SolverConfig | undefined {
-    const cfg: SolverConfig = {};
+): SolverConfig {
+    const cfg: SolverConfig = { v8Config };
     if (thresholds?.ordinaryDailyCapHours != null) cfg.max_daily_hours = thresholds.ordinaryDailyCapHours;
     if (thresholds?.securityOrdinaryCapHours != null) cfg.security_max_daily_hours = thresholds.securityOrdinaryCapHours;
     if (thresholds?.restGapHours != null) cfg.rest_gap_hours = thresholds.restGapHours;
+    else if (thresholds?.restGapAgreement) cfg.rest_gap_hours = v8Config.agreement_rest_gap_minutes / 60;
     if (thresholds?.averagingCycleWeeks != null) cfg.averaging_cycle_weeks = thresholds.averagingCycleWeeks;
     if (thresholds?.studentVisaEnforcement != null) cfg.student_visa_enforcement = thresholds.studentVisaEnforcement;
     if (thresholds?.publicHolidayDates != null) cfg.public_holiday_dates = thresholds.publicHolidayDates;
     if (thresholds?.candidateIsTraining != null) cfg.candidate_is_training = thresholds.candidateIsTraining;
     if (thresholds?.enforceFtDaysOff != null) cfg.enforce_ft_days_off = thresholds.enforceFtDaysOff;
     if (actionType) cfg.action_type = actionType;
-    return Object.keys(cfg).length > 0 ? cfg : undefined;
+    return cfg;
+}
+
+// =============================================================================
+// RULE SET → ENGINE CONFIGS
+// =============================================================================
+
+interface EngineConfigs {
+    shape: ShapeConfig;
+    v8: V8Config;
+    ruleSetCode: string;
+}
+
+/** The organization and date whose rule set governs this request. */
+function ruleSetLookup(request: CheckRequest): { organizationId: string | null; onDate: string | null } {
+    // A trade preview can carry a placeholder shift with no organization, so
+    // take the first shift that names one.
+    const shifts = request.changes.flatMap(c => (c.givenShift ? [...c.gains, c.givenShift] : c.gains));
+    const owned = shifts.find(s => s.organizationId);
+    return {
+        organizationId: request.organizationId ?? owned?.organizationId ?? null,
+        onDate: (owned ?? shifts[0])?.shiftDate || null,
+    };
+}
+
+function buildEngineConfigs(ruleSet: ComplianceRuleSet, thresholds?: ComplianceThresholds): EngineConfigs {
+    return {
+        shape: Object.assign({}, shapeConfigFromRuleSet(ruleSet), thresholdsToShapeConfig(thresholds)),
+        v8: v8ConfigFromRuleSet(ruleSet),
+        ruleSetCode: ruleSet.code,
+    };
+}
+
+function missingRuleSetError(organizationId: string | null, onDate: string | null): RuleSetError {
+    return new RuleSetError(
+        organizationId
+            ? `No compliance rule set loaded for organization ${organizationId}${onDate ? ` on ${onDate}` : ''}`
+            : 'Cannot resolve a compliance rule set: neither the request nor its shift names an organization',
+    );
+}
+
+/** Sync callers read the loader's cache; they cannot wait for the RPC. */
+function engineConfigsSync(request: CheckRequest): EngineConfigs {
+    const { organizationId, onDate } = ruleSetLookup(request);
+    const ruleSet = request.ruleSet ?? getCachedComplianceRuleSet(organizationId, onDate);
+    if (!ruleSet) throw missingRuleSetError(organizationId, onDate);
+    return buildEngineConfigs(ruleSet, request.thresholds);
+}
+
+async function engineConfigsAsync(request: CheckRequest): Promise<EngineConfigs> {
+    const { organizationId, onDate } = ruleSetLookup(request);
+    const ruleSet = request.ruleSet ?? (await fetchComplianceRuleSet(organizationId, onDate));
+    return buildEngineConfigs(ruleSet, request.thresholds);
+}
+
+/**
+ * A request whose rule set cannot be resolved is not checked. It is never
+ * checked against another organization's numbers instead.
+ */
+function ruleSetUnchecked(request: CheckRequest, engine: ComplianceEngineId, err: unknown): Verdict {
+    const message = err instanceof Error ? err.message : String(err);
+    const perEmployee: Record<string, VerdictStatus> = {};
+    for (const change of request.changes) {
+        if (change.employeeId) perEmployee[change.employeeId] = 'UNCHECKED';
+    }
+    return { status: 'UNCHECKED', hits: [], perEmployee, engine, ruleSetError: message };
+}
+
+function withRuleSetCode(verdict: Verdict, configs: EngineConfigs): Verdict {
+    return { ...verdict, ruleSetCode: configs.ruleSetCode };
 }
 
 function v8HitsToVerdictHits(hits: V8Hit[], employeeId?: string): VerdictHit[] {
@@ -243,6 +318,7 @@ function v8HitsToVerdictHits(hits: V8Hit[], employeeId?: string): VerdictHit[] {
         tier: h.status === 'BLOCKING' || h.blocking ? 'BLOCKING' : 'WARNING',
         message: h.summary,
         details: h.details,
+        ...(h.citation ? { citation: h.citation } : {}),
         employeeId,
         shiftIds: h.affected_shifts ?? [],
         calculation: h.calculation,
@@ -256,6 +332,7 @@ function shapeHitsToVerdictHits(hits: ShapeHit[], shiftId?: string): VerdictHit[
         tier: h.blocking ? 'BLOCKING' : 'WARNING',
         message: h.summary,
         details: h.details,
+        ...(h.citation ? { citation: h.citation } : {}),
         shiftIds: shiftId ? [shiftId] : [],
         field: h.field,
         fix: h.fix,
@@ -304,7 +381,12 @@ function buildShapeInput(shift: ShiftFacts, resolvedIsSecurity: boolean, resolve
 // ENGINE RUNNERS (SYNC)
 // =============================================================================
 
-function runShapePathSync(request: CheckRequest, isSecurity: boolean, jurisdiction?: string): Verdict {
+function runShapePathSync(
+    request: CheckRequest,
+    configs: EngineConfigs,
+    isSecurity: boolean,
+    jurisdiction?: string,
+): Verdict {
     const policy = STAGE_POLICY[request.stage];
     const change = request.changes[0];
     const shift = change?.gains[0];
@@ -312,8 +394,7 @@ function runShapePathSync(request: CheckRequest, isSecurity: boolean, jurisdicti
         return { status: 'PASS', hits: [], perEmployee: {}, engine: 'shape' };
     }
 
-    const shapeCfg = thresholdsToShapeConfig(request.thresholds);
-    const shapeResult = evaluateShiftShape(buildShapeInput(shift, isSecurity, jurisdiction), shapeCfg);
+    const shapeResult = evaluateShiftShape(buildShapeInput(shift, isSecurity, jurisdiction), configs.shape);
     const hits: VerdictHit[] = shapeHitsToVerdictHits(shapeResult.hits, shift.id);
 
     let hardValidation: HardValidationResult | undefined;
@@ -370,7 +451,11 @@ function runShapePathSync(request: CheckRequest, isSecurity: boolean, jurisdicti
             `synth-${shift.roleId ?? 'role'}-${shift.startTime}-${shift.endTime}`,
         );
         const skeletonResult = runV8Orchestrator(
-            buildSkeletonInput({ candidateShift, stage: request.v8StageOverride ?? policy.v8Stage ?? 'DRAFT' }),
+            buildSkeletonInput({
+                candidateShift,
+                stage: request.v8StageOverride ?? policy.v8Stage ?? 'DRAFT',
+                config: configs.v8,
+            }),
         );
         v8Raw = { skeleton: skeletonResult };
         hits.push(...v8HitsToVerdictHits(skeletonResult.hits, 'skeleton'));
@@ -394,10 +479,10 @@ function runShapePathSync(request: CheckRequest, isSecurity: boolean, jurisdicti
     };
 }
 
-function runSwapEngineSync(request: CheckRequest): Verdict {
+function runSwapEngineSync(request: CheckRequest, configs: EngineConfigs): Verdict {
     const policy = STAGE_POLICY[request.stage];
     const actionType = request.actionTypeOverride ?? policy.swapActionType ?? 'assign';
-    const solverConfig = thresholdsToSolverConfig(request.thresholds, actionType);
+    const solverConfig = thresholdsToSolverConfig(configs.v8, request.thresholds, actionType);
 
     if (request.changes.length === 2 && actionType === 'swap') {
         const [changeA, changeB] = request.changes;
@@ -443,7 +528,7 @@ function runSwapEngineSync(request: CheckRequest): Verdict {
         const solverResult: SolverResult = swapEvaluator.evaluate({
             partyA: makeParty(changeA, shiftAGiven, 'Requester'),
             partyB: makeParty(changeB, shiftBGiven, 'Offerer'),
-            ...(solverConfig ? { config: solverConfig } : {}),
+            config: solverConfig,
         });
 
         return solverResultToVerdict(solverResult, [changeA.employeeId, changeB.employeeId]);
@@ -488,7 +573,7 @@ function runSwapEngineSync(request: CheckRequest): Verdict {
         current_shifts: currentShifts,
         candidate_shift: candidate,
         action_type: singleAction,
-        ...(solverConfig ? { config: solverConfig } : {}),
+        config: solverConfig,
         ...(employeeContext ? { employee_context: employeeContext } : {}),
     });
 
@@ -504,6 +589,7 @@ function solverResultToVerdict(solverResult: SolverResult, employeeIds: string[]
             tier: v.blocking ? 'BLOCKING' : 'WARNING',
             message: v.summary,
             details: v.details,
+            ...(v.citation ? { citation: v.citation } : {}),
             employeeId: v.employee_id,
             employeeName: v.employee_name,
             shiftIds: [],
@@ -517,6 +603,7 @@ function solverResultToVerdict(solverResult: SolverResult, employeeIds: string[]
             tier: 'WARNING',
             message: w.summary,
             details: w.details,
+            ...(w.citation ? { citation: w.citation } : {}),
             employeeId: w.employee_id,
             employeeName: w.employee_name,
             shiftIds: [],
@@ -541,6 +628,7 @@ function solverResultToVerdict(solverResult: SolverResult, employeeIds: string[]
 
 function runV8PathSync(
     request: CheckRequest,
+    configs: EngineConfigs,
     resolved: Array<{
         change: ProposedChange;
         employeeContext: V8EmployeeContext;
@@ -571,6 +659,7 @@ function runV8PathSync(
             partyBExistingShifts: b.existingShifts,
             partyBShift,
             stage,
+            config: configs.v8,
         });
 
         const resA = runV8Orchestrator(inputA, { stage });
@@ -599,6 +688,7 @@ function runV8PathSync(
                         existingShifts: item.existingShifts,
                         candidateShift,
                         stage,
+                        config: configs.v8,
                     })
                     : buildAssignInput({
                         employeeId: item.change.employeeId,
@@ -609,6 +699,7 @@ function runV8PathSync(
                         operationType: opType,
                         availabilityData: item.availabilityData,
                         removeShiftIds: item.change.loses,
+                        config: configs.v8,
                     });
 
             const res = runV8Orchestrator(input, { stage });
@@ -705,6 +796,26 @@ async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
     const policy = STAGE_POLICY[request.stage];
     const engine: ComplianceEngineId = request.engineOverride ?? policy.engine;
 
+    // The server engine resolves the rule set itself, in the database.
+    if (engine === 'server') {
+        return runServerPath(request);
+    }
+
+    let configs: EngineConfigs;
+    try {
+        configs = await engineConfigsAsync(request);
+    } catch (err) {
+        return ruleSetUnchecked(request, engine, err);
+    }
+    return withRuleSetCode(await runClientEngine(request, engine, policy, configs), configs);
+}
+
+async function runClientEngine(
+    request: CheckRequest,
+    engine: ComplianceEngineId,
+    policy: (typeof STAGE_POLICY)[keyof typeof STAGE_POLICY],
+    configs: EngineConfigs,
+): Promise<Verdict> {
     if (engine === 'shape') {
         const shift = request.changes[0]?.gains[0];
         if (!shift) {
@@ -722,11 +833,7 @@ async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
             }),
         ]);
 
-        return runShapePathSync(request, isSecurity, jurisdiction);
-    }
-
-    if (engine === 'server') {
-        return runServerPath(request);
+        return runShapePathSync(request, configs, isSecurity, jurisdiction);
     }
 
     if (engine === 'swap-engine') {
@@ -791,7 +898,7 @@ async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
                         },
                     },
                 ],
-            });
+            }, configs);
         }
 
         // Single-party swap-engine (AutoScheduler / BidComplianceModal / useComplianceRunner)
@@ -802,7 +909,7 @@ async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
         const needsCtx = !change.prefetched?.employeeContext && !change.prefetched?.employeeProfile;
         const needsHistory = !change.prefetched?.existingShifts;
         if (!needsCtx && !needsHistory) {
-            return runSwapEngineSync(request);
+            return runSwapEngineSync(request, configs);
         }
         const windowDays = request.historyWindowDays ?? policy.historyWindowDays ?? 28;
         const centerDate = change.gains[0]?.shiftDate ?? '';
@@ -824,7 +931,7 @@ async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
                     },
                 },
             ],
-        });
+        }, configs);
     }
 
     // Default: V8 orchestrator
@@ -877,7 +984,7 @@ async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
         }),
     );
 
-    return runV8PathSync(request, resolved);
+    return runV8PathSync(request, configs, resolved);
 }
 
 // =============================================================================
@@ -887,6 +994,21 @@ async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
 function _checkComplianceSync(request: CheckRequest): Verdict {
     const policy = STAGE_POLICY[request.stage];
     const engine: ComplianceEngineId = request.engineOverride ?? policy.engine;
+
+    if (engine === 'server') {
+        throw new Error(`checkCompliance.sync cannot run server stage "${request.stage}" synchronously; await checkCompliance() instead.`);
+    }
+
+    let configs: EngineConfigs;
+    try {
+        configs = engineConfigsSync(request);
+    } catch (err) {
+        return ruleSetUnchecked(request, engine, err);
+    }
+    return withRuleSetCode(runClientEngineSync(request, engine, configs), configs);
+}
+
+function runClientEngineSync(request: CheckRequest, engine: ComplianceEngineId, configs: EngineConfigs): Verdict {
 
     if (engine === 'shape') {
         const shift = request.changes[0]?.gains[0];
@@ -902,11 +1024,11 @@ function _checkComplianceSync(request: CheckRequest): Verdict {
         const jurisdiction =
             shift.jurisdiction ??
             (shift.organizationId ? getOrganizationJurisdiction(shift.organizationId) : undefined);
-        return runShapePathSync(request, isSecurity, jurisdiction);
+        return runShapePathSync(request, configs, isSecurity, jurisdiction);
     }
 
     if (engine === 'swap-engine') {
-        return runSwapEngineSync(request);
+        return runSwapEngineSync(request, configs);
     }
 
     if (engine === 'v8') {
@@ -931,10 +1053,10 @@ function _checkComplianceSync(request: CheckRequest): Verdict {
                 availabilityData: change.prefetched?.availabilityData,
             };
         });
-        return runV8PathSync(request, resolved);
+        return runV8PathSync(request, configs, resolved);
     }
 
-    throw new Error(`checkCompliance.sync cannot run server stage "${request.stage}" synchronously; await checkCompliance() instead.`);
+    throw new Error(`checkCompliance.sync has no engine "${engine}"`);
 }
 
 export type CheckComplianceFn = ((request: CheckRequest) => Promise<Verdict>) & {

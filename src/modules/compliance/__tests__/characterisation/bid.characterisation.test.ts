@@ -70,6 +70,7 @@ vi.mock('@/modules/availability/api/availability.api', () => ({
 import { useBidsCompliancePanel } from '@/modules/planning/bidding/ui/views/OpenBidsView/index';
 import { clearEmployeeContextCache } from '@/modules/compliance';
 import { assignmentEvaluator } from '../../v8';
+import { ICC_V8_CONFIG, seedIccRuleSet } from '@/modules/compliance/testing';
 import { validateCompliance } from '../../engines/server';
 
 function makeBidShift(over: Record<string, unknown> = {}) {
@@ -95,6 +96,7 @@ function makeBid(employeeId: string) {
 describe('characterisation: bidding compliance (OpenBidsView + BidComplianceModal)', () => {
     beforeEach(() => {
         clearEmployeeContextCache();
+        seedIccRuleSet([IDS.ORG]);
         h.existingShifts = [];
         h.profileRow = { id: IDS.EMP_A, employment_type: 'casual' };
         h.contractRows = [
@@ -226,6 +228,7 @@ describe('characterisation: bidding compliance (OpenBidsView + BidComplianceModa
                 unpaid_break_minutes: 0,
             },
             action_type: 'bid',
+            config: { v8Config: ICC_V8_CONFIG },
         });
         expect(solver.feasible).toBe(false);
         expect(solver.violations.map(v => v.constraint_id)).toContain('V8_MIN_REST_GAP');

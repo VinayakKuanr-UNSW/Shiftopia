@@ -23,6 +23,7 @@ import {
     targetAfterGroupChange,
 } from '@/modules/core/model/employment.types';
 import { checkCompliance } from '@/modules/compliance';
+import { ICC_SEED } from '@/modules/compliance/testing';
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf-8');
 const stripComments = (code: string) =>
@@ -125,6 +126,7 @@ describe('one full-time shift per person per day (cl 39.1)', () => {
     }) => {
         const verdict = checkCompliance.sync({
             stage: 'create',
+            ruleSet: ICC_SEED,
             hardValidation: {
                 currentTime: base.current_time,
                 shiftId: over.shift_id,

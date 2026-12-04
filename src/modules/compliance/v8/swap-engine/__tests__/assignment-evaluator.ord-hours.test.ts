@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { assignmentEvaluator } from '../assignment-evaluator';
+import { ICC_V8_CONFIG } from '@/modules/compliance/testing';
 import type { RosterShift } from '../types';
 
 /**
@@ -50,6 +51,7 @@ const hasOrdHours = (
         current_shifts,
         candidate_shift,
         action_type: 'assign',
+        config: { v8Config: ICC_V8_CONFIG },
         employee_context: ctx,
     });
     return res.violations.some(v => v.constraint_id === 'V8_ORD_HOURS_AVG');

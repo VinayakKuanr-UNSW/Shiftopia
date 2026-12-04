@@ -1,78 +1,123 @@
 import { describe, it, expect } from 'vitest';
 import { readMigrationFile } from '@/test/migrations';
-import { DEFAULT_SHAPE_CONFIG } from '../types';
-import { requiredMinEngagementMinutes } from '../evaluate';
+import { requiredMinEngagementMinutes as requiredMinEngagementWith } from '../evaluate';
+import { ICC_SHAPE_CONFIG } from '@/modules/compliance/testing';
+
+// The engines take the organization's rule set; these tests are about ICC's.
+const requiredMinEngagementMinutes = (input: Parameters<typeof requiredMinEngagementWith>[0]) =>
+    requiredMinEngagementWith(input, ICC_SHAPE_CONFIG);
 
 /**
  * The database backstop must never be STRICTER than the shape layer.
  *
- * `shifts` carries CHECK constraints mirroring the shape rules, so a write that
- * bypasses the client gates — psql, a SECURITY DEFINER RPC, a future code path
- * that forgets to call them — still cannot mint a flagrantly unlawful shift.
- * Phase 4b found the shape rules had ONE caller and every other creation path
- * wrote unchecked; moving the gate reduced the number of doors without removing
- * the class of defect.
+ * `shifts` and `template_shifts` carry a row-level guard mirroring the shape
+ * rules, so a write that bypasses the client gates — psql, a SECURITY DEFINER
+ * RPC, a future code path that forgets to call them — still cannot mint a
+ * flagrantly unlawful shift. It began as CHECK constraints; compliance Phase 2
+ * moved them into `fn_shift_shape_guard` so the numbers come from the
+ * organization's rule set, which a CHECK cannot read.
  *
- * The direction of the inequality is the entire design. A CHECK sees one row:
- * it cannot resolve a role name (so it cannot tell whether Schedule 3 makes the
- * meal break PAID) and it cannot know whether a date is a public holiday. Where
- * it cannot see, it must ACCEPT — because a backstop that rejects a shift the
- * application considers lawful is not a safety net, it is an outage whose only
- * workaround is to stop using the application.
+ * The direction of the inequality is the entire design. The guard sees one row:
+ * it does not resolve a role (so it cannot tell whether Schedule 3 makes the
+ * meal break PAID) and it does not read the calendar. Where it cannot see, it
+ * must ACCEPT — a backstop that rejects a shift the application considers lawful
+ * is not a safety net, it is an outage.
  *
- * This reads the migration and pins its numbers to the config the application
- * uses, in the same way `solver-threshold-parity.test.ts` pins the CP-SAT model.
- * A shared constants file cannot cross either boundary; reading the other side's
- * source can.
+ * This reads the migration and pins its formulas to the config the application
+ * uses. A shared constants file cannot cross the TS/SQL boundary; reading the
+ * other side's source can. The migration's dry run proves the same against the
+ * database: one probe per parameter flips under a synthetic set.
  */
 
-const MIGRATION = '20260818231137_shift_shape_check_backstop.sql';
+const MIGRATION = '20261204160000_shift_shape_guard_reads_rule_set.sql';
 const raw = readMigrationFile(MIGRATION);
 
 /**
- * The migration with `--` comments stripped.
- *
- * Assertions about what the SQL does must not be satisfiable by prose ABOUT
- * what it does. A sibling test in `baselineTemplateQuery.test.ts` was written
- * without this and passed against a comment describing the very bug it was
- * meant to catch — the file documents the rules it deliberately omits, so a
- * naive match would find them named and conclude they were carried.
+ * The migration with `--` comments stripped, so an assertion about what the
+ * SQL does cannot be satisfied by prose ABOUT what it does.
  */
 const sql = raw.replace(/--.*$/gm, '');
 
-/** The meal-break window predicate that replaced the meal-break CHECK, comments stripped. */
-const breakWindowSql = readMigrationFile('20261025102855_shift_break_window.sql').replace(/--.*$/gm, '');
-
-/** The integer a named constraint compares against. */
-function constraintBody(name: string): string {
-    const m = new RegExp(`ADD CONSTRAINT ${name}\\s+CHECK \\(([\\s\\S]*?)\\)\\s*\\n\\s*NOT VALID`).exec(sql);
+function functionBody(name: string): string {
+    const m = new RegExp(`CREATE (?:OR REPLACE )?FUNCTION public\\.${name}\\(([\\s\\S]*?)\\n\\$function\\$;`).exec(sql);
     expect(m, `${name} is not defined in ${MIGRATION}`).not.toBeNull();
     return m![1];
 }
 
-describe('the database backstop agrees with the shape layer', () => {
-    it('uses the same 12-hour net maximum', () => {
-        expect(constraintBody('shifts_shape_max_duration'))
-            .toContain(`<= ${DEFAULT_SHAPE_CONFIG.max_shift_minutes}`);
+const guard = functionBody('fn_shift_shape_guard');
+const breakWindow = functionBody('shift_break_window_breach');
+
+/** `internal.compliance_rule_param_int(<set>, 'RULE', 'key')` appears in `body`. */
+const reads = (body: string, ruleId: string, key: string) =>
+    new RegExp(`compliance_rule_param_int\\(\\w+, '${ruleId}', '${key}'\\)`).test(body);
+
+describe('the shape backstop reads the rule set', () => {
+    it('drops every ICC-valued CHECK and keeps the two platform invariants', () => {
+        for (const name of [
+            'shifts_shape_ft_min_day', 'shifts_shape_max_duration', 'shifts_shape_min_engagement_floor',
+            'shifts_shape_pt_min_engagement', 'shifts_shape_rest_pause', 'shifts_shape_rest_pause_increment',
+            'shifts_shape_break_window', 'template_shifts_break_window', 'template_shifts_rest_pause_increment',
+        ]) {
+            expect(sql).toContain(`DROP CONSTRAINT ${name}`);
+        }
+        expect(sql).not.toContain('DROP CONSTRAINT shifts_shape_valid_range');
+        expect(sql).not.toContain('DROP CONSTRAINT shifts_shape_break_within_shift');
     });
 
-    it('uses the same full-time 7.6h floor', () => {
-        expect(constraintBody('shifts_shape_ft_min_day'))
-            .toContain(`>= ${DEFAULT_SHAPE_CONFIG.ft_min_ordinary_day_minutes}`);
+    it('resolves the set for the row, never a default', () => {
+        expect(guard).toContain('internal.compliance_rule_set_for(v_org, v_date)');
+        expect(guard).toMatch(/v_org\s*:= NEW\.organization_id/);
+        expect(guard).toMatch(/v_date := NEW\.shift_date/);
     });
 
-    it('uses cl 12.3(e)’s flat three hours for plain part-time', () => {
+    it('carries no ICC number', () => {
+        // `/ 60.0` converts minutes to hours for a message; it is not a limit.
+        const limits = (body: string) => body.replace(/\/ 60\.0\b/g, '');
+        for (const literal of [720, 456, 240, 480, 180, 120, 300, 60, 30]) {
+            expect(limits(guard), `fn_shift_shape_guard still says ${literal}`).not.toMatch(new RegExp(`\\b${literal}\\b`));
+            expect(limits(breakWindow), `shift_break_window_breach still says ${literal}`).not.toMatch(new RegExp(`\\b${literal}\\b`));
+        }
+    });
+
+    it('reads the full-time floor, the rest pauses and their increment', () => {
+        expect(reads(guard, 'SHAPE_FT_MIN_DAY', 'min_minutes')).toBe(true);
+        expect(reads(guard, 'SHAPE_REST_PAUSE_1', 'threshold_minutes')).toBe(true);
+        expect(reads(guard, 'SHAPE_REST_PAUSE_1', 'duration_minutes')).toBe(true);
+        expect(reads(guard, 'SHAPE_REST_PAUSE_2', 'threshold_minutes')).toBe(true);
+        expect(reads(guard, 'SHAPE_REST_PAUSE_2', 'total_duration_minutes')).toBe(true);
+        expect(reads(guard, 'SHAPE_REST_PAUSE_INCREMENT', 'increment_minutes')).toBe(true);
+    });
+
+    it('reads the meal-break threshold, length and increment', () => {
+        expect(reads(breakWindow, 'SHAPE_MEAL_BREAK', 'threshold_minutes')).toBe(true);
+        expect(reads(breakWindow, 'SHAPE_MEAL_BREAK', 'min_minutes')).toBe(true);
+        expect(reads(breakWindow, 'SHAPE_BREAK_WINDOW', 'increment_minutes')).toBe(true);
+    });
+
+    it('carries plain part-time exactly, from the standard minimum', () => {
         // The one engagement tier that needs neither the calendar nor the
         // training flag, so it can be carried exactly rather than loosely.
         const { requiredMins } = requiredMinEngagementMinutes({ target: 'PT', isFlexible: false });
-        expect(requiredMins).toBe(180);
-        expect(constraintBody('shifts_shape_pt_min_engagement')).toContain(`>= ${requiredMins}`);
+        expect(requiredMins).toBe(ICC_SHAPE_CONFIG.min_engagement_minutes);
+        expect(guard).toMatch(/v_limit := internal\.compliance_rule_param_int\(v_rules, 'SHAPE_MIN_ENGAGEMENT', 'standard_minutes'\);\s*IF NEW\.target_employment_type = 'PT'/);
+    });
+});
+
+describe('the backstop stays loose exactly where it cannot see', () => {
+    it('caps duration at the longer of the two maxima, being role-blind', () => {
+        expect(guard).toMatch(/GREATEST\(internal\.compliance_rule_param_int\(v_rules, 'SHAPE_MAX_DURATION', 'max_minutes'\),\s*internal\.compliance_rule_param_int\(v_rules, 'SHAPE_MAX_DURATION', 'security_max_minutes'\)\)/);
     });
 
-    it('floors every non-full-time shift at the shortest tier in cl 12', () => {
-        // The absolute floor must equal the SMALLEST value the tier function
-        // can return, or the constraint is stricter than the agreement on the
-        // one case the concession exists for.
+    it('floors every non-full-time shift at the shortest minimum the set allows', () => {
+        // The floor must equal the SMALLEST value the tier function can return,
+        // or the guard is stricter than the agreement on the one case the
+        // concession exists for.
+        for (const [rule, key] of [
+            ['SHAPE_MIN_ENGAGEMENT', 'standard_minutes'], ['SHAPE_MIN_ENGAGEMENT', 'sunday_minutes'],
+            ['SHAPE_MIN_ENGAGEMENT', 'training_minutes'], ['SHAPE_MIN_ENGAGEMENT_PH', 'min_minutes'],
+        ]) {
+            expect(guard).toMatch(new RegExp(`LEAST\\([\\s\\S]*?'${rule}', '${key}'[\\s\\S]*?\\);`));
+        }
         const tiers = [
             requiredMinEngagementMinutes({ target: 'Casual' }).requiredMins,
             requiredMinEngagementMinutes({ target: 'Casual', isTraining: true }).requiredMins,
@@ -80,50 +125,53 @@ describe('the database backstop agrees with the shape layer', () => {
             requiredMinEngagementMinutes({ target: 'Casual', isPublicHoliday: true }).requiredMins,
             requiredMinEngagementMinutes({ target: 'PT', isFlexible: true, isTraining: true }).requiredMins,
         ];
-        expect(constraintBody('shifts_shape_min_engagement_floor'))
-            .toContain(`>= ${Math.min(...tiers)}`);
+        expect(Math.min(
+            ICC_SHAPE_CONFIG.min_engagement_minutes, ICC_SHAPE_CONFIG.min_engagement_sunday_minutes,
+            ICC_SHAPE_CONFIG.min_engagement_training_minutes, ICC_SHAPE_CONFIG.public_holiday_min_engagement_minutes,
+        )).toBe(Math.min(...tiers));
     });
 
-    it('uses the same cl 36.1 threshold and 30–60 range for the meal-break window', () => {
-        // The window predicate replaced `shifts_shape_meal_break` (dropped in the
-        // break-window migration), so the meal-break numbers are pinned there.
-        expect(breakWindowSql).toContain(`> ${DEFAULT_SHAPE_CONFIG.meal_break_threshold_minutes}`);
-        expect(breakWindowSql).toContain(
-            `NOT BETWEEN ${DEFAULT_SHAPE_CONFIG.meal_break_min_minutes} AND ${DEFAULT_SHAPE_CONFIG.meal_break_max_minutes}`,
-        );
-        expect(breakWindowSql).toContain('DROP CONSTRAINT shifts_shape_meal_break');
+    it('allows the longer of the two meal-break ceilings', () => {
+        expect(breakWindow).toMatch(/GREATEST\(internal\.compliance_rule_param_int\(p_rules, 'SHAPE_MEAL_BREAK_CEILING', 'max_minutes'\),\s*internal\.compliance_rule_param_int\(p_rules, 'SHAPE_MEAL_BREAK_CEILING', 'ft_security_max_minutes'\)\)/);
     });
 
-    it('uses the same cl 37 rest-pause thresholds', () => {
-        const body = constraintBody('shifts_shape_rest_pause');
-        expect(body).toContain(`< ${DEFAULT_SHAPE_CONFIG.rest_pause_1_threshold_minutes}`);
-        expect(body).toContain(`>= ${DEFAULT_SHAPE_CONFIG.rest_pause_2_threshold_minutes}`);
-        expect(body).toContain(`THEN ${DEFAULT_SHAPE_CONFIG.rest_pause_minutes * 2}`);
-        expect(body).toContain(`ELSE ${DEFAULT_SHAPE_CONFIG.rest_pause_minutes}`);
-    });
-});
-
-describe('the backstop stays loose exactly where it cannot see', () => {
     it('accepts an unpaid total of 0 against any meal-break window', () => {
         // The app deducts the window, or nothing for Security, whose meal break
-        // is paid. A row cannot resolve a role name, so requiring the deduction
-        // would reject every lawful Security shift.
-        expect(breakWindowSql).toMatch(/NOT IN \(\s*0,/);
+        // is paid. The guard does not resolve the role, so requiring the
+        // deduction would reject every lawful Security shift.
+        expect(breakWindow).toMatch(/NOT IN \(\s*0,/);
     });
 
-    it('does not attempt the public-holiday minimum', () => {
-        // cl 56.2 needs a calendar that lives in a JS library, not a table.
-        // Carrying it here would mean guessing, and a guess in this direction
-        // rejects lawful shifts.
-        expect(sql).not.toMatch(/ADD CONSTRAINT \S*public_holiday/);
-        expect(sql).not.toContain('>= 240');
+    it('leaves the public-holiday and Sunday minimums to the day-typed trigger', () => {
+        expect(guard).not.toContain('public_holidays');
+        expect(guard).not.toContain('shift_day_typed_shortfall');
     });
 
     it('never claims to replace the application layer', () => {
-        // If this ever reads as the authority, the next person will trust it
-        // for the rules it deliberately omits.
         // Reads `raw`, not `sql` — this one is deliberately ABOUT the prose.
         expect(raw).toContain('DELIBERATELY WEAKER THAN THE APPLICATION LAYER');
         expect(raw).toContain('WHAT IT DOES NOT CARRY, AND WHY');
+    });
+});
+
+describe('the guard sees the row the CHECKs saw', () => {
+    it('fires after the BEFORE triggers that fill in shape columns', () => {
+        // Row-level BEFORE triggers fire in name order; CHECKs saw the final row.
+        expect(sql).toMatch(/CREATE TRIGGER trg_zz_shift_shape_guard\s+BEFORE INSERT OR UPDATE ON public\.shifts/);
+        expect(sql).toMatch(/CREATE TRIGGER trg_zz_template_shift_shape_guard\s+BEFORE INSERT OR UPDATE ON public\.template_shifts/);
+        for (const earlier of ['trg_00_sync_unpaid_breaks', 'trg_shift_employment_target_1_resolve', 'trg_validate_shift_state_invariants']) {
+            expect('trg_zz_shift_shape_guard' > earlier).toBe(true);
+        }
+    });
+
+    it('keeps the old constraint names on the errors it raises', () => {
+        for (const name of [
+            'shifts_shape_ft_min_day', 'shifts_shape_max_duration', 'shifts_shape_min_engagement_floor',
+            'shifts_shape_pt_min_engagement', 'shifts_shape_rest_pause', 'shifts_shape_rest_pause_increment',
+            'shifts_shape_break_window', 'template_shifts_break_window', 'template_shifts_rest_pause_increment',
+        ]) {
+            expect(guard).toContain(`'${name}'`);
+        }
+        expect(guard).toContain("ERRCODE = '23514'");
     });
 });

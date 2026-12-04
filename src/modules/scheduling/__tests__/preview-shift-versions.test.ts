@@ -8,6 +8,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { ICC_SEED } from '@/modules/compliance/testing';
 
 vi.mock('@/modules/scheduling/validation', () => ({
     assignmentValidator: { simulate: vi.fn() },
@@ -68,7 +69,7 @@ describe('preview captures the shift versions Apply sends back', () => {
     afterEach(() => { vi.useRealTimers(); });
 
     it('records each input shift at the version the preview validated', async () => {
-        const result = await new AutoSchedulerController().run({
+        const result = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts: [shiftMeta('s1', 4), shiftMeta('s2', 9), shiftMeta('legacy')],
             employees: [{ id: 'e1', name: 'Emp One', contract_type: 'FT', contracted_role_ids: ['role-A'] }],
         } as never);

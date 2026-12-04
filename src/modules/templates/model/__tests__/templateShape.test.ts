@@ -1,14 +1,22 @@
 import { describe, it, expect } from 'vitest';
 import {
-    validateTemplateShapes,
-    evaluateTemplateShiftShape,
+    validateTemplateShapes as validateTemplateShapesWith,
+    evaluateTemplateShiftShape as evaluateTemplateShiftShapeWith,
     describeTemplateShapeFailures,
     planTemplateApplication,
-    validateTemplateApplication,
+    validateTemplateApplication as validateTemplateApplicationWith,
     TemplateRangeTooLongError,
     type PlacedTemplateShift,
 } from '../templateShape';
 import type { Group, TemplateShift } from '../templates.types';
+import { ICC_SEED } from '@/modules/compliance/testing';
+
+// The template checks take the organization's rule set; these tests are about ICC's.
+const validateTemplateShapes = (g: Group[]) => validateTemplateShapesWith(g, ICC_SEED);
+const evaluateTemplateShiftShape = (s: TemplateShift) => evaluateTemplateShiftShapeWith(s, ICC_SEED);
+const validateTemplateApplication = (
+    placed: ReadonlyArray<PlacedTemplateShift>, start: string, end: string, jurisdiction?: string,
+) => validateTemplateApplicationWith(placed, start, end, ICC_SEED, jurisdiction);
 
 /**
  * Templates are the one creation path the gate in `shiftsCommands` cannot see.

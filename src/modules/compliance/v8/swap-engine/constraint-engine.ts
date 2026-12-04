@@ -3,7 +3,7 @@
  */
 
 import { SwapScenario, SolverResult, ConstraintViolation, SolverConfig } from './types';
-import { v8Engine, V8Engine } from '../engine';
+import { V8Engine } from '../engine';
 import { V8Config, V8ContractType, V8Employee, V8Shift } from '../types';
 import { normaliseCycleWeeks } from '../../ordinary-hours-cycle';
 import type { ComplianceThresholds } from '../../api/types';
@@ -37,18 +37,18 @@ export class V8SwapEngine {
     /**
      * Evaluate a swap scenario using the V8 engine.
      */
-    evaluate(scenario: SwapScenario, config?: SolverConfig): SolverResult {
+    evaluate(scenario: SwapScenario, config: SolverConfig): SolverResult {
         const t0 = performance.now();
 
-        // Honour configurable rest gap (cl 40.2) and rate-card daily ordinary caps
-        // (ordinary_daily_cap_hours / security_ordinary_cap_hours). Absent config
-        // preserves the shared default engine.
+        // The rule set's config, with the caller's overrides on top: a relaxed
+        // rest gap (cl 40.2) and rate-card daily ordinary caps
+        // (ordinary_daily_cap_hours / security_ordinary_cap_hours).
         const overrides: Partial<V8Config> = {};
-        if (config?.rest_gap_hours != null) overrides.min_rest_gap_minutes = config.rest_gap_hours * 60;
-        if (config?.max_daily_hours != null) overrides.max_daily_hours = config.max_daily_hours;
-        if (config?.security_max_daily_hours != null) overrides.security_max_daily_hours = config.security_max_daily_hours;
-        if (config?.enforce_ft_days_off != null) overrides.enforce_ft_days_off = config.enforce_ft_days_off;
-        const engine = Object.keys(overrides).length > 0 ? new V8Engine(overrides) : v8Engine;
+        if (config.rest_gap_hours != null) overrides.min_rest_gap_minutes = config.rest_gap_hours * 60;
+        if (config.max_daily_hours != null) overrides.max_daily_hours = config.max_daily_hours;
+        if (config.security_max_daily_hours != null) overrides.security_max_daily_hours = config.security_max_daily_hours;
+        if (config.enforce_ft_days_off != null) overrides.enforce_ft_days_off = config.enforce_ft_days_off;
+        const engine = new V8Engine({ ...config.v8Config, ...overrides });
 
         // 1. Evaluate Party A
         const empA: V8Employee = {
@@ -136,6 +136,7 @@ export class V8SwapEngine {
                 status: (h.status === 'BLOCKING' ? 'fail' : h.status === 'WARNING' ? 'warning' : 'pass') as any,
                 summary: h.summary,
                 details: h.details,
+                ...(h.citation ? { citation: h.citation } : {}),
                 blocking: h.blocking,
                 calculation: h.calculation
             })),
@@ -148,6 +149,7 @@ export class V8SwapEngine {
                 status: (h.status === 'BLOCKING' ? 'fail' : h.status === 'WARNING' ? 'warning' : 'pass') as any,
                 summary: h.summary,
                 details: h.details,
+                ...(h.citation ? { citation: h.citation } : {}),
                 blocking: h.blocking,
                 calculation: h.calculation
             }))

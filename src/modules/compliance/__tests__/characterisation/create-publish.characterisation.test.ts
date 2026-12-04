@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { addDays, format } from 'date-fns';
 import { engineRowsFor } from '@/test/ebaEngineRows';
 import { IDS } from './_helpers';
+import { seedIccRuleSet } from '@/modules/compliance/testing';
 
 const FUTURE_DATE = format(addDays(new Date(), 14), 'yyyy-MM-dd');
 
@@ -144,6 +145,7 @@ function makeBulkRow(id: string, over: Record<string, unknown> = {}) {
 describe('characterisation: roster create & publish (shifts.commands.ts)', () => {
     beforeEach(() => {
         resetSecurityRoleCache();
+        seedIccRuleSet([IDS.ORG]);
         h.rpcCalls = [];
         h.ebaRpcResponse = engineRowsFor({ data: { status: 'passed' }, error: null });
         h.bulkShiftRows = [makeBulkRow(IDS.SHIFT_1)];

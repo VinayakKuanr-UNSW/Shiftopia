@@ -1,4 +1,4 @@
-import { V8Hit, V8RuleEvaluator, V8Shift } from '../types';
+import { V8Config, V8Hit, V8RuleEvaluator, V8Shift } from '../types';
 import { parseTimeToMinutes, normalizedEndMinutes } from '../utils/time';
 import { isSalariedShift } from '../utils/governing-contract';
 import { mealBreakMinutes } from '../utils/meal-break';
@@ -52,12 +52,6 @@ import { mealBreakMinutes } from '../utils/meal-break';
  * when the Split Shift Allowance attaches, which is `splitShiftRule`'s job.
  */
 
-/** cl 39.2 / cl 28.4 / Sch 3 §5.3(g) — twelve hours, however it is measured. */
-export const DAILY_SPREAD_LIMIT_MINUTES = 720;
-
-/** Sch 3 §5.3(g) — the flat floor for each engagement of a two-shift day. */
-export const CASUAL_SECURITY_MIN_ENGAGEMENT_MINUTES = 180;
-
 
 interface DayGroup {
     date:     string;
@@ -68,7 +62,7 @@ interface DayGroup {
     breaks:   number;
 }
 
-function groupByDay(shifts: V8Shift[], isSecurity: boolean): DayGroup[] {
+function groupByDay(shifts: V8Shift[], isSecurity: boolean, config: V8Config): DayGroup[] {
     const byDate = new Map<string, V8Shift[]>();
     for (const s of shifts) {
         const date = s.date || s.shift_date || '';
@@ -91,7 +85,7 @@ function groupByDay(shifts: V8Shift[], isSecurity: boolean): DayGroup[] {
         for (const s of dayShifts) {
             earliest = Math.min(earliest, parseTimeToMinutes(s.start_time));
             latest = Math.max(latest, normalizedEndMinutes(s.start_time, s.end_time));
-            breaks += mealBreakMinutes(s, isSecurity) + (s.paid_break_minutes || 0);
+            breaks += mealBreakMinutes(s, isSecurity, config) + (s.paid_break_minutes || 0);
         }
         groups.push({ date, shifts: dayShifts, gross: latest - earliest, breaks });
     }
@@ -99,7 +93,7 @@ function groupByDay(shifts: V8Shift[], isSecurity: boolean): DayGroup[] {
 }
 
 export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
-    const { shifts, employee } = ctx;
+    const { shifts, employee, config } = ctx;
     const hits: V8Hit[] = [];
 
     const isSplitShiftPopulation =
@@ -110,22 +104,22 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
 
     if (!isSplitShiftPopulation && !isCasualSecurity) return [];
 
-    for (const day of groupByDay(shifts, employee.is_security_role === true)) {
+    for (const day of groupByDay(shifts, employee.is_security_role === true, config)) {
         if (isSplitShiftPopulation) {
             // cl 39.2 — NET of meal and rest breaks.
             const net = Math.max(0, day.gross - day.breaks);
-            if (net > DAILY_SPREAD_LIMIT_MINUTES) {
+            if (net > config.split_shift_spread_limit_minutes) {
                 // Advisory only when every engagement that day is outside the EBA.
                 const isSalaried = day.shifts.every(s => isSalariedShift(employee, s));
                 const hit: V8Hit = {
                     rule_id: 'V8_SPLIT_SHIFT_SPREAD',
                     rule_name: 'Split-Shift Spread',
                     status: 'BLOCKING',
-                    summary: `Split-shift spread exceeds 12h (${(net / 60).toFixed(1)}h net)`,
+                    summary: `Split-shift spread exceeds ${config.split_shift_spread_limit_minutes / 60}h (${(net / 60).toFixed(1)}h net)`,
                     details:
                         `The engagements on ${day.date} span ${(day.gross / 60).toFixed(1)} hours from first ` +
                         `start to last end. Excluding ${day.breaks} minutes of meal and rest breaks that is ` +
-                        `${(net / 60).toFixed(1)} hours of spread, over the 12-hour maximum for a split ` +
+                        `${(net / 60).toFixed(1)} hours of spread, over the ${config.split_shift_spread_limit_minutes / 60}-hour maximum for a split ` +
                         `shift (ICC EBA cl. 39.2).`,
                     affected_shifts: day.shifts.map(s => s.id),
                     blocking: true,
@@ -133,7 +127,7 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
                         gross_spread_minutes: day.gross,
                         break_minutes: day.breaks,
                         net_spread_minutes: net,
-                        limit_minutes: DAILY_SPREAD_LIMIT_MINUTES,
+                        limit_minutes: config.split_shift_spread_limit_minutes,
                         engagements: day.shifts.length,
                         measure: 'net',
                         date: day.date,
@@ -152,15 +146,15 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
 
         // Sch 3 §5.3(g) — GROSS. No "excluding breaks" limb, and the meal break
         // is paid anyway, so there is no unpaid time to take out.
-        if (day.gross > DAILY_SPREAD_LIMIT_MINUTES) {
+        if (day.gross > config.casual_security_spread_limit_minutes) {
             hits.push({
                 rule_id: 'V8_CASUAL_SECURITY_SPREAD',
                 rule_name: 'Casual Security Daily Spread',
                 status: 'BLOCKING',
-                summary: `Security spread exceeds 12h (${(day.gross / 60).toFixed(1)}h)`,
+                summary: `Security spread exceeds ${config.casual_security_spread_limit_minutes / 60}h (${(day.gross / 60).toFixed(1)}h)`,
                 details:
                     `A casual Event Security Team Member working two shifts in one day may span no more ` +
-                    `than 12 hours (EBA Schedule 3 §5.3(g)). The engagements on ${day.date} span ` +
+                    `than ${config.casual_security_spread_limit_minutes / 60} hours (EBA Schedule 3 §5.3(g)). The engagements on ${day.date} span ` +
                     `${(day.gross / 60).toFixed(1)} hours. Unlike cl 39.2 this limit is measured on the ` +
                     `full span — the schedule states no exclusion for breaks, and Schedule 3 §5.3(a) ` +
                     `already makes the meal break paid.`,
@@ -168,7 +162,7 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
                 blocking: true,
                 calculation: {
                     gross_spread_minutes: day.gross,
-                    limit_minutes: DAILY_SPREAD_LIMIT_MINUTES,
+                    limit_minutes: config.casual_security_spread_limit_minutes,
                     engagements: day.shifts.length,
                     measure: 'gross',
                     date: day.date,
@@ -185,7 +179,7 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
             const worked = normalizedEndMinutes(s.start_time, s.end_time)
                 - parseTimeToMinutes(s.start_time)
                 - (s.unpaid_break_minutes || 0);
-            return worked < CASUAL_SECURITY_MIN_ENGAGEMENT_MINUTES;
+            return worked < config.casual_security_min_engagement_minutes;
         });
         if (short.length > 0) {
             hits.push({
@@ -201,7 +195,7 @@ export const dailySpreadRule: V8RuleEvaluator = (ctx) => {
                 affected_shifts: short.map(s => s.id),
                 blocking: true,
                 calculation: {
-                    required_minutes: CASUAL_SECURITY_MIN_ENGAGEMENT_MINUTES,
+                    required_minutes: config.casual_security_min_engagement_minutes,
                     short_shift_ids: short.map(s => s.id),
                     engagements: day.shifts.length,
                     date: day.date,

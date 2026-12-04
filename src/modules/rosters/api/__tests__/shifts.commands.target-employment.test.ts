@@ -93,6 +93,7 @@ vi.mock('../shifts.queries', () => ({
         getShiftById: async (id: string) => ({
             id,
             version: 1,
+            organization_id: 'org-icc',
             shift_date: '2099-01-01',
             start_time: '09:00',
             end_time: '17:30',
@@ -130,6 +131,10 @@ vi.mock('@/modules/compliance', async (importOriginal) => {
 });
 
 import { shiftsCommands } from '../shifts.commands';
+import { seedIccRuleSet } from '@/modules/compliance/testing';
+
+/** An organization whose rule set is ICC's (seeded before each test). */
+const ORG = 'org-icc';
 
 // A LAWFUL shift, deliberately. `createShift` now gates on shift shape before
 // it builds the RPC payload, so a fixture that breaches the EBA never reaches
@@ -137,6 +142,7 @@ import { shiftsCommands } from '../shifts.commands';
 // of paid rest pauses satisfies cl 12 (every target including the 7.6h
 // full-time floor), cl 36.1 and cl 37.1–37.2.
 const baseShift = {
+    organization_id: ORG,
     department_id: '11111111-1111-4111-8111-111111111111',
     shift_date: '2026-06-01',
     start_time: '09:00',
@@ -154,7 +160,7 @@ function createPayload() {
 }
 
 describe('createShift — employment target reaches the RPC payload', () => {
-    beforeEach(() => h.reset());
+    beforeEach(() => { h.reset(); seedIccRuleSet([ORG]); });
 
     it('carries an FT target through to sm_create_shift', async () => {
         await shiftsCommands.createShift({ ...baseShift, target_employment_type: 'FT' } as any);
@@ -214,7 +220,7 @@ describe('createShift — employment target reaches the RPC payload', () => {
 });
 
 describe('updateShift — employment target takes the direct-update path', () => {
-    beforeEach(() => h.reset());
+    beforeEach(() => { h.reset(); seedIccRuleSet([ORG]); });
 
     /**
      * These keys are deliberately NOT in the gateway `edit` whitelist:

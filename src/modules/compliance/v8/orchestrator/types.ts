@@ -79,7 +79,8 @@ export interface V8OrchestratorInput {
     operation_type:              V8OperationType;
     stage?:                      V8Stage;
     evaluation_reference_date?:  string;
-    config?:                     Partial<V8Config>;
+    /** Built from the organization's rule set (`v8ConfigFromRuleSet`). */
+    config:                      V8Config;
     availability_data?:          V8AvailabilityData;
 }
 

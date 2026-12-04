@@ -51,15 +51,25 @@ vi.mock('@/platform/supabase/client', () => ({
 }));
 
 import {
-    evaluateShapeForRow,
-    assertShapeForRow,
+    evaluateShapeForRow as evaluateShapeForRowOf,
+    assertShapeForRow as assertShapeForRowOf,
     assertShapeForShiftId,
     resetSecurityRoleCache,
 } from '@/modules/rosters/api/shift-shape-gate';
 import { runHardValidation } from '../../prevalidation';
-import { evaluateShiftShape } from '@/modules/compliance/shape';
+import { evaluateShiftShape as evaluateShiftShapeWith } from '@/modules/compliance/shape';
 import { runV8Orchestrator } from '@/modules/compliance/v8';
 import { buildSkeletonInput } from '../../context/input-builder';
+import { ICC_SHAPE_CONFIG, ICC_V8_CONFIG, seedIccRuleSet } from '@/modules/compliance/testing';
+
+// The engines take the organization's rule set; these scenarios are ICC's.
+const evaluateShiftShape = (input: Parameters<typeof evaluateShiftShapeWith>[0]) =>
+    evaluateShiftShapeWith(input, ICC_SHAPE_CONFIG);
+// Shift rows belong to an organization; the gate judges them by its rule set.
+const evaluateShapeForRow = (row: Parameters<typeof evaluateShapeForRowOf>[0]) =>
+    evaluateShapeForRowOf({ organization_id: IDS.ORG, ...row });
+const assertShapeForRow = (row: Parameters<typeof assertShapeForRowOf>[0]) =>
+    assertShapeForRowOf({ organization_id: IDS.ORG, ...row });
 import { ComplianceError } from '@/platform/supabase/rpc/errors';
 
 function ruleSummary(hits: Array<{ rule_id: string; blocking: boolean; status: string }>) {
@@ -72,6 +82,7 @@ function ruleSummary(hits: Array<{ rule_id: string; blocking: boolean; status: s
 describe('characterisation: shape gate', () => {
     beforeEach(() => {
         resetSecurityRoleCache();
+        seedIccRuleSet([IDS.ORG]);
         h.storedShift = null;
         h.orgJurisdiction = 'AU-NSW';
     });
@@ -301,6 +312,7 @@ describe('characterisation: synthesiser skeleton check (shape + V8 skeleton)', (
         });
         const v8 = runV8Orchestrator(
             buildSkeletonInput({
+                config: ICC_V8_CONFIG,
                 candidateShift: {
                     id: 'synth-1',
                     date: '2026-11-04',
@@ -335,6 +347,7 @@ describe('characterisation: synthesiser skeleton check (shape + V8 skeleton)', (
         });
         const v8 = runV8Orchestrator(
             buildSkeletonInput({
+                config: ICC_V8_CONFIG,
                 candidateShift: {
                     id: 'synth-2',
                     date: '2026-11-04',

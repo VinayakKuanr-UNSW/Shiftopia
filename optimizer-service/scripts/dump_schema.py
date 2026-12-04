@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ortools_runner import (  # noqa: E402
     AvailabilitySlotReq,
+    CompliancePolicyReq,
     ConstraintsReq,
     EmployeeReq,
     ExistingShiftReq,
@@ -42,6 +43,7 @@ SNAPSHOT_TYPES = {
     "AvailabilitySlot": AvailabilitySlotReq,
     "Constraints": ConstraintsReq,
     "PricingPolicy": PricingPolicyReq,
+    "CompliancePolicy": CompliancePolicyReq,
     "Strategy": StrategyReq,
     "SolverParams": SolverParamsReq,
 }

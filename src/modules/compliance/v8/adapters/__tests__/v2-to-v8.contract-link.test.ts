@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { runV8ComplexBridge } from '../v2-to-v8';
 import type { V8OrchestratorInput, V8OrchestratorShift } from '../../orchestrator/types';
+import { ICC_V8_CONFIG } from '@/modules/compliance/testing';
 
 /**
  * A committed shift's contract link must reach the engine.
@@ -20,6 +21,7 @@ const USHER = 'role-usher';
 
 const input = (): V8OrchestratorInput => ({
     employee_id: 'e1',
+    config: ICC_V8_CONFIG,
     candidate_changes: { add_shifts: [{ id: 'today' }] },
     employee_context: {
         employee_id: 'e1',

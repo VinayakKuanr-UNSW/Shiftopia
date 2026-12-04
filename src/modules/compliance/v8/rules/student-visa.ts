@@ -20,7 +20,7 @@ export const studentVisaRule: V8RuleEvaluator = (ctx) => {
     if (employee.is_student_visa !== true) return [];
     
     const limitHours = config.student_visa_fortnightly_limit;
-    const windowDays = 14;
+    const windowDays = config.student_visa_window_days;
     
     // 1. Build Daily Minutes Map (integer minutes avoid IEEE-754 float drift vs CP-SAT)
     const dailyMinutes = new Map<string, number>();
@@ -75,8 +75,8 @@ export const studentVisaRule: V8RuleEvaluator = (ctx) => {
         rule_id: 'V8_STUDENT_VISA_LIMIT',
         rule_name: 'Student Visa 48h Limit',
         status: 'BLOCKING',
-        summary: `Exceeds 48h visa limit (${worstHours.toFixed(1)}h)`,
-        details: `Employee has worked ${worstHours.toFixed(1)}h in the 14-day window from ${worstStartDate} to ${worstEndDate}, exceeding the 48-hour student visa limit.`,
+        summary: `Exceeds ${limitHours}h visa limit (${worstHours.toFixed(1)}h)`,
+        details: `Employee has worked ${worstHours.toFixed(1)}h in the ${windowDays}-day window from ${worstStartDate} to ${worstEndDate}, exceeding the ${limitHours}-hour student visa limit.`,
         affected_shifts: shifts.filter(s => {
             const d = s.date || s.shift_date || '';
             return d >= worstStartDate && d <= worstEndDate;

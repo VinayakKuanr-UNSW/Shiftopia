@@ -30,11 +30,8 @@ import { shiftStartDate } from '../utils/rest-gap';
  * gap, which only warns).
  */
 
-/** Clause 35.4(f) — the maximum number of separate engagements a casual may work per day. */
-export const CASUAL_MAX_DAILY_ENGAGEMENTS = 2;
-
 export const maxDailyEngagementsRule: V8RuleEvaluator = (ctx) => {
-    const { shifts, employee } = ctx;
+    const { shifts, employee, config } = ctx;
 
     // Clause 35.4(f) is written for casuals only.
     if (employee.contract_type !== 'CASUAL') return [];
@@ -53,7 +50,7 @@ export const maxDailyEngagementsRule: V8RuleEvaluator = (ctx) => {
     const hits: V8Hit[] = [];
 
     for (const [day, dayShifts] of perDay.entries()) {
-        if (dayShifts.length <= CASUAL_MAX_DAILY_ENGAGEMENTS) continue;
+        if (dayShifts.length <= config.casual_max_daily_engagements) continue;
 
         // Never re-flag a day made up entirely of committed history — only when
         // the current operation adds/changes at least one of that day's shifts.
@@ -66,14 +63,14 @@ export const maxDailyEngagementsRule: V8RuleEvaluator = (ctx) => {
             status: 'BLOCKING',
             summary: `Casual exceeds 2 engagements on ${day} (${dayShifts.length})`,
             details:
-                `A casual Team Member may work no more than ${CASUAL_MAX_DAILY_ENGAGEMENTS} separate ` +
+                `A casual Team Member may work no more than ${config.casual_max_daily_engagements} separate ` +
                 `engagements on any one day (ICC EBA cl. 35.4(f)). This roster places ${dayShifts.length} ` +
                 `non-training shifts on ${day}. Training shifts are exempt and not counted.`,
             affected_shifts: dayShifts.map(s => s.id),
             blocking: true,
             calculation: {
                 engagement_count: dayShifts.length,
-                max_engagements: CASUAL_MAX_DAILY_ENGAGEMENTS,
+                max_engagements: config.casual_max_daily_engagements,
                 date: day,
             },
         });

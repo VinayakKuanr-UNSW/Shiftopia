@@ -1,5 +1,5 @@
-import { v8Engine, V8Engine } from '../engine';
-import { V8Employee, V8Shift } from '../types';
+import { V8Engine } from '../engine';
+import { V8Config, V8Employee, V8Shift } from '../types';
 import { ComplianceCheckInput, ComplianceCheckResult, ComplianceStatus, ComplianceResult } from '../../types';
 import { fetchV8EmployeeContext } from '../../context/employee-context';
 
@@ -10,7 +10,8 @@ import { fetchV8EmployeeContext } from '../../context/employee-context';
  * Returns a unified ComplianceCheckResult containing all V8 hits.
  */
 export async function runV8Compliance(
-    input: ComplianceCheckInput, 
+    input: ComplianceCheckInput,
+    config: V8Config,
     employeeOverride?: V8Employee
 ): Promise<ComplianceCheckResult> {
     // 1. Map Employee (Fetch from DB if not provided)
@@ -76,11 +77,11 @@ export async function runV8Compliance(
         });
     }
 
-    // 3. Run V8 — honour the configurable cross-day rest gap (clause 40.2:
-    // 8h by written agreement). Absent → default 10h engine.
-    const engine = input.rest_gap_hours
-        ? new V8Engine({ min_rest_gap_minutes: input.rest_gap_hours * 60 })
-        : v8Engine;
+    // 3. Run V8 — an employee with a written rest-gap agreement gets the rule
+    // set's reduced break between days; everyone else the set's standard one.
+    const engine = new V8Engine(
+        input.rest_gap_agreement ? { ...config, min_rest_gap_minutes: config.agreement_rest_gap_minutes } : config,
+    );
     const v8Result = engine.evaluate(employee, v8Shifts);
 
     // 4. Map Hits to V1 ComplianceResult format

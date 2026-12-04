@@ -14,6 +14,7 @@ import type {
     V8OrchestratorShift,
     V8Stage,
 } from '../v8/orchestrator/types';
+import type { V8Config } from '../v8/types';
 
 export function buildBidInput(params: {
     employeeId: string;
@@ -21,8 +22,9 @@ export function buildBidInput(params: {
     existingShifts: V8OrchestratorShift[];
     candidateShift: V8OrchestratorShift;
     stage: V8Stage;
+    config: V8Config;
 }): V8OrchestratorInput {
-    const { employeeId, employeeContext, existingShifts, candidateShift, stage } = params;
+    const { employeeId, employeeContext, existingShifts, candidateShift, stage, config } = params;
 
     return {
         employee_id: employeeId,
@@ -36,6 +38,7 @@ export function buildBidInput(params: {
         operation_type: 'BID',
         stage,
         evaluation_reference_date: candidateShift.date,
+        config,
     };
 }
 
@@ -49,11 +52,12 @@ export function buildSwapInputs(params: {
     partyBExistingShifts: V8OrchestratorShift[];
     partyBShift: V8OrchestratorShift;
     stage: V8Stage;
+    config: V8Config;
 }): { inputA: V8OrchestratorInput; inputB: V8OrchestratorInput } {
     const {
         partyAEmployeeId, partyAContext, partyAExistingShifts, partyAShift,
         partyBEmployeeId, partyBContext, partyBExistingShifts, partyBShift,
-        stage,
+        stage, config,
     } = params;
 
     const inputA: V8OrchestratorInput = {
@@ -68,6 +72,7 @@ export function buildSwapInputs(params: {
         operation_type: 'SWAP',
         stage,
         evaluation_reference_date: partyBShift.date,
+        config,
     };
 
     const inputB: V8OrchestratorInput = {
@@ -82,6 +87,7 @@ export function buildSwapInputs(params: {
         operation_type: 'SWAP',
         stage,
         evaluation_reference_date: partyAShift.date,
+        config,
     };
 
     return { inputA, inputB };
@@ -96,9 +102,10 @@ export function buildAssignInput(params: {
     operationType?: V8OperationType;
     availabilityData?: V8AvailabilityData;
     removeShiftIds?: string[];
+    config: V8Config;
 }): V8OrchestratorInput {
     const {
-        employeeId, employeeContext, existingShifts, candidateShift, stage,
+        employeeId, employeeContext, existingShifts, candidateShift, stage, config,
         operationType = 'ASSIGN', availabilityData, removeShiftIds = [],
     } = params;
 
@@ -114,6 +121,7 @@ export function buildAssignInput(params: {
         operation_type: operationType,
         stage,
         evaluation_reference_date: candidateShift.date,
+        config,
     };
 
     if (availabilityData) input.availability_data = availabilityData;
@@ -123,8 +131,9 @@ export function buildAssignInput(params: {
 export function buildSkeletonInput(params: {
     candidateShift: V8OrchestratorShift;
     stage?: V8Stage;
+    config: V8Config;
 }): V8OrchestratorInput {
-    const { candidateShift, stage = 'DRAFT' } = params;
+    const { candidateShift, stage = 'DRAFT', config } = params;
     return {
         employee_id: 'skeleton',
         employee_context: {
@@ -146,5 +155,6 @@ export function buildSkeletonInput(params: {
         operation_type: 'ASSIGN',
         stage,
         evaluation_reference_date: candidateShift.date,
+        config,
     };
 }

@@ -35,6 +35,7 @@ import type {
     OptimizerEmployee,
     OptimizerConstraints,
     SolverPricingPolicy,
+    SolverCompliancePolicy,
     OptimizerStrategy,
     AvailabilitySlotRef,
     ExistingShiftRef,
@@ -118,15 +119,32 @@ const CONSTRAINTS_FIELDS = fieldSet<Required<OptimizerConstraints>>({
     scheduler_mode: 0,
     // The organization's rate-card loadings (PricingPolicyReq / PricingPolicy).
     pricing_policy: 0,
+    // The organization's compliance rule set (CompliancePolicyReq / CompliancePolicy).
+    compliance_policy: 0,
 });
 
 const PRICING_POLICY_FIELDS = fieldSet<Required<SolverPricingPolicy>>({
     casual_loading: 0, saturday_loading: 0, sunday_loading: 0, public_holiday_loading: 0,
     night_loading_mon_thu: 0, night_loading_fri: 0, night_loading_sat_sun: 0,
     overtime_first_hours: 0, overtime_first_multiplier: 0, overtime_after_multiplier: 0,
-    ordinary_daily_cap_hours: 0, security_ordinary_cap_hours: 0,
+});
+
+const COMPLIANCE_POLICY_FIELDS = fieldSet<Required<SolverCompliancePolicy>>({
+    multi_hire_min_rest_minutes: 0,
+    ord_avg_cycle_weeks: 0, ord_avg_weekly_limit_hours: 0,
+    security_ord_avg_cycle_weeks: 0, security_ord_avg_weekly_limit_hours: 0,
+    max_daily_minutes: 0, security_max_daily_minutes: 0,
+    max_shift_minutes: 0, security_max_shift_minutes: 0,
+    split_shift_spread_minutes: 0, casual_security_spread_minutes: 0,
+    casual_security_min_engagement_minutes: 0, casual_max_daily_engagements: 0,
+    split_shift_max_gap_minutes: 0,
+    daily_meal_break_threshold_minutes: 0, daily_meal_break_min_minutes: 0,
+    ft_min_day_minutes: 0,
     min_engagement_minutes: 0, min_engagement_sunday_minutes: 0,
-    min_engagement_public_holiday_minutes: 0, min_engagement_training_minutes: 0,
+    min_engagement_training_minutes: 0, min_engagement_public_holiday_minutes: 0,
+    max_workdays_in_window: 0, workdays_window_days: 0, max_consecutive_days_flexi_pt: 0,
+    student_visa_max_minutes: 0, student_visa_window_days: 0,
+    casual_event_security_min_engagement_minutes: 0,
 });
 
 const STRATEGY_FIELDS = fieldSet<Required<OptimizerStrategy>>({
@@ -203,6 +221,7 @@ const PAIRS: PairCase[] = [
     { name: 'AvailabilitySlot', snapshotKey: 'AvailabilitySlot', tsFields: AVAILABILITY_SLOT_FIELDS },
     { name: 'Constraints', snapshotKey: 'Constraints', tsFields: CONSTRAINTS_FIELDS },
     { name: 'PricingPolicy', snapshotKey: 'PricingPolicy', tsFields: PRICING_POLICY_FIELDS },
+    { name: 'CompliancePolicy', snapshotKey: 'CompliancePolicy', tsFields: COMPLIANCE_POLICY_FIELDS },
     { name: 'Strategy', snapshotKey: 'Strategy', tsFields: STRATEGY_FIELDS },
 ];
 

@@ -45,7 +45,7 @@ import {
     toTargetEmploymentType,
 } from '@/modules/core/model/employment.types';
 import type { EmployeeInfo } from '@/modules/scheduling/validation/types';
-import type { AvailabilityOverrideRef, ExistingShiftRef, SchedulerMode, SolverPricingPolicy, SolverSchedulerMode } from './types';
+import type { AvailabilityOverrideRef, ExistingShiftRef, SchedulerMode, SolverCompliancePolicy, SolverPricingPolicy, SolverSchedulerMode } from './types';
 import { auditor } from './audit/auditor';
 import { rosterFetcher, durationMinutes, shiftDate } from './data/roster-fetcher';
 import { fairnessLedgerService } from '@/modules/rosters/services/fairnessLedger.service';
@@ -59,7 +59,13 @@ import {
 import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { resolveJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 import { fetchOrganizationJurisdictions } from '@/modules/core/lib/organizationJurisdiction';
-import { isSecurityRoleName, type ComplianceThresholds } from '@/modules/compliance';
+import {
+    fetchComplianceRuleSet,
+    isSecurityRoleName,
+    shapeConfigFromRuleSet,
+    v8ConfigFromRuleSet,
+    type ComplianceRuleSet,
+} from '@/modules/compliance';
 import type {
     OptimizeRequest,
     OptimizeResponse,
@@ -108,8 +114,9 @@ import type {
 function buildSolverConstraints(
     supplied: OptimizeRequest['constraints'] | undefined,
     shifts: OptimizerShift[],
-    schedulerMode?: SolverSchedulerMode,
-    card?: PricedCard | null,
+    schedulerMode: SolverSchedulerMode | undefined,
+    card: PricedCard | null | undefined,
+    ruleSet: ComplianceRuleSet,
 ): OptimizeRequest['constraints'] {
     const earliest = shifts.reduce<string | undefined>(
         (min, s) => (!min || (s.shift_date && s.shift_date < min) ? s.shift_date : min),
@@ -119,7 +126,7 @@ function buildSolverConstraints(
     // without a card covering the window); the embedded schedule otherwise.
     const rateSet = card?.rateSet ?? resolveRateSet(earliest);
     return {
-        min_rest_minutes: 600,
+        min_rest_minutes: v8ConfigFromRuleSet(ruleSet).min_rest_gap_minutes,
         relax_constraints: false,
         ...supplied,
         enforce_availability: true,
@@ -128,10 +135,12 @@ function buildSolverConstraints(
         split_shift_allowance_cents: Math.round(rateSet.allowances.splitShift * 100),
         ...(schedulerMode ? { scheduler_mode: schedulerMode } : {}),
         ...(card ? { pricing_policy: solverPricingPolicy(card.loadings) } : {}),
+        // After `supplied`: the organization's rule set is what the run is judged by.
+        compliance_policy: solverCompliancePolicy(ruleSet),
     };
 }
 
-/** The card's loadings and operational thresholds as the solver reads them (PricingPolicyReq). */
+/** The card's loadings as the solver prices with them (PricingPolicyReq). Pay only. */
 export function solverPricingPolicy(l: RateCardLoadings): SolverPricingPolicy {
     return {
         casual_loading: l.casualLoading,
@@ -144,12 +153,44 @@ export function solverPricingPolicy(l: RateCardLoadings): SolverPricingPolicy {
         overtime_first_hours: l.overtimeFirstHours,
         overtime_first_multiplier: l.overtimeFirstMultiplier,
         overtime_after_multiplier: l.overtimeAfterMultiplier,
-        ordinary_daily_cap_hours: l.ordinaryDailyCapHours,
-        security_ordinary_cap_hours: l.securityOrdinaryCapHours,
-        min_engagement_minutes: l.minEngagementMinutes,
-        min_engagement_sunday_minutes: l.minEngagementSundayMinutes,
-        min_engagement_public_holiday_minutes: l.minEngagementPublicHolidayMinutes,
-        min_engagement_training_minutes: l.minEngagementTrainingMinutes,
+    };
+}
+
+/**
+ * The organization's rule set as the solver reads it (CompliancePolicyReq).
+ * Built through the same config builders the app engines use, so a set the app
+ * refuses (missing rule, rule switched off) is refused here too.
+ */
+export function solverCompliancePolicy(ruleSet: ComplianceRuleSet): SolverCompliancePolicy {
+    const v8 = v8ConfigFromRuleSet(ruleSet);
+    const shape = shapeConfigFromRuleSet(ruleSet);
+    return {
+        multi_hire_min_rest_minutes: v8.multi_hire_min_rest_minutes,
+        ord_avg_cycle_weeks: v8.ord_avg_cycle_weeks,
+        ord_avg_weekly_limit_hours: v8.ord_avg_weekly_limit,
+        security_ord_avg_cycle_weeks: v8.security_ord_avg_cycle_weeks,
+        security_ord_avg_weekly_limit_hours: v8.security_ord_avg_weekly_limit,
+        max_daily_minutes: Math.round(v8.max_daily_hours * 60),
+        security_max_daily_minutes: Math.round(v8.security_max_daily_hours * 60),
+        max_shift_minutes: shape.max_shift_minutes,
+        security_max_shift_minutes: shape.security_max_shift_minutes ?? shape.max_shift_minutes,
+        split_shift_spread_minutes: v8.split_shift_spread_limit_minutes,
+        casual_security_spread_minutes: v8.casual_security_spread_limit_minutes,
+        casual_security_min_engagement_minutes: v8.casual_security_min_engagement_minutes,
+        casual_max_daily_engagements: v8.casual_max_daily_engagements,
+        split_shift_max_gap_minutes: v8.split_shift_max_gap_minutes,
+        daily_meal_break_threshold_minutes: v8.daily_meal_break_threshold_minutes,
+        daily_meal_break_min_minutes: v8.daily_meal_break_min_minutes,
+        ft_min_day_minutes: shape.ft_min_ordinary_day_minutes,
+        min_engagement_minutes: shape.min_engagement_minutes,
+        min_engagement_sunday_minutes: shape.min_engagement_sunday_minutes,
+        min_engagement_training_minutes: shape.min_engagement_training_minutes,
+        min_engagement_public_holiday_minutes: shape.public_holiday_min_engagement_minutes,
+        max_workdays_in_window: v8.max_workdays_in_window,
+        workdays_window_days: v8.workdays_window_days,
+        max_consecutive_days_flexi_pt: v8.max_consecutive_days_flexi_pt,
+        student_visa_max_minutes: Math.round(v8.student_visa_fortnightly_limit * 60),
+        student_visa_window_days: v8.student_visa_window_days,
     };
 }
 
@@ -805,6 +846,12 @@ export interface AutoSchedulerInput {
     organizationId?: string;
     /** Optional public-holiday jurisdiction override for the solve (resolved from orgId when omitted). */
     jurisdiction?: string;
+    /**
+     * The compliance rule set to judge the run by, when the caller already has
+     * it. Omitted, the run fetches the organization's set in force at the
+     * window's start, and refuses to run without one.
+     */
+    ruleSet?: ComplianceRuleSet;
     /** B4 — when true, the solver also returns Pareto "what-if" alternatives
      *  (cheapest / most-balanced) for the trade-off explorer. Adds solve time,
      *  so the UI requests it explicitly. */
@@ -844,53 +891,20 @@ function solverEmploymentType(e: EmployeeMeta): string {
     return e.contract_type === 'PT' || /part/i.test(e.contract_type || '') ? 'Part-Time' : 'Full-Time';
 }
 
-/** ICC EBA cl 35.1(c)-(d) — Standard Full-Time daily net ordinary hours bounds. */
-const FT_MIN_DAILY_NET_MINUTES = 456; // 7.6h
-const FT_MAX_DAILY_NET_MINUTES = 720; // 12.0h
+/**
+ * The capacity pre-check's estimate of a Security employee's day (Sch 3 §3.1(a)'s
+ * 12h shift). A sizing heuristic, not a verdict: the run's limits come from the
+ * organization's rule set (things-we-flag).
+ */
+const FT_MAX_DAILY_NET_MINUTES = 720;
 
 /**
- * ICC EBA cl 12.3(e), cl 35.2(d)-(e), cl 56.2 & Sch 3 §5.2(d)-(e) — Regular
- * Part-Time daily worked/paid duration bounds:
- *   - 3.0h (180m) flat minimum engagement on weekdays, Sundays, and training
- *     (no 2h training exception and no 4h Sunday uplift for plain PT)
- *   - 4.0h (240m) minimum engagement on Public Holidays (cl 56.2)
- *   - 12.0h (720m) daily ordinary hours ceiling
+ * Sch 3 §5.3(e) — casual EVENT security works at least four hours on any day.
+ * No rule carries it, so no rule set can: it mirrors the solver's own default
+ * (`casual_event_security_min_engagement_minutes`) and is stricter than the
+ * labour layer (things-we-flag).
  */
-export const PT_MIN_ENGAGEMENT_MINUTES = 180;
-export const PT_PH_MIN_ENGAGEMENT_MINUTES = 240;
-export const PT_MAX_DAILY_NET_MINUTES = 720;
-
-/**
- * ICC EBA cl 12.4(c), cl 35.3(d)-(g) & cl 56.2 — Flexible Part-Time daily worked/paid bounds:
- *   - 2.0h (120m) minimum engagement for training/meeting on non-event day (cl 12.4(c)(i), cl 35.3(f)(i))
- *   - 4.0h (240m) minimum engagement on Sunday or Public Holiday (cl 12.4(c)(iii), cl 35.3(f)(iii), cl 56.2)
- *   - 3.0h (180m) minimum engagement on standard weekday (cl 12.4(c)(iv), cl 35.3(f)(iv))
- *   - 12.0h (720m) daily ordinary hours ceiling (cl 35.3(d))
- *   - 10 consecutive days maximum work streak without a day off (cl 35.3(g))
- */
-export const FPT_MIN_ENGAGEMENT_MINUTES = 180;
-export const FPT_TRAINING_MIN_ENGAGEMENT_MINUTES = 120;
-export const FPT_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES = 240;
-export const FPT_MAX_DAILY_NET_MINUTES = 720;
-export const FPT_MAX_CONSECUTIVE_DAYS = 10;
-
-/**
- * ICC EBA cl 12.5(c), cl 35.4(c)-(f), cl 56.2 & Sch 3 §5.3 — Casual daily worked/paid bounds:
- *   - 2.0h (120m) minimum engagement for training/meeting on non-event day (cl 12.5(c)(i))
- *   - 4.0h (240m) minimum engagement on Sunday (cl 12.5(c)(ii))
- *   - 4.0h (240m) minimum engagement on Public Holiday (cl 56.2)
- *   - 3.0h (180m) minimum engagement on standard weekday (cl 12.5(c)(iii))
- *   - 4.0h (240m) minimum engagement for Event Security on ANY day (Sch 3 §5.3(e))
- *   - 3.0h (180m) minimum engagement per shift for Event Security working 2 shifts in a day (Sch 3 §5.3(g))
- *   - 12.0h (720m) daily ordinary hours ceiling (cl 35.4(c))
- *   - Maximum 2 engagements starting on any one calendar day (cl 35.4(f))
- */
-export const CASUAL_MIN_ENGAGEMENT_MINUTES = 180;
-export const CASUAL_TRAINING_MIN_ENGAGEMENT_MINUTES = 120;
-export const CASUAL_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES = 240;
 export const CASUAL_EVENT_SECURITY_MIN_ENGAGEMENT_MINUTES = 240;
-export const CASUAL_MAX_DAILY_NET_MINUTES = 720;
-export const CASUAL_MAX_DAILY_ENGAGEMENTS = 2;
 
 /**
  * Net paid/worked minutes of a shift (cl 36.1 deducts unpaid meal breaks for
@@ -1146,6 +1160,8 @@ async function greedyFallback(
     card?: PricedCard | null,
     /** Public-holiday jurisdiction resolver per shift (matches the optimizer's day typing). */
     jurisdictionFor?: (shift: ShiftMeta) => string,
+    /** The run's compliance rule set. Required: the fallback's bounds come from it. */
+    ruleSet?: ComplianceRuleSet,
 ): Promise<ValidatedProposal[]> {
     const isFtStandard = mode === 'FT_STANDARD';
     const isFtSecurity = mode === 'FT_SECURITY';
@@ -1154,16 +1170,14 @@ async function greedyFallback(
     const isFptMode = mode === 'FPT';
     const isCasualMode = mode === 'CASUAL';
     const isPermanentMode = isFtMode || isPtMode || isFptMode;
-    const cardLoadings = card?.loadings;
-    const dailyCapMins = (isSec: boolean) => cardLoadings
-        ? Math.round((isSec ? cardLoadings.securityOrdinaryCapHours : cardLoadings.ordinaryDailyCapHours) * 60)
-        : FT_MAX_DAILY_NET_MINUTES;
-    const solverConfig: ComplianceThresholds | undefined = cardLoadings
-        ? {
-            ordinaryDailyCapHours: cardLoadings.ordinaryDailyCapHours,
-            securityOrdinaryCapHours: cardLoadings.securityOrdinaryCapHours,
-        }
-        : undefined;
+    // Every bound below is the organization's rule set, never the rate card:
+    // the card's caps say where overtime starts, not what may be rostered.
+    // Throws when the set is missing — the fallback has no default to fall to.
+    const v8Cfg = v8ConfigFromRuleSet(ruleSet);
+    const shapeCfg = shapeConfigFromRuleSet(ruleSet);
+    const dailyCapMins = (isSec: boolean) =>
+        Math.round((isSec ? v8Cfg.security_max_daily_hours : v8Cfg.max_daily_hours) * 60);
+    const ftMinDaily = shapeCfg.ft_min_ordinary_day_minutes;
     // Resolve strategy once here with the same defaults used when building
     // the Python optimizer request (see OptimizeRequest construction below).
     // This ensures the greedy fallback honours UI slider values instead of
@@ -1202,7 +1216,7 @@ async function greedyFallback(
             });
         const netMins = shiftNetMinutes(shift, isFtSecurity);
         const ftMaxDaily = dailyCapMins(isFtSecurity);
-        if (isFtMode && (netMins < FT_MIN_DAILY_NET_MINUTES || netMins > ftMaxDaily)) {
+        if (isFtMode && (netMins < ftMinDaily || netMins > ftMaxDaily)) {
             const modePrefix = isFtSecurity ? 'Full-Time Security' : 'Standard Full-Time';
             proposals.push({
                 shiftId: shift.id,
@@ -1215,10 +1229,10 @@ async function greedyFallback(
                 employmentType: 'Full-Time',
                 complianceStatus: 'FAIL',
                 violations: [{
-                    type: netMins < FT_MIN_DAILY_NET_MINUTES ? 'FT_MIN_DAILY_HOURS' : 'MAX_DAILY_HOURS',
-                    ruleName: netMins < FT_MIN_DAILY_NET_MINUTES ? 'FT Minimum Daily Hours (cl 35.1(c))' : 'FT Maximum Daily Hours (cl 35.1(d) / Sch 3 §3.1(a))',
-                    description: netMins < FT_MIN_DAILY_NET_MINUTES
-                        ? `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) is below the 7.6h minimum (ICC EBA cl 35.1(c)).`
+                    type: netMins < ftMinDaily ? 'FT_MIN_DAILY_HOURS' : 'MAX_DAILY_HOURS',
+                    ruleName: netMins < ftMinDaily ? 'FT Minimum Daily Hours (cl 35.1(c))' : 'FT Maximum Daily Hours (cl 35.1(d) / Sch 3 §3.1(a))',
+                    description: netMins < ftMinDaily
+                        ? `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) is below the ${(ftMinDaily / 60).toFixed(1)}h minimum (ICC EBA cl 35.1(c)).`
                         : `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) exceeds the ${(ftMaxDaily / 60).toFixed(1)}h maximum (ICC EBA cl 35.1(d) / Sch 3 §3.1(a)).`,
                     blocking: true,
                 }],
@@ -1237,10 +1251,10 @@ async function greedyFallback(
         );
 
         const shiftDayType = getShiftDayType(shift.shift_date, shiftJurisdiction);
-        const minStd = cardLoadings?.minEngagementMinutes ?? PT_MIN_ENGAGEMENT_MINUTES;
-        const minSun = cardLoadings?.minEngagementSundayMinutes ?? FPT_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES;
-        const minPh  = cardLoadings?.minEngagementPublicHolidayMinutes ?? PT_PH_MIN_ENGAGEMENT_MINUTES;
-        const minTr  = cardLoadings?.minEngagementTrainingMinutes ?? FPT_TRAINING_MIN_ENGAGEMENT_MINUTES;
+        const minStd = shapeCfg.min_engagement_minutes;
+        const minSun = shapeCfg.min_engagement_sunday_minutes;
+        const minPh  = shapeCfg.public_holiday_min_engagement_minutes;
+        const minTr  = shapeCfg.min_engagement_training_minutes;
         const ptMinReq = shiftDayType.isPublicHoliday ? minPh : minStd;
         const fptMinReq = (shift as any).is_training
             ? minTr
@@ -1391,7 +1405,7 @@ async function greedyFallback(
                     const sameDayShifts = c.totalShiftsForEmp.filter(
                         s => (s as any)?.shift_date === shift.shift_date && !(s as any)?.is_training,
                     );
-                    if (sameDayShifts.length >= CASUAL_MAX_DAILY_ENGAGEMENTS) {
+                    if (sameDayShifts.length >= v8Cfg.casual_max_daily_engagements) {
                         return false;
                     }
                     const workedMins = shiftNetMinutes(shift, c.empIsSec);
@@ -1426,7 +1440,7 @@ async function greedyFallback(
                     emp.id,
                     { 
                         mode: 'PARTIAL_APPLY',
-                        solverConfig,
+                        ruleSet,
                         injectedData: {
                             candidateShifts: shifts.filter(s => candidateIds.includes(s.id)) as any,
                             existingShifts: existing.map(e => ({
@@ -1869,12 +1883,18 @@ export class AutoSchedulerController {
                 );
             }
         }
-        const v8SolverConfig: ComplianceThresholds | undefined = windowCard
-            ? {
-                ordinaryDailyCapHours: windowCard.loadings.ordinaryDailyCapHours,
-                securityOrdinaryCapHours: windowCard.loadings.securityOrdinaryCapHours,
-            }
-            : undefined;
+        // The organization's compliance rule set in force at the window's start
+        // judges every proposal in this run. None ⇒ refuse, as for the card.
+        const ruleSetOrgId = orgId ?? futureShifts.find(s => s.organization_id)?.organization_id;
+        let complianceRuleSet: ComplianceRuleSet;
+        try {
+            complianceRuleSet = input.ruleSet ?? await fetchComplianceRuleSet(ruleSetOrgId, dates[0]);
+        } catch (err) {
+            throw new Error(
+                `Compliance rules could not be loaded for ${dates[0]}: ` +
+                `${err instanceof Error ? err.message : String(err)}`,
+            );
+        }
 
         const orgJurisdictions = await fetchOrganizationJurisdictions([
             input.organizationId,
@@ -2092,7 +2112,8 @@ export class AutoSchedulerController {
                 // contract; fall back to the details map for other callers.
                 is_flexible: (isCasual || isFT) ? false : (isFptMode ? true : (e.is_flexible ?? det?.is_flexible ?? false)),
                 is_student: det?.is_student ?? false,
-                visa_limit: (det as any)?.visa_limit ?? 2880,
+                // The employee's own limit, if any; else the rule set's (compliance_policy).
+                visa_limit: (det as any)?.visa_limit,
                 // HC-5c compares this against `shift.target_employment_type`, and the
                 // DB trigger compares `user_contracts.employment_status` against the
                 // same target. They must therefore be derived from the SAME source, or
@@ -2278,7 +2299,7 @@ export class AutoSchedulerController {
             const optimizeReq: OptimizeRequest = {
                 shifts: optimizerShifts,
                 employees: optimizerEmployees,
-                constraints: buildSolverConstraints(input.constraints, optimizerShifts, solverMode, windowCard),
+                constraints: buildSolverConstraints(input.constraints, optimizerShifts, solverMode, windowCard, complianceRuleSet),
                 // B1 — single-mode: always send the pinned policy (no sliders).
                 strategy: SINGLE_MODE_STRATEGY,
                 solver_params: {
@@ -2323,6 +2344,7 @@ export class AutoSchedulerController {
                     activeMode,
                     windowCard,
                     jurisdictionFor,
+                    complianceRuleSet,
                 );
                 validatedProposals.push(...excludedProposals);
                 validationTimeMs = Math.round(performance.now() - validationStart);
@@ -2342,7 +2364,7 @@ export class AutoSchedulerController {
                     existingRoster,
                     employeeMap,
                     validationCtx,
-                    v8SolverConfig,
+                    complianceRuleSet,
                 );
 
                 // Add back the past shifts as explicitly failed proposals (for UI visibility)
@@ -2373,6 +2395,7 @@ export class AutoSchedulerController {
                     activeMode,
                     windowCard,
                     jurisdictionFor,
+                    complianceRuleSet,
                 );
                 validatedProposals.push(...excludedProposals);
                 validationTimeMs = Math.round(performance.now() - validationStart);
@@ -2397,10 +2420,10 @@ export class AutoSchedulerController {
                 employeeDetails,
                 existingRoster,
                 validationCtx,
-                constraints: buildSolverConstraints(input.constraints, optimizerShifts, solverMode, windowCard),
+                constraints: buildSolverConstraints(input.constraints, optimizerShifts, solverMode, windowCard, complianceRuleSet),
                 budgetSeconds: Math.min(30, Math.max(10, Math.round(solverBudget / 4))),
                 signal: input.signal,
-                solverConfig: v8SolverConfig,
+                ruleSet: complianceRuleSet,
             });
             const after = validatedProposals.filter(p => !p.passing).length;
             console.info(
@@ -2584,7 +2607,7 @@ export class AutoSchedulerController {
                 proposals: result.proposals,
                 optimizerShifts,
                 optimizerEmployees,
-                constraints: buildSolverConstraints(input.constraints, optimizerShifts, solverMode, windowCard),
+                constraints: buildSolverConstraints(input.constraints, optimizerShifts, solverMode, windowCard, complianceRuleSet),
                 capacityCheck,
                 availabilityData,
             });
@@ -2812,11 +2835,12 @@ export class AutoSchedulerController {
         constraints: OptimizerConstraints;
         budgetSeconds: number;
         signal?: AbortSignal;
-        solverConfig?: ComplianceThresholds;
+        ruleSet: ComplianceRuleSet;
     }): Promise<ValidatedProposal[]> {
         const {
             proposals, optimizerShifts, optimizerEmployees, inputShifts, inputEmployees,
-            employeeDetails, existingRoster, validationCtx, constraints, budgetSeconds, signal, solverConfig,
+            employeeDetails, existingRoster, validationCtx, constraints, budgetSeconds, signal,
+            ruleSet,
         } = args;
         const MAX_ITERS = 3;
         const SEP = '\x00';
@@ -2899,7 +2923,7 @@ export class AutoSchedulerController {
                 augmentedRoster,
                 employeeMap,
                 validationCtx,
-                solverConfig,
+                ruleSet,
             );
 
             const placed = new Set(repairValidated.map(p => p.shiftId));
@@ -2935,7 +2959,7 @@ export class AutoSchedulerController {
         existingRoster: Map<string, ExistingShiftRef[]>,
         employeeMap?: Map<string, EmployeeMeta>,
         validationCtx?: ValidationContextMaps,
-        solverConfig?: ComplianceThresholds,
+        ruleSet?: ComplianceRuleSet,
     ): Promise<ValidatedProposal[]> {
         const all: ValidatedProposal[] = [];
 
@@ -2958,7 +2982,7 @@ export class AutoSchedulerController {
                     group.employeeId, 
                     { 
                         mode: 'PARTIAL_APPLY',
-                        solverConfig,
+                        ruleSet,
                         injectedData: {
                             candidateShifts: group.proposals.map(p => ({
                                 id: p.shiftId,

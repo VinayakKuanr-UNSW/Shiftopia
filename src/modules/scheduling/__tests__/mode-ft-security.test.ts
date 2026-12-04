@@ -17,6 +17,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ICC_SEED } from '@/modules/compliance/testing';
 
 // The organization's published rate cards (Phase 4): ICC Sydney's.
 vi.mock('@/modules/payroll/data/ebaRates.read.api', async () => (await import('./fixtures/iccRateCards')).iccRateCardsModule);
@@ -215,7 +216,7 @@ describe('AutoSchedulerController.run({ mode: "FT_SECURITY" })', () => {
             metrics: {},
         });
 
-        const result = await new AutoSchedulerController().run({
+        const result = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts,
             employees,
             mode: 'FT_SECURITY',
@@ -257,7 +258,7 @@ describe('AutoSchedulerController.run({ mode: "FT_SECURITY" })', () => {
         ];
 
         await expect(
-            new AutoSchedulerController().run({
+            new AutoSchedulerController().run({ ruleSet: ICC_SEED,
                 shifts: nonFtSecurityShifts,
                 employees: [secFtEmp('sec-1')],
                 mode: 'FT_SECURITY',
@@ -292,7 +293,7 @@ describe('AutoSchedulerController.run({ mode: "FT_SECURITY" })', () => {
             metrics: {},
         });
 
-        const res4w = await new AutoSchedulerController().run({
+        const res4w = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts: shifts4w,
             employees: [secFtEmp('sec-ft')],
             mode: 'FT_SECURITY',
@@ -339,7 +340,7 @@ describe('AutoSchedulerController.run({ mode: "FT_SECURITY" })', () => {
                 metrics: {},
             });
 
-        const res8w = await new AutoSchedulerController().run({
+        const res8w = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts: shiftsWeeks5to8,
             employees: [secFtEmp('sec-ft')],
             mode: 'FT_SECURITY',
@@ -374,7 +375,7 @@ describe('AutoSchedulerController.run({ mode: "FT_SECURITY" })', () => {
             secFtShift('sun-second-same-day', '2027-05-09', { start_time: '06:00', end_time: '14:00' }),
         ];
 
-        const result = await new AutoSchedulerController().run({
+        const result = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts,
             employees: [secFtEmp('sec-ft')],
             mode: 'FT_SECURITY',
@@ -401,7 +402,7 @@ describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity for Schedule 3 FT Security'
     };
 
     const evalShape = (shift: ShiftFacts) =>
-        checkCompliance.sync({ stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
+        checkCompliance.sync({ ruleSet: ICC_SEED, stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
 
     it('passes shape (0 blocking hits) and V8 (0 blocking hits, incl. no V8_FT_DAYS_OFF) on an even-time 14×12h (168h) 4-week Security roster', () => {
         const cycleStart = addDaysISO('2024-01-01', 22 * 56); // 2027-05-17
@@ -428,7 +429,7 @@ describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity for Schedule 3 FT Security'
             v8Shifts.push(shiftFacts);
         }
 
-        const v8 = checkCompliance.sync({
+        const v8 = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'sec-ft-v8',
@@ -491,7 +492,7 @@ describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity for Schedule 3 FT Security'
             paidBreakMinutes: 30,
             targetEmploymentType: 'FT',
         };
-        const dailyEval = checkCompliance.sync({
+        const dailyEval = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'sec-ft-v8',
@@ -517,7 +518,7 @@ describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity for Schedule 3 FT Security'
                 targetEmploymentType: 'FT',
             };
         });
-        const visaEval = checkCompliance.sync({
+        const visaEval = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'sec-ft-v8',

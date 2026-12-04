@@ -24,6 +24,7 @@ import {
   type TemplateShiftRow,
 } from '@/modules/templates/model/templateShape';
 import { fetchOrganizationJurisdiction } from '@/modules/core/lib/organizationJurisdiction';
+import { fetchComplianceRuleSet } from '@/modules/compliance';
 
 // ── Helper to extract a user-facing message from any thrown value ─────────────
 
@@ -130,24 +131,29 @@ async function loadPlacedTemplateShifts(templateId: string): Promise<PlacedTempl
  * Returns the lines to show rather than throwing. A failure to LOAD still
  * throws: not knowing is not the same as nothing being wrong.
  */
-async function resolveTemplateJurisdiction(templateId: string): Promise<string | undefined> {
+async function resolveTemplateOrganization(templateId: string): Promise<string | undefined> {
   const { data, error } = await supabase
     .from('roster_templates')
     .select('organization_id')
     .eq('id', templateId)
     .maybeSingle();
   if (error || !data?.organization_id) return undefined;
-  return fetchOrganizationJurisdiction(data.organization_id);
+  return data.organization_id;
 }
 
 async function previewTemplateApplicationShape(vars: ApplyTemplateVariables): Promise<string[]> {
-  const [placed, jurisdiction] = await Promise.all([
+  const [placed, organizationId] = await Promise.all([
     loadPlacedTemplateShifts(vars.templateId),
-    resolveTemplateJurisdiction(vars.templateId),
+    resolveTemplateOrganization(vars.templateId),
   ]);
   if (placed.length === 0) return [];
 
-  const failures = validateTemplateApplication(placed, vars.startDate, vars.endDate, jurisdiction);
+  // One rule set for the whole range: the one in force on its first day.
+  const [jurisdiction, ruleSet] = await Promise.all([
+    organizationId ? fetchOrganizationJurisdiction(organizationId) : Promise.resolve(undefined),
+    fetchComplianceRuleSet(organizationId, vars.startDate),
+  ]);
+  const failures = validateTemplateApplication(placed, vars.startDate, vars.endDate, ruleSet, jurisdiction);
   if (failures.length === 0) return [];
 
   return describeTemplateApplicationFailures(failures);

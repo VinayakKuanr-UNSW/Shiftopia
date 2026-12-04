@@ -39,6 +39,7 @@ interface ShiftData {
     id: any;
     role: string;
     organization: string;
+    organizationId?: string | null;
     department: string;
     subGroup: string;
     date: string;
@@ -143,6 +144,7 @@ export function BidComplianceModal({
 
         return {
             employee_id: user.id,
+            organization_id: shift.organizationId ?? null,
             action_type: 'bid',
             candidate_shift: {
                 shift_date: shift.date,
@@ -171,8 +173,9 @@ export function BidComplianceModal({
         //
         // Bidding uses the same swap-engine assignment evaluator via checkCompliance.
         // WORKING_DAYS_CAP is excluded for 'bid' (bids don't commit to days worked yet).
-        const solverVerdict = checkCompliance.sync({
+        const solverVerdict = await checkCompliance({
             stage: 'bid_preview',
+            organizationId: shift.organizationId,
             engineOverride: 'swap-engine',
             actionTypeOverride: 'bid',
             changes: [{

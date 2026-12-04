@@ -143,6 +143,7 @@ import { ManagerComplianceApprovalModal } from '@/modules/planning/swapping/ui/c
 import { ComplianceTabContent } from '@/modules/rosters/ui/components/ComplianceTabContent';
 import { CompliancePanel } from '@/modules/compliance/ui/CompliancePanel';
 import { clearEmployeeContextCache } from '@/modules/compliance';
+import { seedIccRuleSet } from '@/modules/compliance/testing';
 import type { ComplianceCheckInput, ComplianceResult } from '@/modules/compliance';
 
 function wrapQuery(node: React.ReactNode) {
@@ -193,6 +194,7 @@ function BidsPanelHarness({
 describe('characterisation: UI compliance panel DOM dumps', () => {
     beforeEach(() => {
         clearEmployeeContextCache();
+        seedIccRuleSet([IDS.ORG]);
         h.availSlots = [{ slot_date: '2026-11-03', start_time: '06:00', end_time: '23:00' }];
         h.ebaRpcResponse = engineRowsFor({ data: { status: 'passed' }, error: null });
         h.shiftById = {
@@ -260,6 +262,7 @@ describe('characterisation: UI compliance panel DOM dumps', () => {
 
         // 2. BLOCKING (9h cross-day rest gap)
         clearEmployeeContextCache();
+        seedIccRuleSet([IDS.ORG]);
         h.employees[IDS.EMP_A] = makeEmp(IDS.EMP_A, {
             history: [
                 {
@@ -330,6 +333,7 @@ describe('characterisation: UI compliance panel DOM dumps', () => {
 
         // 2. WARNING (availability conflict)
         clearEmployeeContextCache();
+        seedIccRuleSet([IDS.ORG]);
         h.availSlots = [];
         const warnView = render(<BidsPanelHarness bid={bid} shift={baseShift} />);
         fireEvent.click(warnView.getByRole('button', { name: /run compliance/i }));
@@ -341,6 +345,7 @@ describe('characterisation: UI compliance panel DOM dumps', () => {
 
         // 3. BLOCKING (server qualification violation)
         clearEmployeeContextCache();
+        seedIccRuleSet([IDS.ORG]);
         h.availSlots = [{ slot_date: '2026-11-03', start_time: '06:00', end_time: '23:00' }];
         h.ebaRpcResponse = {
             data: [
@@ -397,6 +402,7 @@ describe('characterisation: UI compliance panel DOM dumps', () => {
 
         // 2. BLOCKING (Party A gets a 9h rest gap after receiving shift 2 on 2026-11-03 08:00)
         clearEmployeeContextCache();
+        seedIccRuleSet([IDS.ORG]);
         h.shiftById[IDS.SHIFT_2] = {
             ...h.shiftById[IDS.SHIFT_2],
             shift_date: '2026-11-03',

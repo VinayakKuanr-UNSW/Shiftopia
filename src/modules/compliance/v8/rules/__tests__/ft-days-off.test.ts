@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { ftDaysOffRule } from '../ft-days-off';
 import { buildContext, buildShift, buildConsecutiveShifts, resetIdCounter } from './_helpers';
-import { DEFAULT_V8_CONFIG, type V8Shift } from '../../types';
+import { type V8Shift } from '../../types';
+import { ICC_V8_CONFIG } from '@/modules/compliance/testing';
 
 /**
  * ICC EBA cl 35.1(e), p.28 — "Each full-time Team Member shall have, on
@@ -39,7 +40,7 @@ describe('ftDaysOffRule (cl 35.1(e))', () => {
         it('an opted-in config turns it on', () => {
             resetIdCounter();
             const ctx = buildContext({
-                config: { ...DEFAULT_V8_CONFIG, enforce_ft_days_off: true },
+                config: { ...ICC_V8_CONFIG, enforce_ft_days_off: true },
                 shifts: buildWeeklyPattern('2026-06-01', 4, [0, 1, 3, 4, 6]),
             });
             expect(ftDaysOffRule(ctx)).toHaveLength(1);

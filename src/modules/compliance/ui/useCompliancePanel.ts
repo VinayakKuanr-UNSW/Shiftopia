@@ -105,7 +105,7 @@ export function useCompliancePanel(opts: UseCompliancePanelOptions): UseComplian
             const rawResult = v8Map[empIds[0]] ?? Object.values(v8Map)[0];
             const rawResultB = empIds.length >= 2 ? v8Map[empIds[1]] : undefined;
             if (!rawResult) {
-                throw new Error('V8 compliance check returned no result');
+                throw new Error(verdict.ruleSetError ?? 'V8 compliance check returned no result');
             }
             setResult(buildPanelResultFromV8(rawResult, rawResultB));
             setStatus('results');

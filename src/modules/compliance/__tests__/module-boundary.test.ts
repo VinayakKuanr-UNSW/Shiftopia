@@ -18,10 +18,18 @@ const SRC_ROOT = join(process.cwd(), 'src');
 const COMPLIANCE_DIR = join(SRC_ROOT, 'modules', 'compliance');
 const CHARACTERISATION_DIR = join(COMPLIANCE_DIR, '__tests__', 'characterisation');
 
+const TESTING_SURFACE = '@/modules/compliance/testing';
+
 const ALLOWED_SPECIFIERS = new Set([
     '@/modules/compliance',
     '@/modules/compliance/ui',
+    TESTING_SURFACE,
 ]);
+
+/** Test files: `*.test.ts(x)`, `__tests__/`, and the shared `src/test/` helpers. */
+function isTestFile(relPath: string): boolean {
+    return /\.test\.tsx?$/.test(relPath) || relPath.includes('/__tests__/') || relPath.startsWith('src/test/');
+}
 
 /**
  * Phase 1 migration allow-list — completely empty now that all callers import
@@ -103,6 +111,23 @@ describe('compliance module boundary', () => {
             staleAllowlist,
             `Remove migrated files from LEGACY_DEEP_IMPORT_ALLOWLIST:\n${staleAllowlist.join('\n')}`,
         ).toEqual([]);
+    });
+
+    it('keeps the ICC test fixture out of production code', () => {
+        // The fixture is ICC's seed. Production code that could import it
+        // would have an ICC fallback again, which is what Phase 2 removed.
+        const violations: string[] = [];
+        for (const file of walkTsFiles(SRC_ROOT)) {
+            const rel = normalizeRel(file);
+            if (isTestFile(rel) || rel === 'src/modules/compliance/testing.ts') continue;
+            const code = stripComments(readFileSync(file, 'utf8'));
+            for (const m of code.matchAll(IMPORT_RE)) {
+                const spec = m[1] || m[2] || m[3];
+                if (spec === TESTING_SURFACE) violations.push(rel);
+            }
+            if (/from\s+['"](?:\.\.?\/)+(?:[\w-]+\/)*(?:testing|icc-seed)['"]/.test(code)) violations.push(rel);
+        }
+        expect(violations).toEqual([]);
     });
 
     it('forbids imports of @/modules/rosters from inside src/modules/compliance', () => {

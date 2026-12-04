@@ -8,12 +8,20 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-    evaluateTemplateShiftShape,
-    validateTemplateShapes,
-    validateTemplateApplication,
+    evaluateTemplateShiftShape as evaluateTemplateShiftShapeWith,
+    validateTemplateShapes as validateTemplateShapesWith,
+    validateTemplateApplication as validateTemplateApplicationWith,
     type PlacedTemplateShift,
 } from '@/modules/templates/model/templateShape';
 import type { Group, TemplateShift } from '@/modules/templates/model/templates.types';
+import { ICC_SEED } from '@/modules/compliance/testing';
+
+// The template checks take the organization's rule set; these scenarios are ICC's.
+const evaluateTemplateShiftShape = (s: TemplateShift) => evaluateTemplateShiftShapeWith(s, ICC_SEED);
+const validateTemplateShapes = (g: Group[]) => validateTemplateShapesWith(g, ICC_SEED);
+const validateTemplateApplication = (
+    placed: ReadonlyArray<PlacedTemplateShift>, start: string, end: string, jurisdiction?: string,
+) => validateTemplateApplicationWith(placed, start, end, ICC_SEED, jurisdiction);
 
 function makeShift(over: Partial<TemplateShift> = {}): TemplateShift {
     return {

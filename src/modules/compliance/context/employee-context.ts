@@ -17,6 +17,7 @@ import {
     normaliseCycleAnchor,
     resolveGoverningCycleWeeks,
 } from '../ordinary-hours-cycle';
+import { clearComplianceRuleSetCache } from './rule-set';
 
 // =============================================================================
 // SESSION-SCOPED CACHE  (TTL: 5 minutes per entry)
@@ -45,6 +46,7 @@ const CONTRACT_COLUMNS_WITH_CYCLE =
 /** Wipe the entire cache. Test seam: entries expire on their own after CACHE_TTL_MS. */
 export function clearEmployeeContextCache(): void {
     _contextCache.clear();
+    clearComplianceRuleSetCache();
 }
 
 // =============================================================================

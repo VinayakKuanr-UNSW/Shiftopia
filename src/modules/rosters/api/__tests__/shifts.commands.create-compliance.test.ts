@@ -53,10 +53,15 @@ vi.mock('../shifts.queries', () => ({
 
 import { shiftsCommands } from '../shifts.commands';
 import { ComplianceError, ComplianceUnavailableError } from '@/platform/supabase/rpc/errors';
+import { seedIccRuleSet } from '@/modules/compliance/testing';
+
+/** An organization whose rule set is ICC's (seeded before each test). */
+const ORG = 'org-icc';
 
 const EMP = '22222222-2222-4222-8222-222222222222';
 // Lawful under the shape gate: 8h net, 30m unpaid meal break, 30m paid rest.
 const baseShift = {
+    organization_id: ORG,
     department_id: '11111111-1111-4111-8111-111111111111',
     shift_date: '2099-06-01',
     start_time: '09:00',
@@ -70,6 +75,7 @@ const passed = { status: 'passed', violations: [], warnings: [], weeklyHours: 8,
 const created = () => h.rpcCalls.some(c => c.fn === 'sm_create_shift');
 
 beforeEach(() => {
+    seedIccRuleSet([ORG]);
     h.rpcCalls.length = 0;
     h.invoke = async () => ({ data: passed, error: null });
 });

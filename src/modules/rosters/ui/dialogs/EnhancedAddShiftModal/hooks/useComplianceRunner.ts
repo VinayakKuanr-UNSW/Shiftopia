@@ -45,12 +45,13 @@ export function useComplianceRunner({
             }
 
             // ── 1. Constraint Solver via checkCompliance front door ──────────
-            const localVerdict = checkCompliance.sync({
+            const localVerdict = await checkCompliance({
                 stage: 'assign_preview',
+                organizationId: input.organization_id,
                 engineOverride: 'swap-engine',
                 actionTypeOverride: (input.action_type as 'add' | 'assign' | 'bid') ?? 'assign',
                 thresholds: {
-                    restGapHours: input.rest_gap_hours,
+                    restGapAgreement: input.rest_gap_agreement,
                     averagingCycleWeeks: input.averaging_cycle_weeks,
                     studentVisaEnforcement: input.student_visa_enforcement,
                     publicHolidayDates: input.public_holiday_dates,

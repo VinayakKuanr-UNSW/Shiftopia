@@ -9,6 +9,22 @@ import { RULE_REGISTRY } from './rules';
 import type { RuleLayer, RuleSpec } from './types';
 
 export { RULE_REGISTRY };
+export {
+    RULE_PARAM_SCHEMAS,
+    RuleSetError,
+    validateRuleParams,
+    validateRuleSetRules,
+    requireRuleEntry,
+    type RegisteredRuleId,
+    type RuleParamsMap,
+    type ComplianceRuleEntry,
+    type ComplianceRuleSetRules,
+    type ComplianceRuleSet,
+} from './param-schemas';
+export {
+    shapeConfigFromRuleSet,
+    v8ConfigFromRuleSet,
+} from './config-builders';
 
 /** Every rule, in registration order (shape first, then labour). */
 export function allRules(): RuleSpec[] {

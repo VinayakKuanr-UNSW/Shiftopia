@@ -24,3 +24,14 @@ export {
     resolveShiftJurisdiction,
 } from './loader';
 export type { ComplianceEmployeeProfile } from './loader';
+
+export {
+    clearComplianceRuleSetCache,
+    fetchComplianceRuleSet,
+    getCachedComplianceRuleSet,
+    seedComplianceRuleSetCache,
+} from './rule-set';
+export {
+    useComplianceRuleSet,
+    type UseComplianceRuleSetResult,
+} from './useComplianceRuleSet';

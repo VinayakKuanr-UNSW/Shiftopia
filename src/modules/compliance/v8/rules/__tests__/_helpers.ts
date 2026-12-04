@@ -9,7 +9,7 @@ import type {
     V8Employee,
     V8Config,
 } from '../../types';
-import { DEFAULT_V8_CONFIG } from '../../types';
+import { ICC_V8_CONFIG } from '@/modules/compliance/testing';
 
 let shiftCounter = 0;
 
@@ -81,7 +81,7 @@ export function buildContext(
     return {
         employee: buildEmployee(empOverrides),
         shifts,
-        config: { ...DEFAULT_V8_CONFIG, ...configOverrides },
+        config: { ...ICC_V8_CONFIG, ...configOverrides },
         reference_date,
         candidate_shift,
     };

@@ -50,12 +50,9 @@ from model_builder import (
     AvailabilityOverrideInput,
     AvailabilitySlotInput,
     ExistingShiftInput,
-    FPT_MIN_ENGAGEMENT_MINUTES,
-    FPT_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES,
-    FPT_TRAINING_MIN_ENGAGEMENT_MINUTES,
+    ICC_COMPLIANCE,
     OptimizerConstraints,
     OptimizerInput,
-    PUBLIC_HOLIDAY_MIN_ENGAGEMENT_MINUTES,
     ScheduleModelBuilder,
     _assignment_cost_cents_with_night,
     employee_eligible,
@@ -169,9 +166,9 @@ def test_scheduler_mode_fpt_wire_and_normalization():
     assert normalize_scheduler_mode("FPT") == "FPT"
     assert normalize_scheduler_mode("fpt") == "FPT"
     assert normalize_scheduler_mode("  FPT  ") == "FPT"
-    assert FPT_MIN_ENGAGEMENT_MINUTES == 180
-    assert FPT_TRAINING_MIN_ENGAGEMENT_MINUTES == 120
-    assert FPT_SUNDAY_PH_MIN_ENGAGEMENT_MINUTES == 240
+    assert ICC_COMPLIANCE.min_engagement_minutes == 180
+    assert ICC_COMPLIANCE.min_engagement_training_minutes == 120
+    assert ICC_COMPLIANCE.min_engagement_sunday_minutes == 240
 
 
 # =============================================================================

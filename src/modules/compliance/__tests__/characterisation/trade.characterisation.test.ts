@@ -124,6 +124,7 @@ vi.mock('@/modules/rosters/api/shifts.api', () => ({
 
 import { swapsApi } from '@/modules/planning/swapping/api/swaps.api';
 import { clearEmployeeContextCache, SwapGuardError } from '@/modules/compliance';
+import { seedIccRuleSet } from '@/modules/compliance/testing';
 
 function makeShiftRow(id: string, shiftDate: string, start: string, end: string, over: Record<string, unknown> = {}) {
     return {
@@ -174,6 +175,7 @@ function makeEmpFixture(id: string, over: Partial<EmployeeDbFixture> = {}): Empl
 describe('characterisation: trading compliance (swaps.api.ts)', () => {
     beforeEach(() => {
         clearEmployeeContextCache();
+        seedIccRuleSet([IDS.ORG]);
         h.acceptRpcCalls = [];
         h.concurrentSwaps = [];
 

@@ -65,9 +65,8 @@ from model_builder import (
     AvailabilityOverrideInput,
     AvailabilitySlotInput,
     ExistingShiftInput,
+    ICC_COMPLIANCE,
     OptimizerConstraints,
-    PT_MIN_ENGAGEMENT_MINUTES,
-    PUBLIC_HOLIDAY_MIN_ENGAGEMENT_MINUTES,
     ScheduleModelBuilder,
     _assignment_cost_cents_with_night,
     employee_eligible,
@@ -175,8 +174,8 @@ class TestModeWireSchema:
         assert normalize_scheduler_mode("PT") == "PT"
         assert normalize_scheduler_mode("pt") == "PT"
         assert normalize_scheduler_mode("  Pt ") == "PT"
-        assert PT_MIN_ENGAGEMENT_MINUTES == 180
-        assert PUBLIC_HOLIDAY_MIN_ENGAGEMENT_MINUTES == 240
+        assert ICC_COMPLIANCE.min_engagement_minutes == 180
+        assert ICC_COMPLIANCE.min_engagement_public_holiday_minutes == 240
 
     def test_optimize_and_audit_endpoints_enforce_pt_mode(self):
         pt_std = make_pt_employee("pt_std", is_security_role=False)

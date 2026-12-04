@@ -170,7 +170,8 @@ export async function executeAssignShift(
                 required_skills,
                 required_licenses,
                 assigned_employee_id,
-                is_training
+                is_training,
+                organization_id
             `)
             .eq('id', shiftId)
             .single();
@@ -233,6 +234,7 @@ export async function executeAssignShift(
                 target_employment_type:   es.target_employment_type,
                 target_requires_flexible: es.target_requires_flexible,
                 role_id:                  es.role_id,
+                organization_id:          es.organization_id,
             });
             if (shapeResult.blocking) {
                 return {

@@ -13,6 +13,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ICC_SEED } from '@/modules/compliance/testing';
 
 // The organization's published rate cards (Phase 4): ICC Sydney's.
 vi.mock('@/modules/payroll/data/ebaRates.read.api', async () => (await import('./fixtures/iccRateCards')).iccRateCardsModule);
@@ -199,7 +200,7 @@ describe('AutoSchedulerController.run({ mode: "FT_STANDARD" })', () => {
             metrics: {},
         });
 
-        const result = await new AutoSchedulerController().run({
+        const result = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts,
             employees,
             mode: 'FT_STANDARD',
@@ -242,7 +243,7 @@ describe('AutoSchedulerController.run({ mode: "FT_STANDARD" })', () => {
         ];
 
         await expect(
-            new AutoSchedulerController().run({
+            new AutoSchedulerController().run({ ruleSet: ICC_SEED,
                 shifts: onlyCasualShifts,
                 employees: [ftEmp('emp-ft')],
                 mode: 'FT_STANDARD',
@@ -281,7 +282,7 @@ describe('AutoSchedulerController.run({ mode: "FT_STANDARD" })', () => {
             metrics: {},
         });
 
-        const result = await new AutoSchedulerController().run({
+        const result = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts,
             employees: [ftEmp('emp-ft')],
             mode: 'FT_STANDARD',
@@ -315,7 +316,7 @@ describe('AutoSchedulerController.run({ mode: "FT_STANDARD" })', () => {
             ftShift('pm-same-day', '2027-05-05', { start_time: '15:00', end_time: '23:06', unpaid_break_minutes: 30 }),
         ];
 
-        const result = await new AutoSchedulerController().run({
+        const result = await new AutoSchedulerController().run({ ruleSet: ICC_SEED,
             shifts,
             employees: [ftEmp('emp-ft')],
             mode: 'FT_STANDARD',
@@ -340,7 +341,7 @@ describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity (ICC Sydney EBA 2025)', () 
     };
 
     const evalShape = (shift: ShiftFacts) =>
-        checkCompliance.sync({ stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
+        checkCompliance.sync({ ruleSet: ICC_SEED, stage: 'create', changes: [{ employeeId: '', gains: [shift], loses: [] }] });
 
     it('passes both shape and V8 with 0 hits on a canonical 4-week 20×7.6h (152h) Mon–Fri FT roster', () => {
         const shifts: ShiftFacts[] = [];
@@ -369,7 +370,7 @@ describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity (ICC Sydney EBA 2025)', () 
             }
         }
 
-        const v8 = checkCompliance.sync({
+        const v8 = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'emp-ft-1',
@@ -420,7 +421,7 @@ describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity (ICC Sydney EBA 2025)', () 
             paidBreakMinutes: 15,
             targetEmploymentType: 'FT',
         };
-        const v8 = checkCompliance.sync({
+        const v8 = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'emp-ft-1',
@@ -468,7 +469,7 @@ describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity (ICC Sydney EBA 2025)', () 
         expect(tooLongShape.status).toBe('BLOCKING');
         expect(tooLongShape.hits.map(h => h.ruleId)).toContain('SHAPE_MAX_DURATION');
 
-        const tooLongV8 = checkCompliance.sync({
+        const tooLongV8 = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             changes: [{
                 employeeId: 'emp-ft-1',
@@ -499,7 +500,7 @@ describe('CP-SAT ↔ ShiftShape ↔ V8 Engine Parity (ICC Sydney EBA 2025)', () 
             paidBreakMinutes: 15,
             targetEmploymentType: 'FT',
         }));
-        const rdoRes = checkCompliance.sync({
+        const rdoRes = checkCompliance.sync({ ruleSet: ICC_SEED,
             stage: 'autoschedule_commit',
             thresholds: { enforceFtDaysOff: true },
             changes: [{

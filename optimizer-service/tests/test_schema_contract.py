@@ -32,6 +32,7 @@ from pydantic import BaseModel
 
 from model_builder import (
     AvailabilitySlotInput,
+    CompliancePolicy as CompliancePolicyDC,
     EmployeeInput,
     ExistingShiftInput,
     OptimizerConstraints as OptimizerConstraintsDC,
@@ -42,6 +43,7 @@ from model_builder import (
 )
 from ortools_runner import (
     AvailabilitySlotReq,
+    CompliancePolicyReq,
     ConstraintsReq,
     EmployeeReq,
     ExistingShiftReq,
@@ -75,6 +77,7 @@ PAIRS: list[tuple[type[BaseModel], type, str]] = [
     (AvailabilitySlotReq, AvailabilitySlotInput, "AvailabilitySlot"),
     (ConstraintsReq, OptimizerConstraintsDC, "Constraints"),
     (PricingPolicyReq, PricingPolicyDC, "PricingPolicy"),
+    (CompliancePolicyReq, CompliancePolicyDC, "CompliancePolicy"),
     (StrategyReq, StrategyInputDC, "Strategy"),
     (SolverParamsReq, SolverParametersDC, "SolverParameters"),
 ]

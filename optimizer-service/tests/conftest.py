@@ -89,7 +89,7 @@ def make_employee(
     level: int = 0,
     is_student: bool = False,
     is_security_role: bool = False,
-    visa_limit: int = 2880,
+    visa_limit: int | None = None,
     contracted_role_ids: list[str] | None = None,
     skill_ids: list[str] | None = None,
     license_ids: list[str] | None = None,

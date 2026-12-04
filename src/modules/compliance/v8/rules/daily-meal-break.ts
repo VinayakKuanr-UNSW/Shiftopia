@@ -45,12 +45,6 @@ import { mealBreakMinutes } from '../utils/meal-break';
  * day and starting the next, and reaches it first.
  */
 
-/** cl 36.1 — "more than five (5) hours on any one day". */
-export const DAILY_MEAL_BREAK_THRESHOLD_MINUTES = 300;
-
-/** cl 36.1 — "not less than thirty (30) minutes". */
-export const DAILY_MEAL_BREAK_MIN_MINUTES = 30;
-
 interface Engagement {
     shift: V8Shift;
     start: number;
@@ -60,7 +54,7 @@ interface Engagement {
 }
 
 export const dailyMealBreakRule: V8RuleEvaluator = (ctx) => {
-    const { shifts, employee } = ctx;
+    const { shifts, employee, config } = ctx;
     const isSecurity = employee.is_security_role === true;
     const hits: V8Hit[] = [];
 
@@ -87,14 +81,14 @@ export const dailyMealBreakRule: V8RuleEvaluator = (ctx) => {
             .map(s => {
                 const start = parseTimeToMinutes(s.start_time);
                 const end = normalizedEndMinutes(s.start_time, s.end_time);
-                return { shift: s, start, end, inShiftBreak: mealBreakMinutes(s, isSecurity) };
+                return { shift: s, start, end, inShiftBreak: mealBreakMinutes(s, isSecurity, config) };
             })
             .sort((a, b) => a.start - b.start);
 
         const workedMinutes = engagements.reduce(
             (sum, e) => sum + Math.max(0, e.end - e.start - e.inShiftBreak), 0,
         );
-        if (workedMinutes <= DAILY_MEAL_BREAK_THRESHOLD_MINUTES) continue;
+        if (workedMinutes <= config.daily_meal_break_threshold_minutes) continue;
 
         // The longest single non-working interval the day offers, from either
         // source. A meal break is one continuous interval, so these are
@@ -105,7 +99,7 @@ export const dailyMealBreakRule: V8RuleEvaluator = (ctx) => {
             longestBreak = Math.max(longestBreak, engagements[i].start - engagements[i - 1].end);
         }
 
-        if (longestBreak >= DAILY_MEAL_BREAK_MIN_MINUTES) continue;
+        if (longestBreak >= config.daily_meal_break_min_minutes) continue;
 
         const kind = isSecurity ? 'paid' : 'unpaid';
         const clause = isSecurity
@@ -119,7 +113,7 @@ export const dailyMealBreakRule: V8RuleEvaluator = (ctx) => {
             summary: `${(workedMinutes / 60).toFixed(1)}h worked on ${day} with no meal break`,
             details:
                 `A Team Member who works more than five (5) hours on any one day is entitled to a ` +
-                `${kind} meal break of not less than ${DAILY_MEAL_BREAK_MIN_MINUTES} minutes (${clause}). ` +
+                `${kind} meal break of not less than ${config.daily_meal_break_min_minutes} minutes (${clause}). ` +
                 `The ${engagements.length} engagements on ${day} total ` +
                 `${(workedMinutes / 60).toFixed(1)} hours worked, and the longest unbroken interval ` +
                 `between or within them is ${longestBreak} minutes. Each engagement clears the ` +
@@ -129,9 +123,9 @@ export const dailyMealBreakRule: V8RuleEvaluator = (ctx) => {
             blocking: true,
             calculation: {
                 worked_minutes: workedMinutes,
-                threshold_minutes: DAILY_MEAL_BREAK_THRESHOLD_MINUTES,
+                threshold_minutes: config.daily_meal_break_threshold_minutes,
                 longest_break_minutes: longestBreak,
-                required_break_minutes: DAILY_MEAL_BREAK_MIN_MINUTES,
+                required_break_minutes: config.daily_meal_break_min_minutes,
                 engagements: engagements.length,
                 break_is_paid: isSecurity,
                 date: day,

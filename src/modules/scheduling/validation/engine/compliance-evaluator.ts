@@ -25,6 +25,7 @@
 
 import {
     checkCompliance,
+    type ComplianceRuleSet,
     type ComplianceThresholds,
     type ShiftFacts,
     type VerdictHit,
@@ -60,6 +61,7 @@ function candidateToShiftFacts(s: CandidateShift): ShiftFacts {
         // the solver and the DB trigger, rejecting lawful split shifts.
         paidBreakMinutes: s.paid_break_minutes ?? 0,
         roleId: s.role_id ?? undefined,
+        organizationId: s.organization_id ?? null,
         subDepartmentId: s.sub_department_id ?? null,
         userContractId: s.user_contract_id ?? null,
         isTraining: s.lifecycle_status === 'TRAINING', // If applicable
@@ -121,6 +123,7 @@ class ComplianceEvaluator {
         candidate: CandidateShift,
         employee: EmployeeInfo,
         roster: SimulatedRoster,
+        ruleSet: ComplianceRuleSet,
         solverConfig?: ComplianceConfigInput,
     ): ShiftViolation[] {
         // Combine existing + already-proposed assignments as the "current" schedule
@@ -134,6 +137,7 @@ class ComplianceEvaluator {
         const thresholds = normaliseThresholds(solverConfig);
         const verdict = checkCompliance.sync({
             stage: 'autoschedule_commit',
+            ruleSet,
             ...(thresholds ? { thresholds } : {}),
             changes: [{
                 employeeId: employee.id,

@@ -10,7 +10,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/platform/supabase/client';
-import { checkCompliance, type HardValidationResult, type ShiftTimeRange } from '@/modules/compliance';
+import { checkCompliance, type ComplianceRuleSet, type HardValidationResult, type ShiftTimeRange } from '@/modules/compliance';
 import { format, addDays, subDays } from 'date-fns';
 import { getNowInTimezone, todayISO } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
@@ -44,6 +44,8 @@ function mapEmploymentTypeToContract(t?: string | null): 'FT' | 'PT' | 'CASUAL' 
 }
 
 interface UseHardValidationProps {
+    /** The venue's compliance rule set; hard validation waits for it, like the rest of the form. */
+    ruleSet: ComplianceRuleSet | undefined;
     watchStart: string;
     watchEnd: string;
     watchShiftDate: Date | undefined;
@@ -67,6 +69,7 @@ interface UseHardValidationReturn {
 }
 
 export function useHardValidation({
+    ruleSet,
     watchStart,
     watchEnd,
     watchShiftDate,
@@ -193,7 +196,12 @@ export function useHardValidation({
             return;
         }
 
-        const result = checkCompliance.sync({
+        // Save stays shut until the rule set loads (canSave), so there is
+        // nothing to report before then.
+        if (!ruleSet) return;
+
+        const verdict = checkCompliance.sync({
+            ruleSet,
             stage: existingV8ShiftId ? 'edit' : (isTemplateMode ? 'template_save' : 'create'),
             changes: [
                 {
@@ -226,14 +234,16 @@ export function useHardValidation({
                 isTemplate: isTemplateMode,
                 shiftId: existingV8ShiftId,
             },
-        }).raw!.hardValidation!;
+        });
+        const result = verdict.raw?.hardValidation;
+        if (!result) return;
 
         // Only update if result actually changed to prevent render loops
         setHardValidation(prev => {
             if (isEqual(prev, result)) return prev;
             return result;
         });
-    }, [watchStart, watchEnd, watchShiftDate, watchEmployeeId, employeeExistingShifts, isTemplateMode, timezone, targetEmploymentType, existingV8ShiftId]);
+    }, [ruleSet, watchStart, watchEnd, watchShiftDate, watchEmployeeId, employeeExistingShifts, isTemplateMode, timezone, targetEmploymentType, existingV8ShiftId]);
 
     return { hardValidation, employeeExistingShifts, studentVisaEnforcement, restGapAgreement8h, contractType, isLoadingShifts };
 }

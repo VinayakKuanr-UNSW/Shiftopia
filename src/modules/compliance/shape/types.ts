@@ -132,6 +132,8 @@ export interface ShapeHit {
     summary:     string;
     /** Full explanation including the EBA clause. */
     details:     string;
+    /** The governing rule set's citation for this rule (e.g. "ICC EBA cl 36.1"). */
+    citation?:   string;
     blocking:    boolean;
     /** The form field this finding should attach to, when there is one. */
     field?:      ShapeField;
@@ -262,7 +264,12 @@ export interface ShapeResult {
     net_minutes: number;
 }
 
-/** Tunables. Defaults are the ICC EBA values; overrides exist for tests. */
+/**
+ * Shape-rule configuration, built from the organization's compliance rule set
+ * by `shapeConfigFromRuleSet`. Every field is required and there is no default:
+ * ICC's values live only in `registry/icc-seed.ts`. The clause references below
+ * are ICC's, where each value came from.
+ */
 export interface ShapeConfig {
     /** cl 35.1(c) — full-time daily ordinary floor. 7.6h. */
     ft_min_ordinary_day_minutes: number;
@@ -327,22 +334,15 @@ export interface ShapeConfig {
     rest_pause_2_threshold_minutes: number;
     /** cl 37 — each paid rest pause is 15m. */
     rest_pause_minutes:          number;
+    /** cl 37.2 — paid rest pauses owed in total once the second threshold is reached. 30m. */
+    rest_pause_2_total_minutes:  number;
+    /** cl 37 — paid rest pauses are entered in multiples of this. 15m. */
+    rest_pause_increment_minutes: number;
+    /** cl 36.1 — unpaid breaks are rostered in multiples of this. 15m. */
+    break_window_increment_minutes: number;
+    /** Sch 3 §3.2(a) — the longest meal break for full-time Security. 30m. */
+    ft_security_meal_break_max_minutes: number;
+    /** The rule set's citation for each rule id, copied onto every hit. */
+    citations: Readonly<Record<string, string>>;
 }
 
-export const DEFAULT_SHAPE_CONFIG: ShapeConfig = {
-    ft_min_ordinary_day_minutes:    456,  // 7.6h — 38h ÷ 5
-    max_shift_minutes:              720,  // 12h net
-    security_max_shift_minutes:     720,  // 12h paid
-    max_spread_minutes:             720,  // 12h span — house policy, not cl 39.2
-    public_holiday_min_engagement_minutes: 240,  // 4h — cl 56.2
-    min_engagement_minutes:         180,  // 3h — cl 12
-    min_engagement_sunday_minutes:  240,  // 4h — cl 12.4(c)/12.5(c)
-    min_engagement_training_minutes: 120, // 2h — cl 12.4(c)/12.5(c)
-    meal_break_threshold_minutes:   300,  // 5h
-    meal_break_min_minutes:          30,
-    meal_break_max_minutes:          60,
-    meal_break_latest_minutes:      300,  // 5h — cl 36.2
-    rest_pause_1_threshold_minutes: 240,  // 4h
-    rest_pause_2_threshold_minutes: 480,  // 8h
-    rest_pause_minutes:              15,
-};

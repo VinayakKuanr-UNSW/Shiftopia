@@ -27,6 +27,7 @@ import { scenarioLoader }        from './engine/scenario-loader';
 import { shiftSorter }           from './engine/shift-sorter';
 import { incrementalValidator }  from './engine/incremental-validator';
 import { complianceEvaluator }   from './engine/compliance-evaluator';
+import { fetchComplianceRuleSet } from '@/modules/compliance';
 import { conflictReporter }      from './engine/conflict-reporter';
 import type {
     ValidationRunOptions,
@@ -60,6 +61,14 @@ class AssignmentValidator {
         const scenario = await scenarioLoader.load(shiftIds, employeeId, options.injectedData);
         const { candidateShifts, existingShifts, employee } = scenario;
 
+        // The rule set the whole run is judged by: the caller's, else the
+        // organization's in force on the first candidate's date. A missing set fails the run; it is
+        // never replaced by another venue's numbers.
+        const firstCandidate = candidateShifts.find(s => s.organization_id) ?? candidateShifts[0];
+        const ruleSet = options.ruleSet ?? (candidateShifts.length > 0
+            ? await fetchComplianceRuleSet(firstCandidate?.organization_id, firstCandidate?.shift_date)
+            : undefined);
+
         // ── Step 2: Sort candidates chronologically ──────────────────────────
         const sortedCandidates = shiftSorter.sort(candidateShifts);
 
@@ -92,7 +101,7 @@ class AssignmentValidator {
             const hasBlockingPreFlight = preFlightViolations.some(v => v.blocking);
             const solverViolations = hasBlockingPreFlight
                 ? []
-                : complianceEvaluator.evaluate(shift, employee, roster, options.solverConfig);
+                : complianceEvaluator.evaluate(shift, employee, roster, ruleSet!, options.solverConfig);
 
             // Build structured result
             const result = conflictReporter.build(

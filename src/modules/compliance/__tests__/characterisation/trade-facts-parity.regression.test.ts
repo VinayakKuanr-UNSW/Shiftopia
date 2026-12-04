@@ -10,7 +10,7 @@
  *
  * Verifies:
  *   1. Missing required skill on Party A's shift blocks Party B with V8_QUALIFICATIONS
- *      (both via `checkCompliance({ stage: 'trade_accept' })` and `swapsApi.acceptTrade`).
+ *      (both via `checkCompliance({ organizationId: IDS.ORG, stage: 'trade_accept' })` and `swapsApi.acceptTrade`).
  *   2. Expired qualification on Party B blocks with V8_QUALIFICATION_EXPIRED.
  *   3. Employment target mismatch blocks with V8_EMPLOYMENT_TARGET.
  *   4. Per-contract salaried status propagates through swap compliance (cl 2.2).
@@ -113,6 +113,7 @@ vi.mock('@/modules/rosters/api/shifts.api', () => ({
 }));
 
 import { checkCompliance, clearEmployeeContextCache } from '@/modules/compliance';
+import { seedIccRuleSet } from '@/modules/compliance/testing';
 import { swapsApi } from '@/modules/planning/swapping/api/swaps.api';
 
 function makeEmp(id: string, over: Partial<EmployeeDbFixture> = {}): EmployeeDbFixture {
@@ -143,6 +144,7 @@ function makeEmp(id: string, over: Partial<EmployeeDbFixture> = {}): EmployeeDbF
 describe('Step 7 regression (M14): trading checks the same facts as assignment', () => {
     beforeEach(() => {
         clearEmployeeContextCache();
+        seedIccRuleSet([IDS.ORG]);
 
         const shiftA = {
             id: IDS.SHIFT_1,
@@ -211,7 +213,7 @@ describe('Step 7 regression (M14): trading checks the same facts as assignment',
     });
 
     it('blocks trade_accept with V8_QUALIFICATIONS when Party B lacks a skill required by Party A shift', async () => {
-        const verdict = await checkCompliance({
+        const verdict = await checkCompliance({ organizationId: IDS.ORG,
             stage: 'trade_accept',
             swapId: IDS.SWAP_1,
             changes: [
@@ -245,7 +247,7 @@ describe('Step 7 regression (M14): trading checks the same facts as assignment',
     it('blocks trade_accept with V8_QUALIFICATION_EXPIRED when Party B holds an expired credential', async () => {
         h.employees[IDS.EMP_B].skills = [{ skill_id: IDS.SKILL_RSA, expiration_date: '2025-01-01' }];
 
-        const verdict = await checkCompliance({
+        const verdict = await checkCompliance({ organizationId: IDS.ORG,
             stage: 'trade_accept',
             swapId: IDS.SWAP_1,
             changes: [
@@ -274,7 +276,7 @@ describe('Step 7 regression (M14): trading checks the same facts as assignment',
         // Shift A targets Full-Time; Party B holds only a Casual contract.
         h.employees[IDS.EMP_B].skills = [{ skill_id: IDS.SKILL_RSA, expiration_date: null }];
 
-        const verdict = await checkCompliance({
+        const verdict = await checkCompliance({ organizationId: IDS.ORG,
             stage: 'trade_accept',
             swapId: IDS.SWAP_1,
             changes: [
@@ -325,7 +327,7 @@ describe('Step 7 regression (M14): trading checks the same facts as assignment',
         // Party B already works 06:00–10:00 on FUTURE_DAY_2; receiving 16:00–20:00 creates a 14h spread (> 12h).
         // Under EBA cl 39.2 this blocks PT hourly staff with V8_SPLIT_SHIFT_SPREAD,
         // but salaried staff are exempt (cl 2.2) when is_salaried / contracts reach the swap engine.
-        const verdict = await checkCompliance({
+        const verdict = await checkCompliance({ organizationId: IDS.ORG,
             stage: 'trade_accept',
             swapId: IDS.SWAP_1,
             changes: [

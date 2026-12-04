@@ -19,9 +19,6 @@ import { parseTimeToMinutes } from './time';
 
 const MINUTES_PER_DAY = 1440;
 
-/** 8h — the reduced minimum break that applies to multi-hire engagements. */
-export const MULTI_HIRE_MIN_REST_MINUTES = 480;
-
 /** The shift's START calendar day (YYYY-MM-DD), tolerant of `date`/`shift_date`. */
 export function shiftStartDate(s: V8Shift): string {
     return s.date || s.shift_date || '';
