@@ -34,11 +34,7 @@ import { deriveRoomCount } from './eventFeatureBuilder.service';
 // TODO: The `shifts` table may not yet have a `compliance_status` column.
 //       When it is added (planned for a later phase), stamp it here on insert.
 //       For now we log the compliance result and proceed with Draft insertion.
-import { runV8Orchestrator } from '@/modules/compliance/v8/index';
-import { evaluateShiftShape } from '@/modules/compliance/shape';
-import type { ShapeEmploymentTarget } from '@/modules/compliance/shape';
-import { buildSkeletonInput } from '@/modules/planning/unified/compliance/input-builder';
-import type { V8OrchestratorShift } from '@/modules/compliance/v8/index';
+import { checkCompliance, type ShapeEmploymentTarget } from '@/modules/compliance';
 import { fetchOrganizationJurisdiction } from '@/modules/core/lib/organizationJurisdiction';
 
 const logger = createModuleLogger('shiftSynthesizer.orchestrator');
@@ -257,41 +253,33 @@ function runSkeletonCompliance(
   const endTime = minutesToTime(shift.endMinutes);
   const breaks = skeletonBreaks(shift.startMinutes, shift.endMinutes);
 
-  // Layer 1 — shift shape, judged with the breaks the payload will carry.
-  const shapeResult = evaluateShiftShape({
-    shift_date: shiftDate,
-    start_time: startTime,
-    end_time: endTime,
-    ...breaks,
-    is_training: false,
-    target_employment_type: (shift.target_employment_type as ShapeEmploymentTarget) ?? 'Casual',
-    target_requires_flexible: shift.target_requires_flexible ?? false,
-    jurisdiction,
+  const verdict = checkCompliance.sync({
+    stage: 'synthesise',
+    changes: [{
+      employeeId: '',
+      gains: [{
+        id: `synth-${shift.roleId}-${shift.startMinutes}-${shift.endMinutes}`,
+        shiftDate,
+        startTime,
+        endTime,
+        breakStart: breaks.break_start,
+        breakEnd: breaks.break_end,
+        unpaidBreakMinutes: breaks.unpaid_break_minutes,
+        paidBreakMinutes: breaks.paid_break_minutes,
+        isTraining: false,
+        targetEmploymentType: (shift.target_employment_type as ShapeEmploymentTarget) ?? 'Casual',
+        targetRequiresFlexible: shift.target_requires_flexible ?? false,
+        organizationId,
+        jurisdiction,
+        roleId: shift.roleId,
+        requiredQualifications: [],
+      }],
+      loses: [],
+    }],
   });
 
-  // Layer 2 — remaining structural V8 rules.
-  const candidateShift: V8OrchestratorShift = {
-    id: `synth-${shift.roleId}-${shift.startMinutes}-${shift.endMinutes}`,
-    date: shiftDate,
-    start_time: startTime,
-    end_time: endTime,
-    organization_id: organizationId,
-    jurisdiction,
-    role_id: shift.roleId,
-    required_qualifications: [],
-    break_minutes: breaks.unpaid_break_minutes,
-  };
-
-  const result = runV8Orchestrator(buildSkeletonInput({ candidateShift }));
-
-  const blocked = shapeResult.blocking || result.overall_status === 'BLOCKING';
-  const status = blocked
-    ? 'BLOCKING'
-    : (shapeResult.status === 'WARNING' || result.overall_status === 'WARNING')
-      ? 'WARNING'
-      : result.overall_status;
-
-  return { status, blocked };
+  const blocked = verdict.status === 'BLOCKING';
+  return { status: verdict.status, blocked };
 }
 
 /**

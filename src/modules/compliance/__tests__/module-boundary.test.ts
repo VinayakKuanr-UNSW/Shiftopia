@@ -31,7 +31,6 @@ const LEGACY_DEEP_IMPORT_ALLOWLIST: readonly string[] = [
     'src/modules/planning/unified/__tests__/compliance/builders.test.ts',
     'src/modules/planning/unified/compliance/input-builder.ts',
     'src/modules/rosters/services/compliance.service.ts',
-    'src/modules/rosters/services/shiftSynthesizer.orchestrator.ts',
 ];
 
 function walkTsFiles(dir: string): string[] {
