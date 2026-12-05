@@ -7,7 +7,24 @@
 
 // ── Front Door ────────────────────────────────────────────────────────────────
 export { checkCompliance, resetComplianceSecurityRoleCache } from './api/checkCompliance';
+export { actualShiftToComplianceFacts, type ActualShiftLike } from './api/completion';
 export { STAGE_POLICY } from './api/stage-policy';
+export {
+    CONSENT_KINDS,
+    listConsents,
+    listScopedConsents,
+    listConsentScopeEmployees,
+    giveConsent,
+    recordConsent,
+    withdrawConsent,
+    evidenceUrl,
+    type ComplianceConsent,
+    type ConsentEmployeeOption,
+    type ConsentWithEmployee,
+    type ConsentScope,
+} from './api/consents.api';
+export { consentCovers } from './v8/utils/calendar';
+export type { ConsentKind, V8Consent } from './v8/types';
 export { SwapGuardError } from './v8';
 
 export type {
@@ -33,7 +50,20 @@ export type {
  * Role-name heuristic for ICC EBA Schedule 3 Security roles.
  * Phase 3: will become a first-class role attribute on `hr.roles`.
  */
-export { isSecurityRoleName } from './security-role';
+export {
+    isSecurityRole,
+    isSecurityRoleName,
+    roleHasOverlay,
+    type ComplianceRoleOverlay,
+} from './security-role';
+export {
+    AU_EMPLOYMENT_TYPES,
+    jurisdictionLineage,
+    resolveEmploymentBasis,
+    ruleBasisToV8ContractType,
+    type CanonicalRuleBasis,
+    type JurisdictionEmploymentTypeEntry,
+} from './employment-basis';
 
 export {
     ORD_CYCLE_WEEKS_DEFAULT,
@@ -88,6 +118,7 @@ export type {
 // ── Context Loader & Cache Seam ───────────────────────────────────────────────
 export {
     clearEmployeeContextCache,
+    computeComplianceHistoryRange,
     loadEmployeeComplianceProfile,
     fetchComplianceRuleSet,
     getCachedComplianceRuleSet,
@@ -103,6 +134,7 @@ export type { ComplianceEmployeeProfile, UseComplianceRuleSetResult } from './co
 // import it would have an ICC fallback again. Tests import registry/icc-seed.
 export {
     RuleSetError,
+    resolveRuleCitation,
     shapeConfigFromRuleSet,
     v8ConfigFromRuleSet,
 } from './registry';

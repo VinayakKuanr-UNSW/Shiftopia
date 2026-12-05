@@ -21,6 +21,9 @@ SELECT '-- GENERATED from production by scripts/db/rebaseline-from-prod.sh on '
 -- the seed inserts a published card before its lines, so it opens the lock for
 -- its own session.
 SELECT 'SELECT set_config(''pay.rate_card_lock'', ''off'', false);  -- published rate-card lines are seeded after their card';
+-- Published compliance rule sets are locked the same way (*_rule_set*_published_lock),
+-- and their rules' lock fires BEFORE INSERT, so even an ON CONFLICT no-op needs it open.
+SELECT 'SELECT set_config(''compliance.rule_set_lock'', ''off'', false);  -- published rule-set rules are seeded after their set';
 
 WITH spec(ord, sch, rel, blank) AS (VALUES
     -- first: public_holidays and organizations reference jurisdictions
@@ -71,3 +74,4 @@ SELECT format(
 
 -- Close the lock again, so later seed files (and pooled sessions) run locked.
 SELECT E'\nSELECT set_config(''pay.rate_card_lock'', '''', false);  -- lock back on';
+SELECT 'SELECT set_config(''compliance.rule_set_lock'', '''', false);  -- lock back on';

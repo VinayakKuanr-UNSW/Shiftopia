@@ -108,7 +108,7 @@ vi.mock('@/platform/supabase/client', () => ({
                 const empId = String(args.p_employee_id ?? '');
                 return Promise.resolve({ data: h.employees[empId]?.history ?? [], error: null });
             }
-            if (fn === 'eba_check_assignment') {
+            if (fn === 'compliance_check') {
                 return Promise.resolve(h.ebaRpcResponse);
             }
             return Promise.resolve({ data: [], error: null });
@@ -134,10 +134,8 @@ import {
 import { evaluateShapeForRow as evaluateShapeForRowOf, resetSecurityRoleCache } from '@/modules/rosters/api/shift-shape-gate';
 import { evaluateTemplateShiftShape as evaluateTemplateShiftShapeWith } from '@/modules/templates/model/templateShape';
 import { complianceEvaluator as iccEvaluator } from '@/modules/scheduling/validation/engine/compliance-evaluator';
-import { v8ConfigFromLoadings } from '@/modules/compliance/v8/swap-engine/constraint-engine';
-import { ICC_SYDNEY_EA_LOADINGS } from '@/modules/rosters/domain/projections/utils/cost/loadings';
 import { validateCompliance } from '../../engines/server';
-import { ICC_SEED, seedIccRuleSet } from '@/modules/compliance/testing';
+import { ICC_SEED, makeSyntheticRuleSet, seedIccRuleSet } from '@/modules/compliance/testing';
 
 // The evaluator takes the organization's rule set; these scenarios are ICC's.
 // Shift rows belong to an organization; the gate judges them by its rule set.
@@ -145,14 +143,6 @@ const evaluateShapeForRow = (row: Parameters<typeof evaluateShapeForRowOf>[0]) =
     evaluateShapeForRowOf({ organization_id: IDS.ORG, ...row });
 const evaluateTemplateShiftShape = (s: Parameters<typeof evaluateTemplateShiftShapeWith>[0]) =>
     evaluateTemplateShiftShapeWith(s, ICC_SEED);
-const complianceEvaluator = {
-    evaluate: (...[candidate, employee, roster, solverConfig]: [
-        Parameters<typeof iccEvaluator.evaluate>[0],
-        Parameters<typeof iccEvaluator.evaluate>[1],
-        Parameters<typeof iccEvaluator.evaluate>[2],
-        Parameters<typeof iccEvaluator.evaluate>[4]?,
-    ]) => iccEvaluator.evaluate(candidate, employee, roster, ICC_SEED, solverConfig),
-};
 
 
 function makeEmp(id: string, over: Partial<EmpDb> = {}): EmpDb {
@@ -201,13 +191,14 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
         };
     });
 
-    it('declares routing for all 14 stages', () => {
+    it('declares routing for all 15 stages', () => {
         expect(Object.keys(STAGE_POLICY).sort()).toEqual([
             'assign',
             'assign_preview',
             'autoschedule_commit',
             'bid_award',
             'bid_preview',
+            'completion',
             'create',
             'create_assigned',
             'edit',
@@ -426,12 +417,10 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
     });
 
     it('autoschedule_commit (sync) matches complianceEvaluator with custom thresholds', () => {
-        const customLoadings = {
-            ...ICC_SYDNEY_EA_LOADINGS,
-            ordinaryDailyCapHours: 10,
-            securityOrdinaryCapHours: 8,
-        };
-        const direct = complianceEvaluator.evaluate(
+        const customRuleSet = makeSyntheticRuleSet({
+            V8_MAX_DAILY_HOURS: { params: { max_minutes: 600, security_max_minutes: 480 } },
+        });
+        const direct = iccEvaluator.evaluate(
             {
                 id: IDS.SHIFT_1,
                 shift_date: '2026-11-04',
@@ -442,15 +431,12 @@ describe('front-door parity: checkCompliance matches every existing workflow', (
             },
             { id: IDS.EMP_A, name: 'General FT', contract_type: 'FT', is_security_role: false },
             { existingShifts: [], proposedAssignments: [] },
-            v8ConfigFromLoadings(customLoadings),
+            customRuleSet,
         );
 
-        const frontDoor = checkCompliance.sync({ ruleSet: ICC_SEED,
+        const frontDoor = checkCompliance.sync({
+            ruleSet: customRuleSet,
             stage: 'autoschedule_commit',
-            thresholds: {
-                ordinaryDailyCapHours: 10,
-                securityOrdinaryCapHours: 8,
-            },
             changes: [
                 {
                     employeeId: IDS.EMP_A,

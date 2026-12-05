@@ -69,7 +69,6 @@ export const useSettings = (props?: UseSettingsProps) => {
                 .update({
                     first_name: payload.firstName,
                     last_name: payload.lastName,
-                    full_name: payload.fullName,
                     phone: payload.phone,
                     avatar_url: payload.avatarUrl,
                 })

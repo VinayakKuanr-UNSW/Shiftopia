@@ -8,6 +8,8 @@
 import type { OrdinaryCycleWeeks } from '../ordinary-hours-cycle';
 import type { TargetEmploymentType } from '@/modules/core/model/employment.types';
 import type { ScheduledBreakItem } from '../shape/types';
+import type { ComplianceDecisionLayer, RuleParamsMap } from '../registry/param-schemas';
+import type { RuleTier } from '../registry/types';
 
 
 export type V8ShiftId = string;
@@ -296,6 +298,69 @@ export interface V8Config {
 
     /** The rule set's citation for each rule id, copied onto every hit. */
     citations: Readonly<Record<string, string>>;
+    /** Per-branch citations (`citation_variants`) for rules with branch-specific clauses. */
+    citationVariants?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    /** Whether each rule id is enabled in the governing merged rule set (omitted = true). */
+    enabledRules?: Readonly<Record<string, boolean>>;
+    /** Configured enforcement tier for each rule id (omitted = rule's default tier). */
+    ruleTiers?: Readonly<Record<string, RuleTier>>;
+    /** Layer & decided_by provenance for each rule id from the merged rule set. */
+    ruleMeta?: Readonly<Record<string, { layer?: ComplianceDecisionLayer | null; decided_by?: string | null }>>;
+    /** FT_ONE_SHIFT_PER_DAY — maximum shifts per day for full-time staff (Step 6 / flag #47). */
+    ft_max_shifts_per_day?: number;
+    /**
+     * Phase 4 kinds: each rule's params when the set enables it, null when it
+     * does not. Kept whole rather than flattened, because these kinds are read
+     * by one evaluator each and carry anchors (week start, period start) that
+     * have no meaning apart from their rule.
+     */
+    extended?: Readonly<V8ExtendedParams>;
+    /** Facts about the request rather than the rules: who consented, when, and where. */
+    context?: Readonly<V8RequestContext>;
+}
+
+export type V8ExtendedRuleId =
+    | 'V8_OVERTIME_CAP'
+    | 'V8_WEEKLY_REST'
+    | 'V8_CONTINUOUS_CONTRACT'
+    | 'V8_NIGHT_MEAL_BREAK'
+    | 'V8_WEEKEND_DAYS_CAP'
+    | 'V8_ROSTER_CHANGE_NOTICE'
+    | 'V8_CONSECUTIVE_DAYS';
+
+export type V8ExtendedParams = { [K in V8ExtendedRuleId]: RuleParamsMap[K] | null };
+
+/** What a consent lets a consent-gated rule allow (public.compliance_consents.kind). */
+export type ConsentKind =
+    | 'overtime'
+    | 'work_on_rest_day'
+    | 'weekend_over_cap'
+    | 'extra_consecutive_day'
+    | 'shorter_rest_gap'
+    | 'short_notice_change';
+
+/**
+ * A recorded consent. It covers a shift when it names the shift, or when the
+ * shift's date falls in [from, to] (either end open). A withdrawn consent still
+ * covers shifts dated before the day it was withdrawn: withdrawal looks forward.
+ */
+export interface V8Consent {
+    id:            string;
+    kind:          ConsentKind;
+    from?:         string | null;
+    to?:           string | null;
+    shift_ids?:    readonly string[] | null;
+    withdrawn_at?: string | null;
+}
+
+export interface V8RequestContext {
+    /** When the change is being made (ISO instant). Notice rules run only when it is given. */
+    proposedAt?:         string;
+    /** The change is an emergency, recorded with a reason by the caller. */
+    emergency?:          boolean;
+    /** The venue's IANA timezone, for comparing a shift's wall-clock start with proposedAt. */
+    timezone?:           string | null;
+    consentsByEmployee?: Readonly<Record<string, readonly V8Consent[]>>;
 }
 
 /** A violation detected by a V8 rule */
@@ -307,6 +372,10 @@ export interface V8Hit {
     details:         string;
     /** The governing rule set's citation for this rule (e.g. "ICC EBA cl 40.1"). */
     citation?:       string;
+    /** Which compliance layer decided this rule (platform / statute / agreement / policy). */
+    layer?:          ComplianceDecisionLayer;
+    /** Rule set code and version that decided this rule (e.g. "icc_sydney_ea_2025@v1"). */
+    decided_by?:     string;
     affected_shifts: V8ShiftId[];
     blocking:        boolean;
     calculation?:    Record<string, any>;

@@ -12,6 +12,7 @@
  */
 
 import { RULE_REGISTRY } from './rules';
+import type { ComplianceRuleLayerInput } from './merge-layers';
 import {
     type ComplianceRuleSet,
     type ComplianceRuleSetRules,
@@ -69,7 +70,7 @@ function ruleTier(id: RegisteredRuleId) {
  * The 38 ICC Sydney EA 2025 rules, constructed from the Phase 1 constants.
  * Validated immediately at module load against `RULE_PARAM_SCHEMAS`.
  */
-const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
+const ICC_V1_ROWS = {
     // ── Layer 1: SHAPE (15 rules) ───────────────────────────────────────────
     SHAPE_VALID_RANGE: {
         enabled: true,
@@ -375,13 +376,103 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
         },
         citation: 'ICC EBA cl 39.1',
     },
+};
+
+/**
+ * The rule ids ICC's published v1 set holds rows for. The set is immutable, so a
+ * rule registered later (Phase 4's kinds) has no row in it: the layer merge
+ * fills it as disabled, exactly as `mergeRuleLayers` and SQL
+ * `compliance_merge_rule_layers` do. The seed generator emits these rows only.
+ */
+export const ICC_V1_RULE_IDS: readonly RegisteredRuleId[] = Object.freeze(
+    Object.keys(ICC_V1_ROWS) as RegisteredRuleId[],
+);
+
+const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
+    ...Object.fromEntries(
+        (Object.keys(RULE_REGISTRY) as RegisteredRuleId[])
+            .filter(id => !(id in ICC_V1_ROWS))
+            .map(id => [id, { enabled: false, tier: ruleTier(id), params: {}, citation: '' }]),
+    ),
+    ...ICC_V1_ROWS,
 });
+
+const ICC_CITATION_VARIANTS: Partial<Record<RegisteredRuleId, Readonly<Record<string, string>>>> = {
+    V8_ORD_HOURS_AVG: { security: 'ICC EBA Sch 3 §3.1(d)' },
+    SHAPE_MEAL_BREAK: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
+    SHAPE_MEAL_BREAK_CEILING: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
+    SHAPE_MEAL_BREAK_TIMING: { ft_security: 'ICC EBA Sch 3 §3.2(b)', security: 'ICC EBA Sch 3 §5.3(b)' },
+    V8_DAILY_MEAL_BREAK: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
+    V8_MIN_REST_GAP: { agreement: 'ICC EBA cl 40.2', multi_hire: 'ICC EBA cl 40.3 / cl 13.1(f)' },
+    V8_SPLIT_SHIFT_SPREAD: { salaried: 'EBA cl 39' },
+    SHAPE_MAX_DURATION: { security: 'ICC EBA Sch 3 §3.1 / §5.3' },
+    V8_MAX_DAILY_HOURS: { security: 'ICC EBA Sch 3 §3.1 / §5.3' },
+};
+
+const iccRulesWithVariants: ComplianceRuleSetRules = Object.freeze(
+    Object.fromEntries(
+        (Object.keys(iccRules) as RegisteredRuleId[]).map(id => [
+            id,
+            ICC_CITATION_VARIANTS[id]
+                ? { ...iccRules[id], citation_variants: ICC_CITATION_VARIANTS[id] }
+                : iccRules[id],
+        ]),
+    ) as unknown as ComplianceRuleSetRules,
+);
 
 export const ICC_SEED: ComplianceRuleSet = Object.freeze({
     ...ICC_RULE_SET_META,
     validFrom: '2024-01-01',
     validTo: null,
-    rules: iccRules,
+    rules: iccRulesWithVariants,
+});
+
+const ICC_STATUTE_OR_POLICY_IDS = new Set<string>([
+    'V8_STUDENT_VISA_LIMIT',
+    'SHAPE_SPREAD_GUARDRAIL',
+    'V8_AVAILABILITY_CONFLICT',
+]);
+
+export const ICC_AGREEMENT_LAYER: ComplianceRuleLayerInput = Object.freeze({
+    layer: 'agreement',
+    code: 'icc_sydney_ea_2025',
+    version: 1,
+    rules: Object.fromEntries(
+        ICC_V1_RULE_IDS
+            .filter(id => !ICC_STATUTE_OR_POLICY_IDS.has(id))
+            .map(id => [
+                id,
+                {
+                    enabled: iccRules[id].enabled,
+                    tier: iccRules[id].tier,
+                    params: { ...iccRules[id].params },
+                    citation: iccRules[id].citation,
+                    citation_variants: ICC_CITATION_VARIANTS[id] ?? null,
+                },
+            ]),
+    ),
+});
+
+export const ICC_POLICY_LAYER: ComplianceRuleLayerInput = Object.freeze<ComplianceRuleLayerInput>({
+    layer: 'policy',
+    code: 'icc_sydney_policy',
+    version: 1,
+    rules: {
+        SHAPE_SPREAD_GUARDRAIL: {
+            enabled: true,
+            tier: 'WARNING',
+            params: { max_spread_minutes: 720 },
+            citation: 'ICC Sydney scheduling guideline',
+            citation_variants: null,
+        },
+        V8_AVAILABILITY_CONFLICT: {
+            enabled: true,
+            tier: 'WARNING',
+            params: {},
+            citation: 'Roster preferences',
+            citation_variants: null,
+        },
+    },
 });
 
 /**

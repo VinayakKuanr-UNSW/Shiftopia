@@ -55,7 +55,7 @@ vi.mock('@/platform/supabase/client', () => ({
             },
         }),
         rpc: (fn: string) => {
-            if (fn === 'eba_check_assignment') {
+            if (fn === 'compliance_check') {
                 return Promise.resolve(h.ebaRpcResponse);
             }
             return Promise.resolve({ data: [], error: null });

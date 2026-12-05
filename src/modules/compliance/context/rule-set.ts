@@ -18,6 +18,8 @@
 import { supabase } from '@/platform/supabase/client';
 import {
     type ComplianceRuleSet,
+    type ComplianceRuleSetLayer,
+    type ComplianceRuleSetLayerMeta,
     RuleSetError,
     validateRuleSetRules,
 } from '../registry/param-schemas';
@@ -34,6 +36,10 @@ interface ResolvedCacheEntry {
 const _resolvedByOrg = new Map<string, ResolvedCacheEntry[]>();
 const _inFlight = new Map<string, Promise<ComplianceRuleSet>>();
 
+function cacheBucketKey(organizationId: string, contractId?: string | null): string {
+    return contractId ? `${organizationId}:${contractId}` : organizationId;
+}
+
 function coversDate(entry: ResolvedCacheEntry, onDate: string): boolean {
     if (entry.expiresAt <= Date.now()) return false;
     if (onDate < entry.validFrom) return false;
@@ -45,11 +51,17 @@ function coversDate(entry: ResolvedCacheEntry, onDate: string): boolean {
 export function getCachedComplianceRuleSet(
     organizationId: string | null | undefined,
     onDate?: string | null,
+    contractId?: string | null,
 ): ComplianceRuleSet | undefined {
     if (!organizationId) return undefined;
+    const date = (onDate && /^\d{4}-\d{2}-\d{2}/.test(onDate) ? onDate.slice(0, 10) : new Date().toISOString().slice(0, 10));
+    if (contractId) {
+        const contractEntries = _resolvedByOrg.get(cacheBucketKey(organizationId, contractId));
+        const contractHit = contractEntries?.find(e => coversDate(e, date));
+        if (contractHit) return contractHit.ruleSet;
+    }
     const entries = _resolvedByOrg.get(organizationId);
     if (!entries || entries.length === 0) return undefined;
-    const date = (onDate && /^\d{4}-\d{2}-\d{2}/.test(onDate) ? onDate.slice(0, 10) : new Date().toISOString().slice(0, 10));
     const hit = entries.find(e => coversDate(e, date));
     return hit?.ruleSet;
 }
@@ -58,6 +70,7 @@ export function getCachedComplianceRuleSet(
 export function seedComplianceRuleSetCache(
     organizationId: string,
     ruleSet: ComplianceRuleSet,
+    contractId?: string | null,
 ): void {
     const validFrom = ruleSet.validFrom ?? '1900-01-01';
     const validTo = ruleSet.validTo ?? null;
@@ -67,11 +80,12 @@ export function seedComplianceRuleSetCache(
         validTo,
         expiresAt: Date.now() + CACHE_TTL_MS,
     };
-    const existing = (_resolvedByOrg.get(organizationId) ?? []).filter(
+    const bucket = cacheBucketKey(organizationId, contractId);
+    const existing = (_resolvedByOrg.get(bucket) ?? []).filter(
         e => !(e.validFrom === validFrom && e.validTo === validTo),
     );
     existing.push(entry);
-    _resolvedByOrg.set(organizationId, existing);
+    _resolvedByOrg.set(bucket, existing);
 }
 
 /** Wipe all cached rule sets and in-flight promises (test seam). */
@@ -112,12 +126,28 @@ function parseRpcPayload(data: unknown, organizationId: string, onDate: string):
             : typeof raw.validTo === 'string'
                 ? raw.validTo
                 : null;
+    const layer =
+        raw.layer === 'statute' || raw.layer === 'agreement' || raw.layer === 'policy'
+            ? (raw.layer as ComplianceRuleSetLayer)
+            : undefined;
+    const status =
+        raw.status === 'draft' || raw.status === 'published'
+            ? raw.status
+            : undefined;
+    const version = typeof raw.version === 'number' ? raw.version : undefined;
+    const layers = Array.isArray(raw.layers)
+        ? (raw.layers as ComplianceRuleSetLayerMeta[])
+        : undefined;
     return {
         id: raw.id,
         code: raw.code,
         name: typeof raw.name === 'string' ? raw.name : raw.code,
         instrument: typeof raw.instrument === 'string' ? raw.instrument : '',
         jurisdiction: typeof raw.jurisdiction === 'string' ? raw.jurisdiction : null,
+        ...(layer ? { layer } : {}),
+        ...(status ? { status } : {}),
+        ...(version !== undefined ? { version } : {}),
+        ...(layers ? { layers } : {}),
         validFrom,
         validTo,
         rules,
@@ -125,13 +155,14 @@ function parseRpcPayload(data: unknown, organizationId: string, onDate: string):
 }
 
 /**
- * Fetch and validate the compliance rule set for `(organizationId, onDate)`.
+ * Fetch and validate the compliance rule set for `(organizationId, onDate, contractId?)`.
  * Caches the promise while in-flight and the resolved set within its effective
  * period. Never caches failures; throws `RuleSetError` on any missing/invalid set.
  */
 export function fetchComplianceRuleSet(
     organizationId: string | null | undefined,
     onDate?: string | null,
+    contractId?: string | null,
 ): Promise<ComplianceRuleSet> {
     if (!organizationId) {
         return Promise.reject(
@@ -140,30 +171,35 @@ export function fetchComplianceRuleSet(
     }
 
     const date = normaliseDate(onDate);
-    const cached = getCachedComplianceRuleSet(organizationId, date);
+    const cached = getCachedComplianceRuleSet(organizationId, date, contractId);
     if (cached) {
         return Promise.resolve(cached);
     }
 
-    const key = `${organizationId}:${date}`;
+    const key = contractId ? `${organizationId}:${contractId}:${date}` : `${organizationId}:${date}`;
     const existing = _inFlight.get(key);
     if (existing) {
         return existing;
     }
 
+    const rpcParams: Record<string, unknown> = {
+        p_organization_id: organizationId,
+        p_on_date: date,
+    };
+    if (contractId) {
+        rpcParams.p_contract_id = contractId;
+    }
+
     const promise = (async () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data, error } = await (supabase.rpc as any)('get_compliance_rule_set', {
-            p_organization_id: organizationId,
-            p_on_date: date,
-        });
+        const { data, error } = await (supabase.rpc as any)('get_compliance_rule_set', rpcParams);
         if (error) {
             throw new RuleSetError(
                 `Failed to load compliance rule set for organization ${organizationId} on ${date}: ${error.message ?? String(error)}`,
             );
         }
         const ruleSet = parseRpcPayload(data, organizationId, date);
-        seedComplianceRuleSetCache(organizationId, ruleSet);
+        seedComplianceRuleSetCache(organizationId, ruleSet, contractId);
         return ruleSet;
     })();
 

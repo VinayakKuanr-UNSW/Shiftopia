@@ -11,16 +11,17 @@
  * template authoring/application, AutoScheduler's inner validation loop).
  */
 
-import { evaluateShiftShape, shapeConfigFromLoadings } from '../shape/evaluate';
+import { evaluateShiftShape } from '../shape/evaluate';
 import type { ShapeConfig, ShapeEmploymentTarget, ShapeHit, ShapeInput } from '../shape/types';
 import { runHardValidation, type HardValidationResult } from '../prevalidation';
-import { isSecurityRoleName } from '../security-role';
+import { isSecurityRole } from '../security-role';
 import { ORD_CYCLE_ANCHOR_DEFAULT, ORD_CYCLE_WEEKS_DEFAULT } from '../ordinary-hours-cycle';
 import {
     buildAssignInput,
     buildBidInput,
     buildSkeletonInput,
     buildSwapInputs,
+    computeComplianceHistoryRange,
     fetchComplianceAvailability,
     fetchComplianceRuleSet,
     fetchEmployeeShiftsV2,
@@ -41,6 +42,7 @@ import {
 } from '../v8';
 import type { V8Config, V8ContractType, V8Hit } from '../v8/types';
 import { shapeConfigFromRuleSet, v8ConfigFromRuleSet } from '../registry/config-builders';
+import { listConsents } from './consents.api';
 import { RuleSetError, type ComplianceRuleSet } from '../registry/param-schemas';
 import type {
     V8AvailabilityData,
@@ -59,6 +61,7 @@ import type {
     ProposedChange,
     ServerVerdictRaw,
     ShiftFacts,
+    Stage,
     Verdict,
     VerdictHit,
     VerdictStatus,
@@ -182,55 +185,12 @@ function toSwapContractType(
     }
 }
 
-function thresholdsToShapeConfig(thresholds?: ComplianceThresholds): Partial<ShapeConfig> {
-    if (!thresholds) return {};
-    const hasAllLoadings =
-        thresholds.ordinaryDailyCapHours != null &&
-        thresholds.securityOrdinaryCapHours != null &&
-        thresholds.minEngagementMinutes != null &&
-        thresholds.minEngagementSundayMinutes != null &&
-        thresholds.minEngagementPublicHolidayMinutes != null &&
-        thresholds.minEngagementTrainingMinutes != null;
-    if (hasAllLoadings) {
-        return shapeConfigFromLoadings({
-            ordinaryDailyCapHours: thresholds.ordinaryDailyCapHours!,
-            securityOrdinaryCapHours: thresholds.securityOrdinaryCapHours!,
-            minEngagementMinutes: thresholds.minEngagementMinutes!,
-            minEngagementSundayMinutes: thresholds.minEngagementSundayMinutes!,
-            minEngagementPublicHolidayMinutes: thresholds.minEngagementPublicHolidayMinutes!,
-            minEngagementTrainingMinutes: thresholds.minEngagementTrainingMinutes!,
-        });
-    }
-    const cfg: Partial<ShapeConfig> = {};
-    if (thresholds.ordinaryDailyCapHours != null) {
-        cfg.max_shift_minutes = Math.round(thresholds.ordinaryDailyCapHours * 60);
-    }
-    if (thresholds.securityOrdinaryCapHours != null) {
-        cfg.security_max_shift_minutes = Math.round(thresholds.securityOrdinaryCapHours * 60);
-    }
-    if (thresholds.minEngagementMinutes != null) {
-        cfg.min_engagement_minutes = thresholds.minEngagementMinutes;
-    }
-    if (thresholds.minEngagementSundayMinutes != null) {
-        cfg.min_engagement_sunday_minutes = thresholds.minEngagementSundayMinutes;
-    }
-    if (thresholds.minEngagementPublicHolidayMinutes != null) {
-        cfg.public_holiday_min_engagement_minutes = thresholds.minEngagementPublicHolidayMinutes;
-    }
-    if (thresholds.minEngagementTrainingMinutes != null) {
-        cfg.min_engagement_training_minutes = thresholds.minEngagementTrainingMinutes;
-    }
-    return cfg;
-}
-
 function thresholdsToSolverConfig(
     v8Config: V8Config,
     thresholds?: ComplianceThresholds,
     actionType?: SolverConfig['action_type'],
 ): SolverConfig {
     const cfg: SolverConfig = { v8Config };
-    if (thresholds?.ordinaryDailyCapHours != null) cfg.max_daily_hours = thresholds.ordinaryDailyCapHours;
-    if (thresholds?.securityOrdinaryCapHours != null) cfg.security_max_daily_hours = thresholds.securityOrdinaryCapHours;
     if (thresholds?.restGapHours != null) cfg.rest_gap_hours = thresholds.restGapHours;
     else if (thresholds?.restGapAgreement) cfg.rest_gap_hours = v8Config.agreement_rest_gap_minutes / 60;
     if (thresholds?.averagingCycleWeeks != null) cfg.averaging_cycle_weeks = thresholds.averagingCycleWeeks;
@@ -247,6 +207,7 @@ function thresholdsToSolverConfig(
 // =============================================================================
 
 interface EngineConfigs {
+    ruleSet: ComplianceRuleSet;
     shape: ShapeConfig;
     v8: V8Config;
     ruleSetCode: string;
@@ -264,12 +225,37 @@ function ruleSetLookup(request: CheckRequest): { organizationId: string | null; 
     };
 }
 
-function buildEngineConfigs(ruleSet: ComplianceRuleSet, thresholds?: ComplianceThresholds): EngineConfigs {
+function buildEngineConfigs(
+    ruleSet: ComplianceRuleSet,
+    request: CheckRequest,
+    consents: CheckRequest['consents'] = request.consents,
+): EngineConfigs {
+    const v8 = v8ConfigFromRuleSet(ruleSet);
     return {
-        shape: Object.assign({}, shapeConfigFromRuleSet(ruleSet), thresholdsToShapeConfig(thresholds)),
-        v8: v8ConfigFromRuleSet(ruleSet),
+        ruleSet,
+        shape: shapeConfigFromRuleSet(ruleSet),
+        v8: {
+            ...v8,
+            context: {
+                proposedAt: request.proposedAt,
+                emergency: request.emergency,
+                timezone: request.timezone,
+                consentsByEmployee: consents ?? {},
+            },
+        },
         ruleSetCode: ruleSet.code,
     };
+}
+
+/** Whether the set enables any of the Phase 4 kinds, which read consents. */
+function readsConsents(ruleSet: ComplianceRuleSet): boolean {
+    return Object.values(v8ConfigFromRuleSet(ruleSet).extended ?? {}).some(p => p != null);
+}
+
+/** The request's consents, loaded for its employees when it brought none and the set reads them. */
+async function consentsFor(request: CheckRequest, ruleSet: ComplianceRuleSet): Promise<CheckRequest['consents']> {
+    if (request.consents || !readsConsents(ruleSet)) return request.consents;
+    return listConsents(request.changes.map(c => c.employeeId), ruleSetLookup(request).organizationId);
 }
 
 function missingRuleSetError(organizationId: string | null, onDate: string | null): RuleSetError {
@@ -285,13 +271,13 @@ function engineConfigsSync(request: CheckRequest): EngineConfigs {
     const { organizationId, onDate } = ruleSetLookup(request);
     const ruleSet = request.ruleSet ?? getCachedComplianceRuleSet(organizationId, onDate);
     if (!ruleSet) throw missingRuleSetError(organizationId, onDate);
-    return buildEngineConfigs(ruleSet, request.thresholds);
+    return buildEngineConfigs(ruleSet, request);
 }
 
 async function engineConfigsAsync(request: CheckRequest): Promise<EngineConfigs> {
     const { organizationId, onDate } = ruleSetLookup(request);
     const ruleSet = request.ruleSet ?? (await fetchComplianceRuleSet(organizationId, onDate));
-    return buildEngineConfigs(ruleSet, request.thresholds);
+    return buildEngineConfigs(ruleSet, request, await consentsFor(request, ruleSet));
 }
 
 /**
@@ -430,6 +416,7 @@ function runShapePathSync(
             is_template: request.hardValidation.isTemplate ?? request.stage === 'template_save',
             shift_id: request.hardValidation.shiftId ?? shift.id,
             target_employment_type: shift.targetEmploymentType ?? null,
+            rule_set: configs.ruleSet,
         });
         for (const err of hardValidation.errors) {
             hits.push({
@@ -705,6 +692,44 @@ function runV8PathSync(
             const res = runV8Orchestrator(input, { stage });
             v8Results[item.change.employeeId] = res;
             const hits = v8HitsToVerdictHits(res.hits, item.change.employeeId);
+
+            if (policy.includeShape) {
+                const isSecurity =
+                    candidate.isSecurity !== undefined && candidate.isSecurity !== null
+                        ? candidate.isSecurity
+                        : Boolean(item.employeeContext.is_security_role) ||
+                          isSecurityRole({
+                              compliance_overlays: candidate.roleOverlays,
+                              name: candidate.roleName,
+                          });
+                const jurisdiction =
+                    candidate.jurisdiction ??
+                    (candidate.organizationId ? getOrganizationJurisdiction(candidate.organizationId) : undefined);
+                const shapeInput: ShapeInput = {
+                    shift_date: candidate.shiftDate,
+                    start_time: candidate.startTime,
+                    end_time: candidate.endTime,
+                    unpaid_break_minutes: candidate.unpaidBreakMinutes ?? 0,
+                    paid_break_minutes: candidate.paidBreakMinutes ?? 0,
+                    break_start: candidate.breakStart ?? null,
+                    break_end: candidate.breakEnd ?? null,
+                    unpaid_breaks: candidate.unpaidBreaks ?? null,
+                    target_employment_type: normaliseTarget(candidate.targetEmploymentType),
+                    is_training: candidate.isTraining ?? false,
+                    is_security: isSecurity,
+                    is_salaried: candidate.isSalaried ?? item.employeeContext.is_salaried ?? false,
+                    pay_basis: candidate.payBasis ?? item.employeeContext.pay_basis ?? null,
+                    jurisdiction,
+                };
+                const shapeRes = evaluateShiftShape(shapeInput, configs.shape);
+                hits.push(
+                    ...shapeHitsToVerdictHits(shapeRes.hits, candidate.id).map(h => ({
+                        ...h,
+                        employeeId: item.change.employeeId,
+                    })),
+                );
+            }
+
             allHits.push(...hits);
             perEmployee[item.change.employeeId] = statusFromHits(hits);
         }
@@ -742,29 +767,51 @@ async function runServerPath(request: CheckRequest): Promise<Verdict> {
         overrideV8RoleId: request.serverOverrides?.roleId,
         overrideSkillIds: request.serverOverrides?.skillIds,
         overrideLicenseIds: request.serverOverrides?.licenseIds,
+        stage: request.stage,
+        organizationId: shift.organizationId ?? request.organizationId ?? null,
+        userContractId: shift.userContractId ?? null,
+        proposedAt: request.proposedAt,
+        emergency: request.emergency,
     });
 
     const engineReached = !(res.checksSkipped ?? []).includes(REMOTE_ENGINE_SKIPPED);
-    const hits: VerdictHit[] = [
-        ...res.violations.map(msg => ({
-            ruleId: 'SERVER_VIOLATION',
-            ruleName: 'EBA Compliance',
-            tier: 'BLOCKING' as const,
-            message: msg,
-            details: msg,
-            employeeId: change.employeeId,
-            shiftIds: shift.id ? [shift.id] : [],
-        })),
-        ...res.warnings.map(msg => ({
-            ruleId: 'SERVER_WARNING',
-            ruleName: 'EBA Compliance',
-            tier: 'WARNING' as const,
-            message: msg,
-            details: msg,
-            employeeId: change.employeeId,
-            shiftIds: shift.id ? [shift.id] : [],
-        })),
-    ];
+    const hits: VerdictHit[] = res.hits && res.hits.length > 0
+        ? res.hits.map(row => {
+            const isBlocking = row.tier === 'BLOCKING' || row.is_compliant === false;
+            const msg = row.details || row.summary || row.rule_name || 'Compliance rule violation';
+            return {
+                ruleId: row.rule_id || (isBlocking ? 'SERVER_VIOLATION' : 'SERVER_WARNING'),
+                ruleName: row.rule_name || 'Compliance',
+                tier: isBlocking ? ('BLOCKING' as const) : ('WARNING' as const),
+                message: row.summary || msg,
+                details: msg,
+                ...(row.citation ? { citation: row.citation } : {}),
+                ...(row.layer ? { layer: row.layer } : {}),
+                ...(row.decided_by ? { decidedBy: row.decided_by } : {}),
+                employeeId: row.employee_id || change.employeeId,
+                shiftIds: (row.shift_id || shift.id) ? [row.shift_id || shift.id!] : [],
+            };
+        })
+        : [
+            ...res.violations.map(msg => ({
+                ruleId: 'SERVER_VIOLATION',
+                ruleName: 'Compliance',
+                tier: 'BLOCKING' as const,
+                message: msg,
+                details: msg,
+                employeeId: change.employeeId,
+                shiftIds: shift.id ? [shift.id] : [],
+            })),
+            ...res.warnings.map(msg => ({
+                ruleId: 'SERVER_WARNING',
+                ruleName: 'Compliance',
+                tier: 'WARNING' as const,
+                message: msg,
+                details: msg,
+                employeeId: change.employeeId,
+                shiftIds: shift.id ? [shift.id] : [],
+            })),
+        ];
 
     // Step 6: "never answered" is never a pass. When the remote engine was not
     // reached, the local fallback sees only past dates and zero-length shifts,
@@ -792,13 +839,30 @@ async function runServerPath(request: CheckRequest): Promise<Verdict> {
 // ASYNC ENTRY POINT
 // =============================================================================
 
+function applyStageDowngrade(verdict: Verdict, stage: Stage): Verdict {
+    const downgrade = STAGE_POLICY[stage].downgradeTo;
+    if (!downgrade || verdict.status === 'UNCHECKED') return verdict;
+    const hits: VerdictHit[] = verdict.hits.map(h => ({ ...h, tier: downgrade }));
+    const perEmployee: Record<string, VerdictStatus> = {};
+    for (const empId of Object.keys(verdict.perEmployee)) {
+        const empHits = hits.filter(h => h.employeeId === empId);
+        perEmployee[empId] = statusFromHits(empHits);
+    }
+    return {
+        ...verdict,
+        status: statusFromHits(hits),
+        hits,
+        perEmployee,
+    };
+}
+
 async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
     const policy = STAGE_POLICY[request.stage];
     const engine: ComplianceEngineId = request.engineOverride ?? policy.engine;
 
     // The server engine resolves the rule set itself, in the database.
     if (engine === 'server') {
-        return runServerPath(request);
+        return applyStageDowngrade(await runServerPath(request), request.stage);
     }
 
     let configs: EngineConfigs;
@@ -807,7 +871,10 @@ async function _checkCompliance(request: CheckRequest): Promise<Verdict> {
     } catch (err) {
         return ruleSetUnchecked(request, engine, err);
     }
-    return withRuleSetCode(await runClientEngine(request, engine, policy, configs), configs);
+    return applyStageDowngrade(
+        withRuleSetCode(await runClientEngine(request, engine, policy, configs), configs),
+        request.stage,
+    );
 }
 
 async function runClientEngine(
@@ -824,6 +891,7 @@ async function runClientEngine(
         const [isSecurity, jurisdiction] = await Promise.all([
             resolveShiftIsSecurity({
                 isSecurity: shift.isSecurity,
+                complianceOverlays: shift.roleOverlays,
                 roleName: shift.roleName,
                 roleId: shift.roleId,
             }),
@@ -849,14 +917,15 @@ async function runClientEngine(
                 changeB.gains[0]?.shiftDate ??
                 changeA.gains[0]?.shiftDate ??
                 '';
+            const range = computeComplianceHistoryRange(centerDate, windowDays, configs.v8.extended);
 
             const [rosterA, rosterB, ctxA, ctxB] = await Promise.all([
                 changeA.prefetched?.existingShifts
                     ? Promise.resolve(changeA.prefetched.existingShifts)
-                    : fetchEmployeeShiftsV2(changeA.employeeId, centerDate, windowDays),
+                    : fetchEmployeeShiftsV2(changeA.employeeId, centerDate, windowDays, null, range),
                 changeB.prefetched?.existingShifts
                     ? Promise.resolve(changeB.prefetched.existingShifts)
-                    : fetchEmployeeShiftsV2(changeB.employeeId, centerDate, windowDays),
+                    : fetchEmployeeShiftsV2(changeB.employeeId, centerDate, windowDays, null, range),
                 changeA.prefetched?.employeeContext
                     ? Promise.resolve(changeA.prefetched.employeeContext)
                     : fetchV8EmployeeContext(changeA.employeeId),
@@ -913,10 +982,11 @@ async function runClientEngine(
         }
         const windowDays = request.historyWindowDays ?? policy.historyWindowDays ?? 28;
         const centerDate = change.gains[0]?.shiftDate ?? '';
+        const range = computeComplianceHistoryRange(centerDate, windowDays, configs.v8.extended);
         const [ctx, history] = await Promise.all([
             needsCtx ? fetchV8EmployeeContext(change.employeeId) : Promise.resolve(change.prefetched?.employeeContext),
             needsHistory
-                ? fetchEmployeeShiftsV2(change.employeeId, centerDate, windowDays, request.excludeShiftId ?? null)
+                ? fetchEmployeeShiftsV2(change.employeeId, centerDate, windowDays, request.excludeShiftId ?? null, range)
                 : Promise.resolve(change.prefetched?.existingShifts ?? []),
         ]);
         return runSwapEngineSync({
@@ -962,7 +1032,13 @@ async function runClientEngine(
                 change.prefetched?.existingShifts
                     ? Promise.resolve(change.prefetched.existingShifts)
                     : change.employeeId
-                        ? fetchEmployeeShiftsV2(change.employeeId, centerDate, windowDays, excludeId)
+                        ? fetchEmployeeShiftsV2(
+                            change.employeeId,
+                            centerDate,
+                            windowDays,
+                            excludeId,
+                            computeComplianceHistoryRange(centerDate, windowDays, configs.v8.extended),
+                        )
                         : Promise.resolve([]),
                 change.prefetched?.availabilityData
                     ? Promise.resolve(change.prefetched.availabilityData)
@@ -1005,7 +1081,10 @@ function _checkComplianceSync(request: CheckRequest): Verdict {
     } catch (err) {
         return ruleSetUnchecked(request, engine, err);
     }
-    return withRuleSetCode(runClientEngineSync(request, engine, configs), configs);
+    return applyStageDowngrade(
+        withRuleSetCode(runClientEngineSync(request, engine, configs), configs),
+        request.stage,
+    );
 }
 
 function runClientEngineSync(request: CheckRequest, engine: ComplianceEngineId, configs: EngineConfigs): Verdict {
@@ -1018,9 +1097,10 @@ function runClientEngineSync(request: CheckRequest, engine: ComplianceEngineId, 
         const isSecurity =
             shift.isSecurity !== undefined && shift.isSecurity !== null
                 ? shift.isSecurity
-                : shift.roleName
-                    ? isSecurityRoleName(shift.roleName)
-                    : false;
+                : isSecurityRole({
+                    compliance_overlays: shift.roleOverlays,
+                    name: shift.roleName,
+                });
         const jurisdiction =
             shift.jurisdiction ??
             (shift.organizationId ? getOrganizationJurisdiction(shift.organizationId) : undefined);

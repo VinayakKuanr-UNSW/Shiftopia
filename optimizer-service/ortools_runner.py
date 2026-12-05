@@ -249,6 +249,11 @@ class EmployeeReq(BaseModel):
     # could push an employee past the critical band before any assignment
     # (audit F-07). None = older client; the solver falls back.
     initial_effective_minutes: Optional[float] = None
+    # Dates in the horizon an `overtime` / `work_on_rest_day` consent covers
+    # (public.compliance_consents, resolved by the controller). D5: without a
+    # consent on a date, the solver plans no overtime on it.
+    overtime_consent_dates: list[str] = Field(default_factory=list)
+    rest_day_consent_dates: list[str] = Field(default_factory=list)
 
 
 class PricingPolicyReq(BaseModel):
@@ -265,6 +270,27 @@ class PricingPolicyReq(BaseModel):
     overtime_first_hours: float = Field(3.0, ge=0, le=12)
     overtime_first_multiplier: float = Field(1.5, ge=1, le=5)
     overtime_after_multiplier: float = Field(2.0, ge=1, le=5)
+
+
+class OvertimeCapPolicyReq(BaseModel):
+    """V8_OVERTIME_CAP params (Vietnam Labour Code 2019 Art 107)."""
+    normal_daily_minutes: int = Field(..., gt=0, le=1440)
+    normal_weekly_minutes: int = Field(..., gt=0, le=10080)
+    max_daily_overtime_minutes: int = Field(..., ge=0, le=1440)
+    max_daily_total_minutes: int = Field(..., gt=0, le=1440)
+    max_monthly_overtime_minutes: int = Field(..., ge=0, le=44640)
+    max_annual_overtime_minutes: int = Field(..., ge=0, le=527040)
+    week_start_dow: int = Field(..., ge=0, le=6)
+    requires_consent: bool
+
+
+class WeeklyRestPolicyReq(BaseModel):
+    """V8_WEEKLY_REST params (VN Art 111; HK EO s 17)."""
+    min_rest_minutes: int = Field(..., gt=0, le=10080)
+    rolling_window: bool
+    week_start_dow: int = Field(..., ge=0, le=6)
+    continuous_contract_only: bool
+    consent_waivable: bool
 
 
 class CompliancePolicyReq(BaseModel):
@@ -298,6 +324,19 @@ class CompliancePolicyReq(BaseModel):
     student_visa_max_minutes: int = Field(2880, ge=0, le=40320)
     student_visa_window_days: int = Field(14, ge=1, le=366)
     casual_event_security_min_engagement_minutes: int = Field(240, ge=0, le=720)
+    enforce_casual_max_daily_engagements: bool = Field(True)
+    enforce_20_in_28: bool = Field(True)
+    enforce_streak_limit: bool = Field(True)
+    enforce_casual_security_spread: bool = Field(True)
+    enforce_casual_security_engagement: bool = Field(True)
+    enforce_daily_meal_break: bool = Field(True)
+    security_meal_break_paid: bool = Field(True)
+    enforce_split_shift_spread: bool = Field(True)
+    enforce_split_shift_gap: bool = Field(True)
+    split_shift_gap_blocking: bool = Field(False)
+    enforce_ft_one_shift_per_day: bool = Field(True)
+    overtime_cap: Optional[OvertimeCapPolicyReq] = None
+    weekly_rest: Optional[WeeklyRestPolicyReq] = None
 
 
 class ConstraintsReq(BaseModel):
@@ -746,7 +785,7 @@ def _explain_eligibility(
             reasons.append('MODE_MISMATCH')
         if shift.target_employment_type not in (None, 'FT') or shift.target_requires_flexible:
             reasons.append('EMPLOYMENT_TARGET')
-        paid_mins = net_shift_minutes(shift, is_security=True)
+        paid_mins = net_shift_minutes(shift, is_security=True, security_meal_break_paid=policy.security_meal_break_paid)
         if paid_mins < policy.ft_min_day_minutes:
             reasons.append('FT_MIN_DAILY_HOURS')
         elif paid_mins > policy.shift_ceiling_minutes(True):
@@ -756,7 +795,7 @@ def _explain_eligibility(
             reasons.append('MODE_MISMATCH')
         if shift.target_employment_type not in (None, 'PT') or shift.target_requires_flexible:
             reasons.append('EMPLOYMENT_TARGET')
-        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role)
+        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
         min_req = policy.min_engagement_for(
             'PT', is_security=emp.is_security_role, is_public_holiday=shift.is_public_holiday,
         )
@@ -771,7 +810,7 @@ def _explain_eligibility(
             shift.target_employment_type == 'PT' and not shift.target_requires_flexible
         ):
             reasons.append('EMPLOYMENT_TARGET')
-        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role)
+        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
         min_req = policy.min_engagement_for(
             'FPT',
             is_security=emp.is_security_role,
@@ -788,7 +827,7 @@ def _explain_eligibility(
             reasons.append('MODE_MISMATCH')
         if shift.target_employment_type not in (None, 'Casual') or shift.target_requires_flexible:
             reasons.append('EMPLOYMENT_TARGET')
-        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role)
+        worked_mins = net_shift_minutes(shift, is_security=emp.is_security_role, security_meal_break_paid=policy.security_meal_break_paid)
         min_req = policy.min_engagement_for(
             'CASUAL',
             is_security=emp.is_security_role,

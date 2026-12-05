@@ -7,6 +7,7 @@ import {
   CreditCard,
   Link,
   Layers,
+  Scale,
 } from "lucide-react";
 import { cn } from "@/modules/core/lib/utils";
 import { ToolbarRow, ToolbarSegmented, toolbar } from "@/modules/core/ui/components/Toolbar";
@@ -31,6 +32,7 @@ export const SettingsFunctionBar: React.FC<SettingsFunctionBarProps> = ({
     { id: "notifications", label: t("settings.notifications"), icon: Bell },
     { id: "appearance", label: t("settings.appearance"), icon: Palette },
     { id: "groups", label: t("settings.groups"), icon: Layers },
+    { id: "compliance", label: t("settings.compliance"), icon: Scale },
     { id: "billing", label: t("settings.billing"), icon: CreditCard },
     { id: "integrations", label: t("settings.integrations"), icon: Link },
   ];

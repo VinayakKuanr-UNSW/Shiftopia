@@ -659,6 +659,7 @@ export function useShiftFormOrchestrator({
     // ── Compliance v2 engine integration (via checkCompliance front door) ────
 
     const compliancePanel = useCompliancePanel({
+        ruleSet: complianceRuleSet,
         buildRequest: useCallback(async (): Promise<CheckRequest> => {
             if (isLoadingShifts) throw new Error('Fetching employee information...');
 

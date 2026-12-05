@@ -1,4 +1,5 @@
 import { V8RuleEvaluator } from '../types';
+import { resolveRuleCitation } from '../../registry/config-builders';
 import { parseTimeToMinutes } from '../utils/time';
 
 /**
@@ -117,6 +118,7 @@ export const ftDaysOffRule: V8RuleEvaluator = (ctx) => {
     const wholeWeeks = Math.floor(spanDays / 7);
     if (pairsFound >= wholeWeeks) return [];
 
+    const cite = resolveRuleCitation(config, 'V8_FT_DAYS_OFF');
     return [{
         rule_id: 'V8_FT_DAYS_OFF',
         rule_name: 'Full-Time Paired Days Off',
@@ -125,12 +127,13 @@ export const ftDaysOffRule: V8RuleEvaluator = (ctx) => {
         details:
             `Between ${sorted[0]} and ${sorted[sorted.length - 1]} (${spanDays} days, ` +
             `${wholeWeeks} whole weeks) this full-time employee has ${pairsFound} ` +
-            `${pairsFound === 1 ? 'pair' : 'pairs'} of consecutive days off. ICC EBA ` +
-            `cl 35.1(e) requires, on average, two consecutive days off each week during ` +
+            `${pairsFound === 1 ? 'pair' : 'pairs'} of consecutive days off. ${cite ? `${cite} requires` : 'The agreement requires'}, ` +
+            `on average, ${config.ft_days_off_pair_length_days} consecutive days off each week during ` +
             `the work cycle. This is waivable by mutual agreement between the Employer ` +
             `and Team Member, so it is raised for review rather than blocked.`,
         affected_shifts: shifts.map(s => s.id),
         blocking: false,
+        ...(cite ? { citation: cite } : {}),
         calculation: {
             pairs_found: pairsFound,
             pairs_required: wholeWeeks,
@@ -139,7 +142,7 @@ export const ftDaysOffRule: V8RuleEvaluator = (ctx) => {
             window_days: spanDays,
             whole_weeks: wholeWeeks,
             longest_run_days: longestRun,
-            eba_clause: 'cl 35.1(e)',
+            ...(cite ? { citation: cite } : {}),
         },
     }];
 };

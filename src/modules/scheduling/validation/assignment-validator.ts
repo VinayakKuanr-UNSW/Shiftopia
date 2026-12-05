@@ -101,7 +101,7 @@ class AssignmentValidator {
             const hasBlockingPreFlight = preFlightViolations.some(v => v.blocking);
             const solverViolations = hasBlockingPreFlight
                 ? []
-                : complianceEvaluator.evaluate(shift, employee, roster, ruleSet!, options.solverConfig);
+                : complianceEvaluator.evaluate(shift, employee, roster, ruleSet!, options.solverConfig, options.consents);
 
             // Build structured result
             const result = conflictReporter.build(

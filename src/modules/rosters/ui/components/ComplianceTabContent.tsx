@@ -7,7 +7,7 @@
  *   - Rest Gap relaxed mode (Rule 10): 10h default → 8h relaxed
  */
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
     CheckCircle2,
     AlertTriangle,
@@ -29,10 +29,12 @@ import { Button } from '@/modules/core/ui/primitives/button';
 import { cn } from '@/modules/core/lib/utils';
 import {
     checkCompliance,
+    fetchComplianceRuleSet,
     getRegisteredRules,
     runRule,
     ComplianceResult,
     ComplianceCheckInput,
+    ComplianceRuleSet,
     HardValidationResult,
     ComplianceRule
 } from '@/modules/compliance';
@@ -59,6 +61,8 @@ interface ComplianceTabContentProps {
     shiftId?: string;
     /** Optional override for the "Run All" action (e.g. for bulk or specialized modals) */
     onRunAll?: () => Promise<void>;
+    /** Optional pre-resolved compliance rule set (enables opt-in country rules in the list). */
+    ruleSet?: ComplianceRuleSet | null;
 }
 
 type RuleStatus = 'pass' | 'fail' | 'warning' | 'not-run';
@@ -88,6 +92,9 @@ const RULE_BUCKETS: Record<string, Bucket> = {
 
     // Bucket B: Legal
     STUDENT_VISA_48H: 'Legal',
+    V8_OVERTIME_CAP: 'Legal',
+    V8_WEEKLY_REST: 'Legal',
+    V8_CONTINUOUS_CONTRACT: 'Legal',
 
     // Bucket D: Workload
     NO_OVERLAP: 'Workload',
@@ -95,6 +102,10 @@ const RULE_BUCKETS: Record<string, Bucket> = {
     WORKING_DAYS_CAP: 'Workload',
     AVG_FOUR_WEEK_CYCLE: 'Workload',
     MIN_REST_GAP: 'Workload',
+    V8_NIGHT_MEAL_BREAK: 'Workload',
+    V8_WEEKEND_DAYS_CAP: 'Workload',
+    V8_ROSTER_CHANGE_NOTICE: 'Workload',
+    V8_CONSECUTIVE_DAYS: 'Workload',
 };
 
 const BUCKET_ORDER: Bucket[] = ['Eligibility', 'Legal', 'Workload'];
@@ -110,11 +121,33 @@ export function ComplianceTabContent({
     onRuleResult,
     onChecksComplete,
     shiftId,
-    onRunAll: onRunAllOverride
+    onRunAll: onRunAllOverride,
+    ruleSet: ruleSetProp,
 }: ComplianceTabContentProps) {
     const [isRunningAll, setIsRunningAll] = useState(false);
     const [staleRules, setStaleRules] = useState<Set<string>>(new Set());
-    const rules = getRegisteredRules();
+    const [fetchedRuleSet, setFetchedRuleSet] = useState<ComplianceRuleSet | null>(null);
+    const activeRuleSet = ruleSetProp ?? fetchedRuleSet;
+
+    const inputSnapshot = useMemo(
+        () => buildComplianceInput(),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [buildComplianceInput]
+    );
+
+    useEffect(() => {
+        if (ruleSetProp || !inputSnapshot.organization_id) {
+            if (!inputSnapshot.organization_id) setFetchedRuleSet(null);
+            return;
+        }
+        let cancelled = false;
+        fetchComplianceRuleSet(inputSnapshot.organization_id, inputSnapshot.candidate_shift?.shift_date)
+            .then((rs) => { if (!cancelled) setFetchedRuleSet(rs); })
+            .catch(() => { /* fall back to default non-opt-in rule list */ });
+        return () => { cancelled = true; };
+    }, [ruleSetProp, inputSnapshot.organization_id, inputSnapshot.candidate_shift?.shift_date]);
+
+    const rules = useMemo(() => getRegisteredRules(activeRuleSet), [activeRuleSet]);
 
     // Student visa enforcement is DB-driven (set on Users page > Work Rights)
     const studentVisaEnforced = useMemo(

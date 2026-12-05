@@ -28,6 +28,7 @@ import {
     type ComplianceRuleSet,
     type ComplianceThresholds,
     type ShiftFacts,
+    type V8Consent,
     type VerdictHit,
 } from '@/modules/compliance';
 import type {
@@ -77,12 +78,6 @@ function candidateToShiftFacts(s: CandidateShift): ShiftFacts {
 function normaliseThresholds(cfg?: ComplianceConfigInput): ComplianceThresholds | undefined {
     if (!cfg) return undefined;
     const out: ComplianceThresholds = {};
-    if (cfg.ordinaryDailyCapHours ?? cfg.max_daily_hours) {
-        out.ordinaryDailyCapHours = cfg.ordinaryDailyCapHours ?? cfg.max_daily_hours;
-    }
-    if (cfg.securityOrdinaryCapHours ?? cfg.security_max_daily_hours) {
-        out.securityOrdinaryCapHours = cfg.securityOrdinaryCapHours ?? cfg.security_max_daily_hours;
-    }
     if (cfg.restGapHours ?? cfg.rest_gap_hours) {
         out.restGapHours = cfg.restGapHours ?? cfg.rest_gap_hours;
     }
@@ -125,6 +120,7 @@ class ComplianceEvaluator {
         roster: SimulatedRoster,
         ruleSet: ComplianceRuleSet,
         solverConfig?: ComplianceConfigInput,
+        consents?: Record<string, V8Consent[]>,
     ): ShiftViolation[] {
         // Combine existing + already-proposed assignments as the "current" schedule
         const currentShifts: ShiftFacts[] = [
@@ -139,6 +135,7 @@ class ComplianceEvaluator {
             stage: 'autoschedule_commit',
             ruleSet,
             ...(thresholds ? { thresholds } : {}),
+            ...(consents ? { consents } : {}),
             changes: [{
                 employeeId: employee.id,
                 employeeName: employee.name,

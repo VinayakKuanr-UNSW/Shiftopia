@@ -17,11 +17,16 @@ export const studentVisaRule: V8RuleEvaluator = (ctx) => {
     // be overwritten with a visa condition before this rule could fire — so it
     // fired only on the one path that did the overwrite, and only by erasing
     // the employee's real FT/PT/Casual type on the way. See V8ContractType.
+    if (config.enabledRules?.['V8_STUDENT_VISA_LIMIT'] === false) return [];
     if (employee.is_student_visa !== true) return [];
     
     const limitHours = config.student_visa_fortnightly_limit;
     const windowDays = config.student_visa_window_days;
+    if (windowDays <= 0) return [];
     
+    const securityPaidBreak =
+        employee.is_security_role === true
+        && config.enabledRules?.['SHAPE_SECURITY_PAID_BREAK'] !== false;
     // 1. Build Daily Minutes Map (integer minutes avoid IEEE-754 float drift vs CP-SAT)
     const dailyMinutes = new Map<string, number>();
     for (const s of shifts) {
@@ -29,7 +34,7 @@ export const studentVisaRule: V8RuleEvaluator = (ctx) => {
         // CRITICAL: Skip shifts with missing scheduling info to prevent crashes
         if (!date || !s.start_time || !s.end_time) continue;
 
-        const breakMins = employee.is_security_role ? 0 : (s.unpaid_break_minutes || 0);
+        const breakMins = securityPaidBreak ? 0 : (s.unpaid_break_minutes || 0);
         const netMins = Math.max(0, shiftDurationMinutes(s.start_time, s.end_time) - breakMins);
         dailyMinutes.set(date, (dailyMinutes.get(date) || 0) + netMins);
     }

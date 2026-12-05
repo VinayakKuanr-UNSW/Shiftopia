@@ -24,6 +24,8 @@ from model_builder import (
     CompliancePolicy,
     ExistingShiftInput,
     OptimizerConstraints,
+    OvertimeCapPolicy,
+    WeeklyRestPolicy,
     employee_eligible,
     existing_blocks_proposal,
 )
@@ -184,6 +186,54 @@ LIVENESS = [
      lambda p: _assigned(*_days(make_employee("c", is_student=True, visa_limit=600, **CASUAL), 2, "08:00", "16:00"), p)),
     ("casual_event_security_min_engagement_minutes", 180,  # 3h of casual event security
      lambda p: _eligible(make_employee("c", **CASUAL_SEC), make_shift("s", date=MON, start="09:00", end="12:00"), p, "CASUAL")),
+    ("enforce_casual_max_daily_engagements", False,        # 3 casual shifts on one day: blocked at ICC, allowed when disabled
+     lambda p: _assigned([make_shift("s1", date=MON, start="06:00", end="09:00"),
+                          make_shift("s2", date=MON, start="10:00", end="13:00"),
+                          make_shift("s3", date=MON, start="14:00", end="17:00")], [make_employee("c", **CASUAL)], p)),
+    ("enforce_20_in_28", False,                            # 21 consecutive days: blocked at ICC, allowed when disabled
+     lambda p: _assigned(*_days(make_employee("c", **CASUAL), 21), p)),
+    ("enforce_streak_limit", False,                        # 11 consecutive days for flexi PT: blocked at ICC, allowed when disabled
+     lambda p: _assigned(*_days(_flexi("fpt"), 11), p)),
+    ("enforce_casual_security_spread", False,              # casual security 13h gross spread: blocked at ICC, allowed when disabled
+     lambda p: _blocks(make_shift("p", date=MON, start="15:00", end="19:00"), [_existing("x", MON, "06:00", "10:00")],
+                       make_employee("c", **CASUAL_SEC), p)),
+    ("enforce_casual_security_engagement", False,          # casual security 2h engagement alongside 2nd shift
+     lambda p: _blocks(make_shift("p", date=MON, start="13:00", end="17:00"), [_existing("x", MON, "07:00", "09:00")],
+                       make_employee("c", **CASUAL_SEC), p)),
+    ("enforce_daily_meal_break", False,                    # two abutting 3h shifts (6h no meal break): blocked at ICC, allowed at WARNING/disabled
+     lambda p: _assigned([make_shift("am", date=MON, start="08:00", end="11:00"),
+                          make_shift("pm", date=MON, start="11:00", end="14:00")], [make_employee("c", **CASUAL)], p)),
+    ("security_meal_break_paid", False,                    # 8h FT security shift with 30m unpaid break: 8h paid under ICC vs 7.5h net (<7.6h floor) under BCEC
+     lambda p: _eligible(make_employee("sec", is_security_role=True),
+                         make_shift("s", date=MON, start="08:00", end="16:00", unpaid_break_minutes=30, target_employment_type="FT"),
+                         p, "FT_SECURITY")),
+    ("enforce_split_shift_spread", False,                  # PT 13h net spread: blocked at ICC, allowed when disabled
+     lambda p: _blocks(make_shift("p", date=MON, start="15:00", end="19:00"), [_existing("x", MON, "06:00", "10:00")],
+                       make_employee("pt", **PT), p)),
+    ("enforce_split_shift_gap", False,                     # PT 4h gap: no split-shift allowance under ICC (>3h), charged when gap limit disabled (BCEC)
+     lambda p: solve([make_shift("am", date=MON, start="07:00", end="10:00"),
+                      make_shift("pm", date=MON, start="14:00", end="17:00")],
+                     [make_employee("pt", employment_type="PT", hourly_rate=30.0)],
+                     constraints=_constraints(p, split_shift_allowance_cents=1170)).objective_breakdown["cost"]),
+    ("split_shift_gap_blocking", True,                     # PT 4h gap: allowed when WARNING (ICC), blocked when retiered to BLOCKING
+     lambda p: _assigned([make_shift("am", date=MON, start="07:00", end="10:00"),
+                          make_shift("pm", date=MON, start="14:00", end="17:00")], [make_employee("pt", **PT)], p)),
+    ("enforce_ft_one_shift_per_day", False,                # two FT shifts on one day: blocked at ICC, allowed when disabled
+     lambda p: _blocks(make_shift("p", date=MON, start="14:00", end="18:00", target_employment_type="FT"),
+                       [_existing("x", MON, "06:00", "10:00")], make_employee("ft", employment_type="FT"), p)),
+    ("overtime_cap", OvertimeCapPolicy(                    # 10h day without consent: allowed at ICC, blocked under VN overtime cap
+        normal_daily_minutes=480, normal_weekly_minutes=2880,
+        max_daily_overtime_minutes=240, max_daily_total_minutes=720,
+        max_monthly_overtime_minutes=2400, max_annual_overtime_minutes=12000,
+        week_start_dow=1, requires_consent=True,
+     ),
+     lambda p: _assigned([make_shift("ot", date=MON, start="08:00", end="18:00")],
+                         [make_employee("c", **CASUAL)], p)),
+    ("weekly_rest", WeeklyRestPolicy(                      # 7 consecutive days: allowed at ICC, capped at 6 under weekly rest
+        min_rest_minutes=1440, rolling_window=False,
+        week_start_dow=1, continuous_contract_only=False, consent_waivable=False,
+     ),
+     lambda p: _assigned(*_days(make_employee("c", **CASUAL), 7), p)),
 ]
 
 
@@ -248,3 +298,149 @@ def test_the_rate_card_no_longer_binds_compliance():
     cas = make_employee("c", **CASUAL)
     assert employee_eligible(cas, make_shift("s", date=MON, start="09:00", end="12:00"), c)
     assert employee_eligible(cas, make_shift("t", date=MON, start="07:00", end="18:00"), c)
+
+
+BCEC_COMPLIANCE = CompliancePolicy(
+    security_ord_avg_cycle_weeks=4,
+    security_ord_avg_weekly_limit_hours=40.25,
+    daily_meal_break_threshold_minutes=360,
+    min_engagement_sunday_minutes=180,
+    min_engagement_training_minutes=180,
+    enforce_casual_max_daily_engagements=False,
+    enforce_20_in_28=False,
+    enforce_casual_security_spread=False,
+    enforce_casual_security_engagement=False,
+    enforce_daily_meal_break=False,
+    security_meal_break_paid=False,
+    enforce_split_shift_gap=False,
+    split_shift_gap_blocking=False,
+)
+
+
+def test_bcec_vs_icc_solver_divergence():
+    # 1. Third casual shift in a day: refused at ICC (only 2 assigned), allowed at BCEC (all 3 assigned).
+    three_shifts = [
+        make_shift("s1", date=MON, start="06:00", end="09:00"),
+        make_shift("s2", date=MON, start="10:00", end="13:00"),
+        make_shift("s3", date=MON, start="14:00", end="17:00"),
+    ]
+    assert _assigned(three_shifts, [make_employee("c", **CASUAL)], ICC_COMPLIANCE) == 2
+    assert _assigned(three_shifts, [make_employee("c", **CASUAL)], BCEC_COMPLIANCE) == 3
+
+    # 2. 5h30 worked across abutting shifts with no meal break: blocked at ICC (1 assigned), allowed at BCEC (2 assigned).
+    abutting_5h30 = [
+        make_shift("am", date=MON, start="08:00", end="11:00"),
+        make_shift("pm", date=MON, start="11:00", end="13:30"),
+    ]
+    assert _assigned(abutting_5h30, [make_employee("c", **CASUAL)], ICC_COMPLIANCE) == 1
+    assert _assigned(abutting_5h30, [make_employee("c", **CASUAL)], BCEC_COMPLIANCE) == 2
+
+    # 3. 21 consecutive days: capped at 20 under ICC, all 21 allowed under BCEC (no 20-in-28 rule).
+    assert _assigned(*_days(make_employee("c", **CASUAL), 21), ICC_COMPLIANCE) == 20
+    assert _assigned(*_days(make_employee("c", **CASUAL), 21), BCEC_COMPLIANCE) == 21
+
+    # 4. Split shift with 4h gap: allowed at BCEC and priced as split shift (no 3h max gap).
+    split_4h = [
+        make_shift("am", date=MON, start="07:00", end="10:00"),
+        make_shift("pm", date=MON, start="14:00", end="17:00"),
+    ]
+    out_icc = solve(split_4h, [make_employee("pt", employment_type="PT", hourly_rate=30.0)],
+                    constraints=_constraints(ICC_COMPLIANCE, split_shift_allowance_cents=1170))
+    out_bcec = solve(split_4h, [make_employee("pt", employment_type="PT", hourly_rate=30.0)],
+                     constraints=_constraints(BCEC_COMPLIANCE, split_shift_allowance_cents=1170))
+    assert len(out_icc.assignments) == 2
+    assert len(out_bcec.assignments) == 2
+    assert out_bcec.objective_breakdown["cost"] > out_icc.objective_breakdown["cost"]
+
+
+VN_OVERTIME = OvertimeCapPolicy(
+    normal_daily_minutes=480,
+    normal_weekly_minutes=2880,
+    max_daily_overtime_minutes=240,
+    max_daily_total_minutes=720,
+    max_monthly_overtime_minutes=2400,
+    max_annual_overtime_minutes=12000,
+    week_start_dow=1,
+    requires_consent=True,
+)
+
+
+def _vn_policy(ot: OvertimeCapPolicy = VN_OVERTIME, wr: WeeklyRestPolicy | None = None) -> CompliancePolicy:
+    return replace(
+        ICC_COMPLIANCE,
+        ord_avg_weekly_limit_hours=168.0,
+        enforce_casual_max_daily_engagements=False,
+        enforce_20_in_28=False,
+        enforce_daily_meal_break=False,
+        overtime_cap=ot,
+        weekly_rest=wr,
+    )
+
+
+def _with_consents(emp, *, overtime=None, rest_day=None):
+    if overtime is not None:
+        emp.overtime_consent_dates = list(overtime)
+    if rest_day is not None:
+        emp.rest_day_consent_dates = list(rest_day)
+    return emp
+
+
+def test_vietnam_overtime_cap_enforces_d5_consent_and_daily_monthly_annual_caps():
+    # D5: without a standing consent on MON, a 10h shift (2h overtime) is NOT assigned;
+    # with an overtime consent covering MON, the 10h shift IS assigned.
+    ten_h = [make_shift("ot", date=MON, start="08:00", end="18:00")]
+    no_consent = make_employee("vn1", **CASUAL, max_weekly_minutes=4000)
+    with_consent = _with_consents(make_employee("vn2", **CASUAL, max_weekly_minutes=4000), overtime=[MON])
+    assert _assigned(ten_h, [no_consent], _vn_policy()) == 0
+    assert _assigned(ten_h, [with_consent], _vn_policy()) == 1
+
+    # Daily overtime cap (max_daily_overtime_minutes = 120): a 11h shift (3h OT) is refused even with consent.
+    tight_daily = replace(VN_OVERTIME, max_daily_overtime_minutes=120)
+    eleven_h = [make_shift("ot11", date=MON, start="07:00", end="18:00")]
+    assert _assigned(eleven_h, [with_consent], _vn_policy(tight_daily)) == 0
+    assert _assigned(ten_h, [with_consent], _vn_policy(tight_daily)) == 1
+
+    # Monthly overtime cap (max_monthly_overtime_minutes = 240): three 10h days (3x2h = 360m OT) -> only 2 assigned.
+    three_days = [f"2027-07-{5 + i:02d}" for i in range(3)]
+    shifts_3 = [make_shift(f"s{i}", date=d, start="08:00", end="18:00") for i, d in enumerate(three_days)]
+    emp_3 = _with_consents(make_employee("vn3", **CASUAL, max_weekly_minutes=4000), overtime=three_days)
+    tight_month = replace(VN_OVERTIME, max_monthly_overtime_minutes=240)
+    assert _assigned(shifts_3, [emp_3], _vn_policy(tight_month)) == 2
+    assert _assigned(shifts_3, [emp_3], _vn_policy(VN_OVERTIME)) == 3
+
+    # Annual overtime cap across a month boundary: Jul 30 (2h OT) + Aug 2 (2h OT) = 240m OT;
+    # annual cap 180m allows only 1 even though monthly cap 240m allows both.
+    cross_month = ["2027-07-30", "2027-08-02"]
+    shifts_xm = [make_shift(f"x{i}", date=d, start="08:00", end="18:00") for i, d in enumerate(cross_month)]
+    emp_xm = _with_consents(make_employee("vn4", **CASUAL, max_weekly_minutes=4000), overtime=cross_month)
+    tight_year = replace(VN_OVERTIME, max_monthly_overtime_minutes=240, max_annual_overtime_minutes=180)
+    assert _assigned(shifts_xm, [emp_xm], _vn_policy(tight_year)) == 1
+    assert _assigned(shifts_xm, [emp_xm], _vn_policy(VN_OVERTIME)) == 2
+
+
+def test_weekly_rest_rolling_fixed_and_consent_waiver():
+    # HK rolling 7-day rest day, waivable by work_on_rest_day consent:
+    hk_rest = WeeklyRestPolicy(
+        min_rest_minutes=1440,
+        rolling_window=True,
+        week_start_dow=0,
+        continuous_contract_only=True,
+        consent_waivable=True,
+    )
+    seven_days = [f"2027-07-{5 + i:02d}" for i in range(7)]
+    shifts_7 = [make_shift(f"d{i}", date=d, start="09:00", end="12:00") for i, d in enumerate(seven_days)]
+    emp_no_waiver = make_employee("hk1", **CASUAL)
+    emp_waived = _with_consents(make_employee("hk2", **CASUAL), rest_day=seven_days)
+    assert _assigned(shifts_7, [emp_no_waiver], _vn_policy(ot=None, wr=hk_rest)) == 6
+    assert _assigned(shifts_7, [emp_waived], _vn_policy(ot=None, wr=hk_rest)) == 7
+
+    # Wire round-trip for nested overtime_cap and weekly_rest policies:
+    req = ConstraintsReq(compliance_policy={
+        'overtime_cap': VN_OVERTIME.__dict__,
+        'weekly_rest': hk_rest.__dict__,
+    })
+    c = OptimizerConstraints(**{
+        k: v for k, v in req.model_dump().items() if k in OptimizerConstraints.__dataclass_fields__
+    })
+    assert c.compliance_policy.overtime_cap == VN_OVERTIME
+    assert c.compliance_policy.weekly_rest == hk_rest

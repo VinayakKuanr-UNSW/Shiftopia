@@ -425,7 +425,22 @@ export const TimesheetMobileCard = forwardRef<HTMLDivElement, TimesheetMobileCar
                             </div>
                         </div>
                     ) : isManager ? (
-                        canAction ? (
+                        <div className="w-full space-y-2">
+                            {(entry.completionWarnings?.length ?? 0) > 0 && (
+                                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200 space-y-1">
+                                    <div className="flex items-center gap-1.5 font-semibold">
+                                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        <span>Compliance warnings ({entry.completionWarnings!.length})</span>
+                                    </div>
+                                    {entry.completionWarnings!.map((w, idx) => (
+                                        <p key={`${w.ruleId}-${idx}`} className="leading-snug">
+                                            <span className="font-semibold">{w.ruleName}:</span> {w.message}
+                                            {w.citation ? ` (${w.citation})` : ''}
+                                        </p>
+                                    ))}
+                                </div>
+                            )}
+                            {canAction ? (
                             <div className="flex items-center justify-center gap-2 w-full">
                                 <Button
                                     onClick={handleApprove}
@@ -478,7 +493,8 @@ export const TimesheetMobileCard = forwardRef<HTMLDivElement, TimesheetMobileCar
                                     </Button>
                                 )}
                             </div>
-                        )
+                        )}
+                        </div>
                     ) : (
                         <div className="w-full flex items-center justify-center">
                             {employeeActions}

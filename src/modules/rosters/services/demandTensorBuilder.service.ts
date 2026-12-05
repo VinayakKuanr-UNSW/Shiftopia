@@ -17,8 +17,7 @@
 import { supabase } from '@/platform/supabase/client';
 import { fromZonedTime } from 'date-fns-tz';
 import type { Shift } from '../domain/shift.entity';
-
-const ICC_TIMEZONE = 'Australia/Sydney';
+import { venueZone } from '@/modules/core/lib/venue';
 import {
   DemandSlot,
   DemandTensor,
@@ -209,9 +208,9 @@ async function fetchBaselineShifts(
   }));
 }
 
-async function fetchEventsForDate(date: string): Promise<VenueopsEventRow[]> {
-  const dayStart = fromZonedTime(`${date}T00:00:00`, ICC_TIMEZONE).toISOString();
-  const dayEnd   = fromZonedTime(`${date}T23:59:59.999`, ICC_TIMEZONE).toISOString();
+async function fetchEventsForDate(date: string, timezone: string = venueZone()): Promise<VenueopsEventRow[]> {
+  const dayStart = fromZonedTime(`${date}T00:00:00`, timezone).toISOString();
+  const dayEnd   = fromZonedTime(`${date}T23:59:59.999`, timezone).toISOString();
   const { data, error } = await supabase
     .from('venueops_events')
     .select(
@@ -255,9 +254,9 @@ import { deriveRoomCount } from './eventFeatureBuilder.service';
  * Sydney-local wall-clock frame. AEDT is UTC+11, AEST is UTC+10 — this
  * uses Intl to handle the DST boundary correctly.
  */
-function sydneyMinutesSinceMidnight(utcMs: number): number {
+function venueMinutesSinceMidnight(utcMs: number, timezone: string = venueZone()): number {
   const parts = new Intl.DateTimeFormat('en-AU', {
-    timeZone: ICC_TIMEZONE,
+    timeZone: timezone,
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',
@@ -296,8 +295,8 @@ function derivePerSliceFlags(
   // frame. SLOT_MINUTES is Sydney-local (06:00 = 360). The previous version
   // used getUTCHours/Minutes — for AEDT (UTC+11) a 09:00 local event resolved
   // to 22:00 in the comparison frame, firing peak flags at the wrong slots.
-  const eventStartMinutes = sydneyMinutesSinceMidnight(eventStartMs);
-  const eventEndMinutes = sydneyMinutesSinceMidnight(eventEndMs);
+  const eventStartMinutes = venueMinutesSinceMidnight(eventStartMs);
+  const eventEndMinutes = venueMinutesSinceMidnight(eventEndMs);
 
   const PEAK_WINDOW_MINUTES = 60;
 

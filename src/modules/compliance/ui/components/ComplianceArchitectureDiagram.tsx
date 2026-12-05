@@ -66,7 +66,7 @@ export const ComplianceArchitectureDiagram: React.FC<ComplianceArchitectureDiagr
       badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
       constraints: ['HC-2 (Overlap)', 'HC-3 (Rest Gap)', 'HC-4 (Caps)', 'HC-5 (Eligibility)', 'HC-9..13'],
       description:
-        'Audits live candidate assignments, shift swaps, and manual manager edits against the ICC Sydney EBA and statutory rules (16 Blocking, 6 Warnings).',
+        'Audits live candidate assignments, shift swaps, and manual manager edits against the active agreement, policy, and statutory rules.',
     },
     {
       step: '04',

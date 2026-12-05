@@ -5,10 +5,10 @@ pydantic>=2.0.0
 # Phase 3 — production hardening
 pyjwt[crypto]>=2.9.0       # Supabase JWT verification (HS256)
 slowapi>=0.1.9             # Per-principal rate limiting
-opentelemetry-api>=1.27.0
-opentelemetry-sdk>=1.27.0
-opentelemetry-instrumentation-fastapi>=0.48b0
-opentelemetry-exporter-otlp>=1.27.0
+opentelemetry-api>=1.27.0,<1.46
+opentelemetry-sdk>=1.27.0,<1.46
+opentelemetry-instrumentation-fastapi>=0.48b0,<0.67b0  # 1.46 / 0.67b0 (2026-12-04) breaks fastapi 0.165's telemetry get_logger call
+opentelemetry-exporter-otlp>=1.27.0,<1.46
 # Phase 4 — enterprise reliability/observability
 gunicorn>=22.0.0           # Multi-worker production server (uvicorn workers)
 prometheus_client>=0.20.0  # /metrics scrape endpoint + instrumentation

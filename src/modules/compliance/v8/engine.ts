@@ -24,6 +24,11 @@ import { qualificationRule } from './rules/employment-rules';
 import { employmentTargetRule } from './rules/employment-target';
 import { leaveConflictRule } from './rules/leave-conflict';
 import { ftDaysOffRule } from './rules/ft-days-off';
+import { ftOneShiftPerDayRule } from './rules/ft-one-shift-per-day';
+import { overtimeCapRule } from './rules/overtime-cap';
+import { weeklyRestRule, continuousContractRule } from './rules/weekly-rest';
+import { nightMealBreakRule } from './rules/night-meal-break';
+import { weekendDaysCapRule, rosterChangeNoticeRule, consecutiveDaysByBasisRule } from './rules/bcec-rules';
 
 /**
  * MOVED OUT — shift-shape rules (2026-08-15)
@@ -61,6 +66,7 @@ const ACTIVE_RULES: V8RuleEvaluator[] = [
     splitShiftRule,          // clause 39 — PT/flexi same-day gap (warns on >3h)
     multiHireEligibilityRule, // clause 13.1(f) — flags same-role "multi-hire" pairs (audit M-1)
     maxDailyEngagementsRule, // clause 35.4(f) — casual hard cap of 2 shifts/day
+    ftOneShiftPerDayRule,    // FT_ONE_SHIFT_PER_DAY — full-time max shifts per day (flag #47)
     dailyMealBreakRule,      // clause 36.1 — the per-DAY limb the shape layer cannot see
     minRestGapRule,          // clause 40 — cross-day pairs only
     
@@ -69,6 +75,15 @@ const ACTIVE_RULES: V8RuleEvaluator[] = [
     ftDaysOffRule,           // clause 35.1(e) — paired-days-off half
     studentVisaRule,
     ordinaryHoursAvgRule,
+
+    // 5. Phase 4 kinds: silent unless the rule set enables them (config.extended).
+    nightMealBreakRule,      // VN Art 109
+    rosterChangeNoticeRule,  // BCEC cl 4.8 — only when the caller gives proposedAt
+    overtimeCapRule,         // VN Art 107
+    weeklyRestRule,          // VN Art 111, HK s 17
+    continuousContractRule,  // HK First Schedule para 2A (WARNING)
+    weekendDaysCapRule,      // BCEC cl 4.13
+    consecutiveDaysByBasisRule, // BCEC cl 4.1(2), 4.3(6), 4A(2)
 ];
 
 export class V8Engine {
@@ -93,10 +108,32 @@ export class V8Engine {
             reference_date: referenceDate,
         };
 
-        const hits = ACTIVE_RULES.flatMap(rule => rule(ctx)).map(h => {
-            const citation = this.config.citations[h.rule_id];
-            return citation ? { ...h, citation } : h;
-        });
+        const hits = ACTIVE_RULES
+            .flatMap(rule => rule(ctx))
+            .filter(h => this.config.enabledRules?.[h.rule_id] !== false)
+            .map(h => {
+                const configuredTier = this.config.ruleTiers?.[h.rule_id];
+                const isSalariedAdvisory = h.summary.startsWith('Advisory:');
+                let status = h.status;
+                let blocking = h.blocking;
+                if (configuredTier === 'WARNING') {
+                    status = 'WARNING';
+                    blocking = false;
+                } else if (configuredTier === 'BLOCKING' && !isSalariedAdvisory) {
+                    status = 'BLOCKING';
+                    blocking = true;
+                }
+                const citation = h.citation ?? this.config.citations[h.rule_id];
+                const meta = this.config.ruleMeta?.[h.rule_id];
+                return {
+                    ...h,
+                    status,
+                    blocking,
+                    ...(citation ? { citation } : {}),
+                    ...(meta?.layer ? { layer: meta.layer } : {}),
+                    ...(meta?.decided_by ? { decided_by: meta.decided_by } : {}),
+                };
+            });
         
         const hasBlocking = hits.some(h => h.blocking);
         const hasWarning = hits.some(h => h.status === 'WARNING');

@@ -27,6 +27,8 @@ import { maxWorkdayLimitsRule } from '../../v8/rules/consecutive-days';
 import { studentVisaRule } from '../../v8/rules/student-visa';
 import { ordinaryHoursAvgRule } from '../../v8/rules/ordinary-hours-avg';
 import { ftDaysOffRule } from '../../v8/rules/ft-days-off';
+import { ftOneShiftPerDayRule } from '../../v8/rules/ft-one-shift-per-day';
+import { runHardValidation } from '../../prevalidation';
 import { checkCompliance } from '../../api/checkCompliance';
 import { runV8Compliance } from '../../v8/adapters/v1-to-v8';
 
@@ -261,14 +263,16 @@ const CASES: LivenessCase[] = [
         baseline: { V8_FT_DAYS_OFF: { params: { enforce: true } } },
         change: { V8_FT_DAYS_OFF: { params: { enforce: true, min_observable_window_days: 7 } } },
         run: v8(ftDaysOffRule, { contract_type: 'FULL_TIME' }, days(MON, 10, '09:00', '17:00')) },
+    { param: 'FT_ONE_SHIFT_PER_DAY.max_shifts', ruleId: 'FT_ONE_SHIFT_PER_DAY',
+        change: { FT_ONE_SHIFT_PER_DAY: { params: { max_shifts: 2 } } },
+        run: v8(ftOneShiftPerDayRule, { contract_type: 'FULL_TIME' }, [
+            shift(MON, '07:00', '11:00', { target_employment_type: 'FT', is_candidate: false }),
+            shift(MON, '13:00', '17:00', { target_employment_type: 'FT', is_candidate: true }),
+        ]) },
 ];
 
 /** Parameters no TS engine reads, and why. */
-const NOT_IN_TS: Record<string, string> = {
-    // trg_shift_ft_one_per_day reads it (20261204180000); its dry run is the liveness proof
-    // (max_shifts 2 accepts a second same-day shift ICC refuses), pinned in db-only-rules.test.ts.
-    'FT_ONE_SHIFT_PER_DAY.max_shifts': 'enforced by the database only',
-};
+const NOT_IN_TS: Record<string, string> = {};
 
 /** Parameters applied by a caller rather than a rule; each has its own test below. */
 const OWN_TEST = ['V8_MIN_REST_GAP.agreement_min_minutes'];
@@ -347,5 +351,37 @@ describe('the front door judges by the request rule set', () => {
 
         expect(result.hits.find(h => h.ruleId === 'SHAPE_MIN_ENGAGEMENT')?.citation).toBe('Synthetic Code s 4.2');
         expect(result.ruleSetCode).toBe(cited.code);
+    });
+});
+
+describe('Add Shift pre-check (runHardValidation) reads FT_ONE_SHIFT_PER_DAY from the rule set', () => {
+    const baseInput = {
+        shift_date: '2027-06-01',
+        start_time: '14:00',
+        end_time: '18:00',
+        employee_id: 'emp-ft-1',
+        target_employment_type: 'FT',
+        current_time: new Date('2027-05-01T09:00:00'),
+        existing_shifts: [
+            { shift_date: '2027-06-01', start_time: '07:00', end_time: '11:00' },
+        ],
+    };
+
+    it('blocks a second same-day shift under max_shifts = 1 and allows it under max_shifts = 2 or disabled', () => {
+        const iccRes = runHardValidation({ ...baseInput, rule_set: ICC_SEED });
+        expect(iccRes.passed).toBe(false);
+        expect(iccRes.errors.some(e => e.rule === 'FT_ONE_SHIFT_PER_DAY')).toBe(true);
+
+        const twoAllowed = makeSyntheticRuleSet({ FT_ONE_SHIFT_PER_DAY: { params: { max_shifts: 2 } } });
+        const twoRes = runHardValidation({ ...baseInput, rule_set: twoAllowed });
+        expect(twoRes.passed).toBe(true);
+
+        const disabled = makeSyntheticRuleSet({ FT_ONE_SHIFT_PER_DAY: { enabled: false } });
+        const disabledRes = runHardValidation({ ...baseInput, rule_set: disabled });
+        expect(disabledRes.passed).toBe(true);
+
+        const cited = makeSyntheticRuleSet({ FT_ONE_SHIFT_PER_DAY: { citation: 'Synthetic FT cl 9.9' } });
+        const citedRes = runHardValidation({ ...baseInput, rule_set: cited });
+        expect(citedRes.errors.find(e => e.rule === 'FT_ONE_SHIFT_PER_DAY')?.message).toContain('Synthetic FT cl 9.9');
     });
 });

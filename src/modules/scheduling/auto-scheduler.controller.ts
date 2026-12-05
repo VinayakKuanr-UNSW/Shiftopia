@@ -60,11 +60,15 @@ import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { resolveJurisdiction } from '@/modules/core/lib/jurisdiction-registry';
 import { fetchOrganizationJurisdictions } from '@/modules/core/lib/organizationJurisdiction';
 import {
+    consentCovers,
     fetchComplianceRuleSet,
-    isSecurityRoleName,
+    isSecurityRole,
+    listConsents,
+    resolveRuleCitation,
     shapeConfigFromRuleSet,
     v8ConfigFromRuleSet,
     type ComplianceRuleSet,
+    type V8Consent,
 } from '@/modules/compliance';
 import type {
     OptimizeRequest,
@@ -164,33 +168,70 @@ export function solverPricingPolicy(l: RateCardLoadings): SolverPricingPolicy {
 export function solverCompliancePolicy(ruleSet: ComplianceRuleSet): SolverCompliancePolicy {
     const v8 = v8ConfigFromRuleSet(ruleSet);
     const shape = shapeConfigFromRuleSet(ruleSet);
+    const r = ruleSet.rules;
+    const isEnabled = (id: keyof typeof r) => r[id].enabled;
+    const isBlocking = (id: keyof typeof r) => r[id].enabled && r[id].tier === 'BLOCKING';
+
     return {
-        multi_hire_min_rest_minutes: v8.multi_hire_min_rest_minutes,
-        ord_avg_cycle_weeks: v8.ord_avg_cycle_weeks,
-        ord_avg_weekly_limit_hours: v8.ord_avg_weekly_limit,
-        security_ord_avg_cycle_weeks: v8.security_ord_avg_cycle_weeks,
-        security_ord_avg_weekly_limit_hours: v8.security_ord_avg_weekly_limit,
-        max_daily_minutes: Math.round(v8.max_daily_hours * 60),
-        security_max_daily_minutes: Math.round(v8.security_max_daily_hours * 60),
-        max_shift_minutes: shape.max_shift_minutes,
-        security_max_shift_minutes: shape.security_max_shift_minutes ?? shape.max_shift_minutes,
-        split_shift_spread_minutes: v8.split_shift_spread_limit_minutes,
-        casual_security_spread_minutes: v8.casual_security_spread_limit_minutes,
-        casual_security_min_engagement_minutes: v8.casual_security_min_engagement_minutes,
-        casual_max_daily_engagements: v8.casual_max_daily_engagements,
-        split_shift_max_gap_minutes: v8.split_shift_max_gap_minutes,
-        daily_meal_break_threshold_minutes: v8.daily_meal_break_threshold_minutes,
-        daily_meal_break_min_minutes: v8.daily_meal_break_min_minutes,
-        ft_min_day_minutes: shape.ft_min_ordinary_day_minutes,
-        min_engagement_minutes: shape.min_engagement_minutes,
-        min_engagement_sunday_minutes: shape.min_engagement_sunday_minutes,
-        min_engagement_training_minutes: shape.min_engagement_training_minutes,
-        min_engagement_public_holiday_minutes: shape.public_holiday_min_engagement_minutes,
-        max_workdays_in_window: v8.max_workdays_in_window,
-        workdays_window_days: v8.workdays_window_days,
-        max_consecutive_days_flexi_pt: v8.max_consecutive_days_flexi_pt,
-        student_visa_max_minutes: Math.round(v8.student_visa_fortnightly_limit * 60),
-        student_visa_window_days: v8.student_visa_window_days,
+        ...(isEnabled('V8_MIN_REST_GAP') ? { multi_hire_min_rest_minutes: v8.multi_hire_min_rest_minutes } : {}),
+        ...(isEnabled('V8_ORD_HOURS_AVG') ? {
+            ord_avg_cycle_weeks: v8.ord_avg_cycle_weeks,
+            ord_avg_weekly_limit_hours: v8.ord_avg_weekly_limit,
+            security_ord_avg_cycle_weeks: v8.security_ord_avg_cycle_weeks,
+            security_ord_avg_weekly_limit_hours: v8.security_ord_avg_weekly_limit,
+        } : {}),
+        ...(isEnabled('V8_MAX_DAILY_HOURS') ? {
+            max_daily_minutes: Math.round(v8.max_daily_hours * 60),
+            security_max_daily_minutes: Math.round(v8.security_max_daily_hours * 60),
+        } : {}),
+        ...(isEnabled('SHAPE_MAX_DURATION') ? {
+            max_shift_minutes: shape.max_shift_minutes,
+            security_max_shift_minutes: shape.security_max_shift_minutes ?? shape.max_shift_minutes,
+        } : {}),
+        ...(isEnabled('V8_SPLIT_SHIFT_SPREAD') ? { split_shift_spread_minutes: v8.split_shift_spread_limit_minutes } : {}),
+        ...(isEnabled('V8_CASUAL_SECURITY_SPREAD') ? { casual_security_spread_minutes: v8.casual_security_spread_limit_minutes } : {}),
+        ...(isEnabled('V8_CASUAL_SECURITY_ENGAGEMENT') ? { casual_security_min_engagement_minutes: v8.casual_security_min_engagement_minutes } : {}),
+        ...(isEnabled('V8_MAX_DAILY_ENGAGEMENTS') ? { casual_max_daily_engagements: v8.casual_max_daily_engagements } : {}),
+        ...(isEnabled('V8_SPLIT_SHIFT') ? { split_shift_max_gap_minutes: v8.split_shift_max_gap_minutes } : {}),
+        ...(isEnabled('V8_DAILY_MEAL_BREAK') ? {
+            daily_meal_break_threshold_minutes: v8.daily_meal_break_threshold_minutes,
+            daily_meal_break_min_minutes: v8.daily_meal_break_min_minutes,
+        } : {}),
+        ...(isEnabled('SHAPE_FT_MIN_DAY') ? { ft_min_day_minutes: shape.ft_min_ordinary_day_minutes } : {}),
+        ...(isEnabled('SHAPE_MIN_ENGAGEMENT') ? {
+            min_engagement_minutes: shape.min_engagement_minutes,
+            min_engagement_sunday_minutes: shape.min_engagement_sunday_minutes,
+            min_engagement_training_minutes: shape.min_engagement_training_minutes,
+        } : {}),
+        ...(isEnabled('SHAPE_MIN_ENGAGEMENT_PH') ? {
+            min_engagement_public_holiday_minutes: shape.public_holiday_min_engagement_minutes,
+        } : {}),
+        ...(isEnabled('V8_20_IN_28') ? {
+            max_workdays_in_window: v8.max_workdays_in_window,
+            workdays_window_days: v8.workdays_window_days,
+        } : {}),
+        ...(isEnabled('V8_STREAK_LIMIT') ? { max_consecutive_days_flexi_pt: v8.max_consecutive_days_flexi_pt } : {}),
+        ...(isEnabled('V8_STUDENT_VISA_LIMIT') ? {
+            student_visa_max_minutes: Math.round(v8.student_visa_fortnightly_limit * 60),
+            student_visa_window_days: v8.student_visa_window_days,
+        } : {}),
+        enforce_casual_max_daily_engagements: isBlocking('V8_MAX_DAILY_ENGAGEMENTS'),
+        enforce_20_in_28: isBlocking('V8_20_IN_28'),
+        enforce_streak_limit: isBlocking('V8_STREAK_LIMIT'),
+        enforce_casual_security_spread: isBlocking('V8_CASUAL_SECURITY_SPREAD'),
+        enforce_casual_security_engagement: isBlocking('V8_CASUAL_SECURITY_ENGAGEMENT'),
+        enforce_daily_meal_break: isBlocking('V8_DAILY_MEAL_BREAK'),
+        security_meal_break_paid: isEnabled('SHAPE_SECURITY_PAID_BREAK'),
+        enforce_split_shift_spread: isBlocking('V8_SPLIT_SHIFT_SPREAD'),
+        enforce_split_shift_gap: isEnabled('V8_SPLIT_SHIFT'),
+        split_shift_gap_blocking: isBlocking('V8_SPLIT_SHIFT'),
+        enforce_ft_one_shift_per_day: isBlocking('FT_ONE_SHIFT_PER_DAY'),
+        ...(isBlocking('V8_OVERTIME_CAP') && v8.extended?.V8_OVERTIME_CAP ? {
+            overtime_cap: { ...v8.extended.V8_OVERTIME_CAP },
+        } : {}),
+        ...(isBlocking('V8_WEEKLY_REST') && v8.extended?.V8_WEEKLY_REST ? {
+            weekly_rest: { ...v8.extended.V8_WEEKLY_REST },
+        } : {}),
     };
 }
 
@@ -200,7 +241,10 @@ const SINGLE_MODE_STRATEGY: OptimizerStrategy = {
 
 // Default per-employee daily working-minute cap used by the capacity pre-check
 // when employee.max_daily_minutes is not supplied. 10h = 600m.
-const DEFAULT_MAX_DAILY_MINUTES = 600;
+    // Fallback daily-cap heuristic used only when callers invoke the standalone
+    // `capacityCheck()` helper directly without a resolved ComplianceRuleSet.
+    // Inside `run()`, the active rule set's `V8_MAX_DAILY_HOURS` caps are always used.
+const CAPACITY_FALLBACK_DAILY_MINUTES = 600;
 
 // ── Security Schedule 3 rate resolution (compliance audit finding — 2026-08-02) ──
 // Full-time Security Level 3-6 is paid the Schedule 2 §2 ANNUALISED rate, not
@@ -218,10 +262,20 @@ const SECURITY_ANNUALISED_LEVELS = new Set([3, 4, 5, 6]);
  * explicitly — there is no per-employee classification field on the wire
  * today (see the audit's P2 remediation item for the structural fix).
  */
-export function deriveSecurityRoleIds(shifts: { role_id?: string | null; roleName?: string }[]): Set<string> {
+/** Resolve whether a shift carries the `'security'` compliance overlay. */
+export function isShiftSecurity(
+    s: Pick<ShiftMeta, 'roleName' | 'roleOverlays' | 'isSecurity'>,
+): boolean {
+    if (s.isSecurity !== undefined) return Boolean(s.isSecurity);
+    return isSecurityRole({ compliance_overlays: s.roleOverlays, name: s.roleName });
+}
+
+export function deriveSecurityRoleIds(
+    shifts: { role_id?: string | null; roleName?: string; roleOverlays?: readonly string[] | null; isSecurity?: boolean }[],
+): Set<string> {
     return new Set(
         shifts
-            .filter(s => isSecurityRoleName(s.roleName))
+            .filter(s => isShiftSecurity(s))
             .map(s => s.role_id)
             .filter((id): id is string => !!id),
     );
@@ -707,7 +761,7 @@ export function estimateGreedyFallbackCost(
     // compliance audit finding (2026-08-02): this previously
     // priced every fallback shift's unpaid break as paid time.
     const isSecurityShift = empDet?.is_security_role
-        ?? isSecurityRoleName(shift.roleName);
+        ?? isShiftSecurity(shift);
     const grossMins = durationMinutes(shift.start_time, shift.end_time);
     const mins = isSecurityShift
         ? grossMins
@@ -896,7 +950,8 @@ function solverEmploymentType(e: EmployeeMeta): string {
  * 12h shift). A sizing heuristic, not a verdict: the run's limits come from the
  * organization's rule set (things-we-flag).
  */
-const FT_MAX_DAILY_NET_MINUTES = 720;
+// Rule-set daily cap fallback for standalone `capacityCheck()` without a ruleSet.
+const CAPACITY_FALLBACK_SECURITY_DAILY_MINUTES = 720;
 
 /**
  * Sch 3 §5.3(e) — casual EVENT security works at least four hours on any day.
@@ -925,11 +980,11 @@ export function shiftNetMinutes(
  *   - Must NOT be a Schedule 3 Security shift (`isSecurityRoleName`)
  */
 export function isStandardFtShift(
-    s: Pick<ShiftMeta, 'target_employment_type' | 'target_requires_flexible' | 'roleName'>,
+    s: Pick<ShiftMeta, 'target_employment_type' | 'target_requires_flexible' | 'roleName' | 'roleOverlays' | 'isSecurity'>,
 ): boolean {
     if (s.target_employment_type && s.target_employment_type !== 'FT') return false;
     if (s.target_requires_flexible) return false;
-    if (isSecurityRoleName(s.roleName)) return false;
+    if (isShiftSecurity(s)) return false;
     return true;
 }
 
@@ -956,9 +1011,9 @@ export function isStandardFtEmployee(
  *   - Must NOT require flexible part-time (`target_requires_flexible`)
  */
 export function isFtSecurityShift(
-    s: Pick<ShiftMeta, 'target_employment_type' | 'target_requires_flexible' | 'roleName'>,
+    s: Pick<ShiftMeta, 'target_employment_type' | 'target_requires_flexible' | 'roleName' | 'roleOverlays' | 'isSecurity'>,
 ): boolean {
-    if (!isSecurityRoleName(s.roleName)) return false;
+    if (!isShiftSecurity(s)) return false;
     if (s.target_employment_type && s.target_employment_type !== 'FT') return false;
     if (s.target_requires_flexible) return false;
     return true;
@@ -1073,6 +1128,7 @@ interface ValidationContextMaps {
     leaveByEmployee?: ReadonlyMap<string, string[]>;
     workCycles?: ReadonlyMap<string, { ordinary_hours_cycle_weeks?: number; ordinary_hours_cycle_anchor?: string }>;
     securityRoleIds?: ReadonlySet<string>;
+    consentsByEmployee?: Record<string, V8Consent[]>;
 }
 
 /**
@@ -1218,6 +1274,9 @@ async function greedyFallback(
         const ftMaxDaily = dailyCapMins(isFtSecurity);
         if (isFtMode && (netMins < ftMinDaily || netMins > ftMaxDaily)) {
             const modePrefix = isFtSecurity ? 'Full-Time Security' : 'Standard Full-Time';
+            const ftMinCite = resolveRuleCitation(shapeCfg, 'SHAPE_FT_MIN_DAY');
+            const ftMaxCite = resolveRuleCitation(shapeCfg, 'SHAPE_MAX_DURATION', isFtSecurity ? 'security' : null);
+            const cite = netMins < ftMinDaily ? ftMinCite : ftMaxCite;
             proposals.push({
                 shiftId: shift.id,
                 employeeId: '',
@@ -1230,10 +1289,12 @@ async function greedyFallback(
                 complianceStatus: 'FAIL',
                 violations: [{
                     type: netMins < ftMinDaily ? 'FT_MIN_DAILY_HOURS' : 'MAX_DAILY_HOURS',
-                    ruleName: netMins < ftMinDaily ? 'FT Minimum Daily Hours (cl 35.1(c))' : 'FT Maximum Daily Hours (cl 35.1(d) / Sch 3 §3.1(a))',
+                    ruleName: netMins < ftMinDaily
+                        ? `FT Minimum Daily Hours${ftMinCite ? ` (${ftMinCite})` : ''}`
+                        : `FT Maximum Daily Hours${ftMaxCite ? ` (${ftMaxCite})` : ''}`,
                     description: netMins < ftMinDaily
-                        ? `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) is below the ${(ftMinDaily / 60).toFixed(1)}h minimum (ICC EBA cl 35.1(c)).`
-                        : `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) exceeds the ${(ftMaxDaily / 60).toFixed(1)}h maximum (ICC EBA cl 35.1(d) / Sch 3 §3.1(a)).`,
+                        ? `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) is below the ${(ftMinDaily / 60).toFixed(1)}h minimum${cite ? ` (${cite})` : ''}.`
+                        : `${modePrefix} shift paid duration (${(netMins / 60).toFixed(1)}h) exceeds the ${(ftMaxDaily / 60).toFixed(1)}h maximum${cite ? ` (${cite})` : ''}.`,
                     blocking: true,
                 }],
                 passing: false,
@@ -1441,6 +1502,7 @@ async function greedyFallback(
                     { 
                         mode: 'PARTIAL_APPLY',
                         ruleSet,
+                        consents: validationCtx?.consentsByEmployee,
                         injectedData: {
                             candidateShifts: shifts.filter(s => candidateIds.includes(s.id)) as any,
                             existingShifts: existing.map(e => ({
@@ -1491,19 +1553,19 @@ async function greedyFallback(
 
         if (!assigned) {
             const ptWorkedRef = isPtMode
-                ? shiftNetMinutes(shift, isSecurityRoleName(shift.roleName))
+                ? shiftNetMinutes(shift, isShiftSecurity(shift))
                 : 0;
             const ptBelowMin = isPtMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) < ptMinReq);
             const ptAboveMax = isPtMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) > dailyCapMins(c.empIsSec));
 
             const fptWorkedRef = isFptMode
-                ? shiftNetMinutes(shift, isSecurityRoleName(shift.roleName))
+                ? shiftNetMinutes(shift, isShiftSecurity(shift))
                 : 0;
             const fptBelowMin = isFptMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) < fptMinReq);
             const fptAboveMax = isFptMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) > dailyCapMins(c.empIsSec));
 
             const casualWorkedRef = isCasualMode
-                ? shiftNetMinutes(shift, isSecurityRoleName(shift.roleName))
+                ? shiftNetMinutes(shift, isShiftSecurity(shift))
                 : 0;
             const casualBelowMin = isCasualMode && candidateScores.every(c => {
                 const minReq = c.empIsSec ? CASUAL_EVENT_SECURITY_MIN_ENGAGEMENT_MINUTES : casualMinReq;
@@ -1511,6 +1573,14 @@ async function greedyFallback(
             });
             const casualAboveMax = isCasualMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) > dailyCapMins(c.empIsSec));
 
+            const phCite = resolveRuleCitation(shapeCfg, 'SHAPE_MIN_ENGAGEMENT_PH');
+            const minEngCite = resolveRuleCitation(shapeCfg, 'SHAPE_MIN_ENGAGEMENT');
+            const maxDailyCite = resolveRuleCitation(shapeCfg, 'SHAPE_MAX_DURATION');
+            const phMinHours = (shapeCfg.public_holiday_min_engagement_minutes / 60).toFixed(1);
+            const stdMinHours = (shapeCfg.min_engagement_minutes / 60).toFixed(1);
+            const sunMinHours = (shapeCfg.min_engagement_sunday_minutes / 60).toFixed(1);
+            const trainMinHours = (shapeCfg.min_engagement_training_minutes / 60).toFixed(1);
+            const dailyCapHours = (dailyCapMins(false) / 60).toFixed(1);
             proposals.push({
                 shiftId: shift.id,
                 employeeId: '',
@@ -1524,52 +1594,52 @@ async function greedyFallback(
                 violations: ptBelowMin && candidateScores.length > 0 ? [{
                     type: 'MIN_ENGAGEMENT',
                     ruleName: shiftDayType.isPublicHoliday
-                        ? 'Public Holiday Minimum Engagement (cl 56.2)'
-                        : 'Part-Time Minimum Engagement (cl 12.3(e) / cl 35.2(e))',
+                        ? `Public Holiday Minimum Engagement${phCite ? ` (${phCite})` : ''}`
+                        : `Part-Time Minimum Engagement${minEngCite ? ` (${minEngCite})` : ''}`,
                     description: shiftDayType.isPublicHoliday
-                        ? `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) is below the 4.0h Public Holiday minimum (ICC EBA cl 56.2).`
-                        : `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) is below the 3.0h minimum engagement (ICC EBA cl 12.3(e) / cl 35.2(e)).`,
+                        ? `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) is below the ${phMinHours}h Public Holiday minimum${phCite ? ` (${phCite})` : ''}.`
+                        : `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) is below the ${stdMinHours}h minimum engagement${minEngCite ? ` (${minEngCite})` : ''}.`,
                     blocking: true,
                 }] : ptAboveMax && candidateScores.length > 0 ? [{
                     type: 'MAX_DAILY_HOURS',
-                    ruleName: 'Part-Time Maximum Daily Hours (cl 35.2(d) / Sch 3 §5.2(d))',
-                    description: `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) exceeds the 12.0h daily ceiling (ICC EBA cl 35.2(d) / Sch 3 §5.2(d)).`,
+                    ruleName: `Part-Time Maximum Daily Hours${maxDailyCite ? ` (${maxDailyCite})` : ''}`,
+                    description: `Part-Time shift worked duration (${(ptWorkedRef / 60).toFixed(1)}h) exceeds the ${dailyCapHours}h daily ceiling${maxDailyCite ? ` (${maxDailyCite})` : ''}.`,
                     blocking: true,
                 }] : fptBelowMin && candidateScores.length > 0 ? [{
                     type: 'MIN_ENGAGEMENT',
                     ruleName: (shift as any).is_training
-                        ? 'Training Minimum Engagement (cl 12.4(c)(i) / cl 35.3(f)(i))'
+                        ? `Training Minimum Engagement${minEngCite ? ` (${minEngCite})` : ''}`
                         : (shiftDayType.isSunday || shiftDayType.isPublicHoliday)
-                            ? 'Sunday/PH Minimum Engagement (cl 12.4(c)(iii) / cl 35.3(f)(iii))'
-                            : 'Flexible Part-Time Minimum Engagement (cl 12.4(c)(iv) / cl 35.3(f)(iv))',
+                            ? `Sunday/PH Minimum Engagement${(shiftDayType.isPublicHoliday ? phCite : minEngCite) ? ` (${shiftDayType.isPublicHoliday ? phCite : minEngCite})` : ''}`
+                            : `Flexible Part-Time Minimum Engagement${minEngCite ? ` (${minEngCite})` : ''}`,
                     description: (shift as any).is_training
-                        ? `Flexible Part-Time training shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the 2.0h minimum (ICC EBA cl 12.4(c)(i)).`
+                        ? `Flexible Part-Time training shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the ${trainMinHours}h minimum${minEngCite ? ` (${minEngCite})` : ''}.`
                         : (shiftDayType.isSunday || shiftDayType.isPublicHoliday)
-                            ? `Flexible Part-Time Sunday/PH shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the 4.0h minimum (ICC EBA cl 12.4(c)(iii)).`
-                            : `Flexible Part-Time shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the 3.0h standard minimum (ICC EBA cl 12.4(c)(iv)).`,
+                            ? `Flexible Part-Time Sunday/PH shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the ${shiftDayType.isPublicHoliday ? phMinHours : sunMinHours}h minimum${(shiftDayType.isPublicHoliday ? phCite : minEngCite) ? ` (${shiftDayType.isPublicHoliday ? phCite : minEngCite})` : ''}.`
+                            : `Flexible Part-Time shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) is below the ${stdMinHours}h standard minimum${minEngCite ? ` (${minEngCite})` : ''}.`,
                     blocking: true,
                 }] : fptAboveMax && candidateScores.length > 0 ? [{
                     type: 'MAX_DAILY_HOURS',
-                    ruleName: 'Flexible Part-Time Maximum Daily Hours (cl 35.3(d))',
-                    description: `Flexible Part-Time shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) exceeds the 12.0h daily ceiling (ICC EBA cl 35.3(d)).`,
+                    ruleName: `Flexible Part-Time Maximum Daily Hours${maxDailyCite ? ` (${maxDailyCite})` : ''}`,
+                    description: `Flexible Part-Time shift worked duration (${(fptWorkedRef / 60).toFixed(1)}h) exceeds the ${dailyCapHours}h daily ceiling${maxDailyCite ? ` (${maxDailyCite})` : ''}.`,
                     blocking: true,
                 }] : casualBelowMin && candidateScores.length > 0 ? [{
                     type: 'MIN_ENGAGEMENT',
                     ruleName: (shift as any).is_training
-                        ? 'Training Minimum Engagement (cl 12.5(c)(i))'
+                        ? `Training Minimum Engagement${minEngCite ? ` (${minEngCite})` : ''}`
                         : (shiftDayType.isSunday || shiftDayType.isPublicHoliday)
-                            ? 'Sunday/PH Minimum Engagement (cl 12.5(c)(ii) / cl 56.2)'
-                            : 'Casual Minimum Engagement (cl 12.5(c)(iii) / Sch 3 §5.3(e))',
+                            ? `Sunday/PH Minimum Engagement${(shiftDayType.isPublicHoliday ? phCite : minEngCite) ? ` (${shiftDayType.isPublicHoliday ? phCite : minEngCite})` : ''}`
+                            : `Casual Minimum Engagement${minEngCite ? ` (${minEngCite})` : ''}`,
                     description: (shift as any).is_training
-                        ? `Casual training shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the 2.0h minimum (ICC EBA cl 12.5(c)(i)).`
+                        ? `Casual training shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the ${trainMinHours}h minimum${minEngCite ? ` (${minEngCite})` : ''}.`
                         : (shiftDayType.isSunday || shiftDayType.isPublicHoliday)
-                            ? `Casual Sunday/PH shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the 4.0h minimum (ICC EBA cl 12.5(c)(ii) / cl 56.2).`
-                            : `Casual shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the minimum engagement.`,
+                            ? `Casual Sunday/PH shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the ${shiftDayType.isPublicHoliday ? phMinHours : sunMinHours}h minimum${(shiftDayType.isPublicHoliday ? phCite : minEngCite) ? ` (${shiftDayType.isPublicHoliday ? phCite : minEngCite})` : ''}.`
+                            : `Casual shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) is below the minimum engagement${minEngCite ? ` (${minEngCite})` : ''}.`,
                     blocking: true,
                 }] : casualAboveMax && candidateScores.length > 0 ? [{
                     type: 'MAX_DAILY_HOURS',
-                    ruleName: 'Casual Maximum Daily Hours (cl 35.4(c))',
-                    description: `Casual shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) exceeds the 12.0h daily ceiling (ICC EBA cl 35.4(c)).`,
+                    ruleName: `Casual Maximum Daily Hours${maxDailyCite ? ` (${maxDailyCite})` : ''}`,
+                    description: `Casual shift worked duration (${(casualWorkedRef / 60).toFixed(1)}h) exceeds the ${dailyCapHours}h daily ceiling${maxDailyCite ? ` (${maxDailyCite})` : ''}.`,
                     blocking: true,
                 }] : [{
                     type: 'NO_ELIGIBLE_EMPLOYEE', ruleName: 'No Eligible Employee',
@@ -1759,11 +1829,24 @@ export class AutoSchedulerController {
                             ? candidateEmployees.filter(isCasualEmployee)
                             : candidateEmployees;
 
+        // ── Resolve the run's compliance rule set before Layer 0 capacity check (Flag #45) ──
+        const firstScopedDate = scopedShifts.map(s => s.shift_date).sort()[0];
+        const ruleSetOrgId = input.organizationId ?? scopedShifts.find(s => s.organization_id)?.organization_id;
+        let complianceRuleSet: ComplianceRuleSet;
+        try {
+            complianceRuleSet = input.ruleSet ?? await fetchComplianceRuleSet(ruleSetOrgId, firstScopedDate);
+        } catch (err) {
+            throw new Error(
+                `Compliance rules could not be loaded for ${firstScopedDate}: ` +
+                `${err instanceof Error ? err.message : String(err)}`,
+            );
+        }
+
         // ── Layer 0: Demand-vs-supply pre-check ──────────────────────────────
         // Cheap arithmetic check before we burn CPU on the solver. Surfaces
         // mathematically-impossible days (more shift-hours than worker-hours)
         // that would otherwise just appear as silently uncovered shifts.
-        const capacityCheck = this._capacityCheck(scopedShifts, scopedEmployees, employeeDetails);
+        const capacityCheck = this._capacityCheck(scopedShifts, scopedEmployees, employeeDetails, complianceRuleSet);
         if (!capacityCheck.sufficient) {
             console.warn(
                 '[AutoScheduler] Capacity deficit detected on %d day(s) — total deficit %d min',
@@ -1883,18 +1966,7 @@ export class AutoSchedulerController {
                 );
             }
         }
-        // The organization's compliance rule set in force at the window's start
-        // judges every proposal in this run. None ⇒ refuse, as for the card.
-        const ruleSetOrgId = orgId ?? futureShifts.find(s => s.organization_id)?.organization_id;
-        let complianceRuleSet: ComplianceRuleSet;
-        try {
-            complianceRuleSet = input.ruleSet ?? await fetchComplianceRuleSet(ruleSetOrgId, dates[0]);
-        } catch (err) {
-            throw new Error(
-                `Compliance rules could not be loaded for ${dates[0]}: ` +
-                `${err instanceof Error ? err.message : String(err)}`,
-            );
-        }
+        // Compliance rule set was resolved before Layer 0 capacity check above.
 
         const orgJurisdictions = await fetchOrganizationJurisdictions([
             input.organizationId,
@@ -1955,7 +2027,7 @@ export class AutoSchedulerController {
                 : isFtSecurity
                     ? shiftNetMinutes(s, true)
                     : (isPtMode || isFptMode || isCasualMode)
-                        ? shiftNetMinutes(s, isSecurityRoleName(s.roleName))
+                        ? shiftNetMinutes(s, isShiftSecurity(s))
                         : durationMinutes(s.start_time, s.end_time)),
             0,
         );
@@ -2028,6 +2100,34 @@ export class AutoSchedulerController {
         }
 
         const windowRateSet = windowCard?.rateSet ?? resolveRateSet(dates[0]);
+
+        // Phase 4 (D5): when the rule set enables a consent-gated extended kind,
+        // load each employee's standing consents so the solver knows which dates
+        // allow overtime / rest-day work, and the proposal re-check evaluates the
+        // exact same consents. Without a consent on a date, the solver plans no
+        // overtime on it.
+        let consentsByEmployee: Record<string, V8Consent[]> | undefined;
+        const needsConsents =
+            complianceRuleSet.rules.V8_OVERTIME_CAP.enabled ||
+            complianceRuleSet.rules.V8_WEEKLY_REST.enabled ||
+            complianceRuleSet.rules.V8_WEEKEND_DAYS_CAP.enabled ||
+            complianceRuleSet.rules.V8_CONSECUTIVE_DAYS.enabled;
+        if (needsConsents && scopedEmployees.length > 0) {
+            try {
+                consentsByEmployee = await listConsents(scopedEmployees.map(e => e.id), orgId ?? null);
+            } catch (err) {
+                console.warn('[AutoScheduler] Could not load employee consents; treating all dates as unconsented (D5):', err);
+                consentsByEmployee = {};
+            }
+        }
+
+        const horizonDateSet = new Set<string>(dates);
+        for (const shifts of existingRoster.values()) {
+            for (const ex of shifts) {
+                if (ex.shift_date) horizonDateSet.add(ex.shift_date);
+            }
+        }
+        const consentEvalDates = [...horizonDateSet].sort();
 
         const optimizerEmployees: OptimizerEmployee[] = scopedEmployees.map(e => {
             const det = employeeDetails.get(e.id);
@@ -2204,6 +2304,16 @@ export class AutoSchedulerController {
                         ...(exceptionsByEmployee.get(e.id) ?? []),
                     ],
                 ),
+                overtime_consent_dates: consentsByEmployee
+                    ? consentEvalDates.filter(d =>
+                        (consentsByEmployee![e.id] ?? []).some(c => consentCovers(c, 'overtime', d)),
+                    )
+                    : [],
+                rest_day_consent_dates: consentsByEmployee
+                    ? consentEvalDates.filter(d =>
+                        (consentsByEmployee![e.id] ?? []).some(c => consentCovers(c, 'work_on_rest_day', d)),
+                    )
+                    : [],
             };
         });
 
@@ -2265,6 +2375,7 @@ export class AutoSchedulerController {
             leaveByEmployee,
             workCycles,
             securityRoleIds,
+            consentsByEmployee,
         };
 
         let optimizerStatus: OptimizerStatus = 'UNKNOWN';
@@ -2716,30 +2827,33 @@ export class AutoSchedulerController {
         shifts: ShiftMeta[],
         employees: EmployeeMeta[],
         employeeDetails?: Map<string, Partial<OptimizerEmployee>>,
+        ruleSet?: ComplianceRuleSet,
     ): CapacityCheck {
-        return this._capacityCheck(shifts, employees, employeeDetails);
+        return this._capacityCheck(shifts, employees, employeeDetails, ruleSet);
     }
 
     private _capacityCheck(
         shifts: ShiftMeta[],
         employees: EmployeeMeta[],
         employeeDetails?: Map<string, Partial<OptimizerEmployee>>,
+        ruleSet?: ComplianceRuleSet,
     ): CapacityCheck {
-        // Per-employee daily cap (default 8h). Today employees don't carry
-        // a max_daily_minutes field on the public type, but the optimizer
-        // overrides do — fall back to default for the rest.
+        const v8CapCfg = ruleSet ? v8ConfigFromRuleSet(ruleSet) : null;
+        const secDailyCap = v8CapCfg
+            ? Math.round(v8CapCfg.security_max_daily_hours * 60)
+            : CAPACITY_FALLBACK_SECURITY_DAILY_MINUTES;
+        const genDailyCap = v8CapCfg
+            ? Math.round(v8CapCfg.max_daily_hours * 60)
+            : CAPACITY_FALLBACK_DAILY_MINUTES;
         const secRoleIds = deriveSecurityRoleIds(shifts);
         const dailyCapFor = (emp: EmployeeMeta): number => {
             const det = employeeDetails?.get(emp.id) as Partial<OptimizerEmployee> | undefined;
             const weekly = det?.max_weekly_minutes;
-            // Approximate daily cap as weekly / 5 if provided (matches typical
-            // 5-day work weeks); else 12h (720m) for Sch 3 Security (whose
-            // standard shift is 12h, §3.1(a)) or 10h (600m) general default.
             if (weekly && weekly > 0) return Math.round(weekly / 5);
             const isSec = det?.is_security_role
                 ?? (emp.contracted_role_ids ?? []).some(id => secRoleIds.has(id));
-            if (isSec) return FT_MAX_DAILY_NET_MINUTES;
-            return DEFAULT_MAX_DAILY_MINUTES;
+            if (isSec) return secDailyCap;
+            return genDailyCap;
         };
 
         // aggregate demand by day
@@ -2983,6 +3097,7 @@ export class AutoSchedulerController {
                     { 
                         mode: 'PARTIAL_APPLY',
                         ruleSet,
+                        consents: validationCtx?.consentsByEmployee,
                         injectedData: {
                             candidateShifts: group.proposals.map(p => ({
                                 id: p.shiftId,

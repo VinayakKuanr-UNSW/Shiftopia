@@ -5,6 +5,7 @@ import { listItemSpring } from '@/modules/core/ui/motion/presets';
 import { cn } from '@/modules/core/lib/utils';
 import { text } from '@/modules/core/ui/typography';
 import { isTodayInTimezone } from '@/modules/core/lib/date.utils';
+import { venueZone } from '@/modules/core/lib/venue';
 import { ShiftWithDetails } from '@/modules/rosters';
 import { useNavigate } from 'react-router-dom';
 import { CalendarX2 } from 'lucide-react';
@@ -22,7 +23,6 @@ interface MobileRosterAgendaViewProps {
   includeContinuations?: boolean;
 }
 
-const SYDNEY_TZ = 'Australia/Sydney';
 
 /**
  * My Roster — mobile agenda.
@@ -81,7 +81,7 @@ const MobileRosterAgendaView: React.FC<MobileRosterAgendaViewProps> = ({
 
       <div className="space-y-4">
         {dayGroups.map(({ day, shifts }) => {
-          const isToday = isTodayInTimezone(day, SYDNEY_TZ);
+          const isToday = isTodayInTimezone(day, venueZone());
 
           return (
             <section key={day.toISOString()} className="space-y-2" aria-label={format(day, 'EEEE d MMMM')}>

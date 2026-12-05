@@ -10,9 +10,10 @@
 
 import { supabase } from '@/platform/supabase/client';
 import { format, addDays, subDays, parseISO } from 'date-fns';
-import type { ContractRecordV2, QualificationV2, ContractType } from '../v8/types';
+import type { ContractRecordV2, QualificationV2, ContractType, V8Config } from '../v8/types';
 import type { V8EmployeeContext, V8OrchestratorShift } from '../v8/orchestrator/types';
-import { isSecurityRoleName } from '../security-role';
+import type { ComplianceRuleSet } from '../registry';
+import { isSecurityRole } from '../security-role';
 import {
     normaliseCycleAnchor,
     resolveGoverningCycleWeeks,
@@ -262,10 +263,10 @@ export async function fetchV8EmployeeContext(
     if (assigned_role_ids.length > 0) {
         const { data: roleRows, error: roleErr } = await supabase
             .from('roles')
-            .select('name')
+            .select('name, compliance_overlays')
             .in('id', assigned_role_ids);
         if (!roleErr) {
-            is_security_role = (roleRows ?? []).some((r: any) => isSecurityRoleName(r?.name));
+            is_security_role = (roleRows ?? []).some((r: any) => isSecurityRole(r));
         }
     }
 
@@ -350,6 +351,56 @@ export async function fetchV8EmployeeContext(
 // =============================================================================
 
 /**
+ * Compute the `[startDate, endDate]` shift-history window required for
+ * compliance evaluation, mirroring SQL `internal.eba_check_assignment`
+ * (`20261205160100_compliance_phase4_kinds.sql` lines 834–846).
+ *
+ * Keeps the fast `±baseWindowDays` window when no year-long rule is enabled
+ * (e.g. ICC Sydney), and widens automatically when `V8_OVERTIME_CAP`,
+ * `V8_WEEKEND_DAYS_CAP`, or `V8_CONSECUTIVE_DAYS` is active in the governing
+ * rule set so client pre-checks see the same history as the database (flag #57).
+ */
+export function computeComplianceHistoryRange(
+    centerDate: string,
+    baseWindowDays = 35,
+    ruleSetOrExtended?: ComplianceRuleSet | Partial<NonNullable<V8Config['extended']>> | null,
+    lookaheadDays: number = baseWindowDays,
+): { startDate: string; endDate: string } {
+    const center = centerDate ? parseISO(centerDate) : new Date();
+    let startDate = format(subDays(center, baseWindowDays), 'yyyy-MM-dd');
+    let endDate = format(addDays(center, lookaheadDays), 'yyyy-MM-dd');
+
+    if (!ruleSetOrExtended) return { startDate, endDate };
+
+    const isRuleOn = (id: 'V8_OVERTIME_CAP' | 'V8_WEEKEND_DAYS_CAP' | 'V8_CONSECUTIVE_DAYS'): boolean => {
+        if ('rules' in ruleSetOrExtended && ruleSetOrExtended.rules && typeof ruleSetOrExtended.rules === 'object') {
+            return (ruleSetOrExtended as ComplianceRuleSet).rules[id]?.enabled === true;
+        }
+        return Boolean((ruleSetOrExtended as NonNullable<V8Config['extended']>)[id]);
+    };
+
+    if (isRuleOn('V8_OVERTIME_CAP')) {
+        const year = format(center, 'yyyy');
+        const jan1 = `${year}-01-01`;
+        const dec31 = `${year}-12-31`;
+        if (jan1 < startDate) startDate = jan1;
+        if (dec31 > endDate) endDate = dec31;
+    }
+    if (isRuleOn('V8_WEEKEND_DAYS_CAP')) {
+        const back366 = format(subDays(center, 366), 'yyyy-MM-dd');
+        const fwd366 = format(addDays(center, 366), 'yyyy-MM-dd');
+        if (back366 < startDate) startDate = back366;
+        if (fwd366 > endDate) endDate = fwd366;
+    }
+    if (isRuleOn('V8_CONSECUTIVE_DAYS')) {
+        const back400 = format(subDays(center, 400), 'yyyy-MM-dd');
+        if (back400 < startDate) startDate = back400;
+    }
+
+    return { startDate, endDate };
+}
+
+/**
  * Fetch the employee's assigned shift history via the SECURITY DEFINER RPC.
  *
  * Uses `get_employee_shift_window` (same RPC as useHardValidation) so that
@@ -360,16 +411,18 @@ export async function fetchV8EmployeeContext(
  * @param centerDate   YYYY-MM-DD date to centre the window on
  * @param windowDays   Days either side of centerDate (default 35)
  * @param excludeV8ShiftId  Optional: shift ID to exclude (for edit scenarios)
+ * @param explicitRange Optional widened `[startDate, endDate]` (e.g. from `computeComplianceHistoryRange`)
  */
 export async function fetchEmployeeShiftsV2(
     employeeId: string,
     centerDate: string,
     windowDays = 35,
     excludeV8ShiftId: string | null = null,
+    explicitRange?: { startDate: string; endDate: string },
 ): Promise<V8OrchestratorShift[]> {
-    const center   = centerDate ? parseISO(centerDate) : new Date();
-    const startDate = format(subDays(center, windowDays), 'yyyy-MM-dd');
-    const endDate   = format(addDays(center, windowDays), 'yyyy-MM-dd');
+    const center    = centerDate ? parseISO(centerDate) : new Date();
+    const startDate = explicitRange?.startDate ?? format(subDays(center, windowDays), 'yyyy-MM-dd');
+    const endDate   = explicitRange?.endDate ?? format(addDays(center, windowDays), 'yyyy-MM-dd');
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (supabase.rpc as any)('get_employee_shift_window', {

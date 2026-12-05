@@ -15,7 +15,7 @@ import { shiftDurationMinutes } from './time';
 export function mealBreakMinutes(
     shift: V8Shift,
     isSecurity: boolean,
-    config: Pick<V8Config, 'daily_meal_break_threshold_minutes' | 'daily_meal_break_min_minutes'>,
+    config: Pick<V8Config, 'daily_meal_break_threshold_minutes' | 'daily_meal_break_min_minutes' | 'enabledRules'>,
 ): number {
     if (Array.isArray(shift.unpaid_breaks) && shift.unpaid_breaks.length > 0) {
         let total = 0;
@@ -31,7 +31,8 @@ export function mealBreakMinutes(
     }
     const window = mealBreakWindow(shift.start_time, shift.break_start, shift.break_end);
     if (window) return Math.max(0, window.minutes);
-    if (!isSecurity) return shift.unpaid_break_minutes || 0;
+    const securityPaidBreak = isSecurity && config.enabledRules?.['SHAPE_SECURITY_PAID_BREAK'] !== false;
+    if (!securityPaidBreak) return shift.unpaid_break_minutes || 0;
     return shiftDurationMinutes(shift.start_time, shift.end_time) > config.daily_meal_break_threshold_minutes
         ? config.daily_meal_break_min_minutes
         : 0;

@@ -14,6 +14,7 @@ import { format } from 'date-fns';
 import { ShiftTimeRange } from './types';
 import { parseTimeToMinutes, doShiftsOverlap } from './utils';
 import { getNowInTimezone } from '@/modules/core/lib/date.utils';
+import type { ComplianceRuleSet } from './registry/param-schemas';
 
 // =============================================================================
 // TYPES
@@ -41,6 +42,8 @@ interface HardValidationInput {
     shift_id?: string;            // For edit mode - exclude self
     /** The shift's target. 'FT' adds the one-shift-per-day rule. */
     target_employment_type?: string | null;
+    /** Resolved rule set (when present, FT_ONE_SHIFT_PER_DAY reads max_shifts, enabled, tier & citation from it). */
+    rule_set?: ComplianceRuleSet | null;
 }
 
 // =============================================================================
@@ -174,15 +177,31 @@ function validateFullTimeOnePerDay(input: HardValidationInput): HardValidationEr
     if (input.target_employment_type !== 'FT' || !input.employee_id || input.is_template) {
         return null;
     }
-    const other = (input.existing_shifts ?? []).find(s =>
+
+    const ruleEntry = input.rule_set?.rules?.FT_ONE_SHIFT_PER_DAY;
+    if (ruleEntry) {
+        if (!ruleEntry.enabled || ruleEntry.tier !== 'BLOCKING') {
+            return null;
+        }
+    }
+
+    const maxShifts = ruleEntry ? ruleEntry.params.max_shifts : 1;
+    const citation = ruleEntry?.citation;
+
+    const sameDayOthers = (input.existing_shifts ?? []).filter(s =>
         s.shift_date === input.shift_date
         && !(input.shift_id && (s.shift_id === input.shift_id || (s as any).id === input.shift_id)));
-    if (!other) return null;
+
+    if (sameDayOthers.length < maxShifts) return null;
+    const other = sameDayOthers[0];
+    const limitPhrase = maxShifts === 1
+        ? 'one shift a day'
+        : `at most ${maxShifts} shifts a day`;
     return {
         field: 'shift_date',
         rule: 'FT_ONE_SHIFT_PER_DAY',
         message: `Already rostered that day (${other.start_time.slice(0, 5)}–${other.end_time.slice(0, 5)}). `
-            + 'A full-time employee works one shift a day (ICC EBA cl 39.1) — edit that shift instead.',
+            + `A full-time employee works ${limitPhrase}${citation ? ` (${citation})` : ''} — edit that shift instead.`,
     };
 }
 

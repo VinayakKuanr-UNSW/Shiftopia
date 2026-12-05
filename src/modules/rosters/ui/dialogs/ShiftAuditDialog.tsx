@@ -206,7 +206,7 @@ export const ShiftAuditDialog: React.FC<ShiftAuditDialogProps> = ({
         clause: 'cl 39.1',
         name: 'Split Shift Rules (Casual / PT)',
         status: 'passed',
-        description: 'Casual and Part-Time split shift provisions under ICC EBA cl 39.1.',
+        description: 'Casual and Part-Time split shift provisions under the active agreement.',
         detail: 'No broken shift configuration detected.',
       });
     }
@@ -275,7 +275,7 @@ export const ShiftAuditDialog: React.FC<ShiftAuditDialogProps> = ({
                 </Badge>
               </div>
               <DialogDescription>
-                Audited against ICC Sydney Enterprise Agreement 2026 regulations and statutory fatigue limits.
+                Audited against the active enterprise agreement rules and statutory fatigue limits.
               </DialogDescription>
             </div>
 

@@ -11,6 +11,7 @@ import type { HardValidationResult } from '../prevalidation';
 import type {
     ContractRecordV2,
     QualificationV2,
+    V8Consent,
     V8ContractType,
 } from '../v8/types';
 import type {
@@ -41,23 +42,19 @@ export type Stage =
     | 'trade_accept'
     | 'trade_approve'
     | 'autoschedule_commit'
-    | 'synthesise';
+    | 'synthesise'
+    | 'completion';
 
 export type ComplianceEngineId = 'v8' | 'swap-engine' | 'server' | 'shape';
 export type VerdictStatus = 'PASS' | 'WARNING' | 'BLOCKING' | 'UNCHECKED';
 export type VerdictHitTier = 'BLOCKING' | 'WARNING';
 
 /**
- * Operational compliance thresholds supplied from a rate card or rule set.
- * Owned by compliance so the module does not depend on `rosters`'s pricing types.
+ * Per-check contextual compliance toggles supplied alongside a rule set.
+ * Legal caps and engagement floors live exclusively in `ComplianceRuleSet`
+ * (Phase 3 D5 / flag #41 removed the legacy rate-card cap fields).
  */
 export interface ComplianceThresholds {
-    ordinaryDailyCapHours?: number;
-    securityOrdinaryCapHours?: number;
-    minEngagementMinutes?: number;
-    minEngagementSundayMinutes?: number;
-    minEngagementPublicHolidayMinutes?: number;
-    minEngagementTrainingMinutes?: number;
     restGapHours?: number;
     /** The employee's written rest-gap agreement: use the rule set's reduced break. */
     restGapAgreement?: boolean;
@@ -85,6 +82,7 @@ export interface ShiftFacts {
     subDepartmentId?: string | null;
     roleId?: string | null;
     roleName?: string | null;
+    roleOverlays?: readonly string[] | null;
     userContractId?: string | null;
     requiredSkills?: string[] | null;
     requiredLicenses?: string[] | null;
@@ -149,10 +147,21 @@ export interface CheckRequest {
     ruleSet?: ComplianceRuleSet;
     /** Organization owning this schedule (used to load its compliance rule set when `ruleSet` is omitted). */
     organizationId?: string | null;
-    /** Unused in Phase 1; reserved for notice-period rules (M2). */
+    /**
+     * When a manager makes this change (ISO instant). With `timezone`, it turns
+     * on notice rules (V8_ROSTER_CHANGE_NOTICE); an employee's own bid or trade
+     * omits it. The server path ignores the value and uses the database's clock.
+     */
     proposedAt?: string;
-    /** Unused in Phase 1; reserved for consent-gated rules (M2). */
-    consents?: Record<string, true>;
+    /** Whether the change is made in an emergency (shorter notice where the set allows it). */
+    emergency?: boolean;
+    /** IANA zone the shifts' wall times are in (the organization's), for notice rules. */
+    timezone?: string;
+    /**
+     * Each employee's consents (public.compliance_consents). When omitted and the
+     * set enables a consent-gated rule, the async path loads them.
+     */
+    consents?: Readonly<Record<string, readonly V8Consent[]>>;
     /** Optional rate-card / rule thresholds (M11). */
     thresholds?: ComplianceThresholds;
     /**
@@ -195,6 +204,8 @@ export interface VerdictHit {
     message: string;
     details: string;
     citation?: string;
+    layer?: string;
+    decidedBy?: string;
     employeeId?: string;
     employeeName?: string;
     shiftIds: string[];

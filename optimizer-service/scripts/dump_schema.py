@@ -29,10 +29,12 @@ from ortools_runner import (  # noqa: E402
     ConstraintsReq,
     EmployeeReq,
     ExistingShiftReq,
+    OvertimeCapPolicyReq,
     PricingPolicyReq,
     ShiftReq,
     SolverParamsReq,
     StrategyReq,
+    WeeklyRestPolicyReq,
 )
 
 
@@ -44,6 +46,8 @@ SNAPSHOT_TYPES = {
     "Constraints": ConstraintsReq,
     "PricingPolicy": PricingPolicyReq,
     "CompliancePolicy": CompliancePolicyReq,
+    "OvertimeCapPolicy": OvertimeCapPolicyReq,
+    "WeeklyRestPolicy": WeeklyRestPolicyReq,
     "Strategy": StrategyReq,
     "SolverParams": SolverParamsReq,
 }

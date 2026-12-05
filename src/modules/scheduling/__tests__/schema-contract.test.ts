@@ -36,6 +36,8 @@ import type {
     OptimizerConstraints,
     SolverPricingPolicy,
     SolverCompliancePolicy,
+    SolverOvertimeCapPolicy,
+    SolverWeeklyRestPolicy,
     OptimizerStrategy,
     AvailabilitySlotRef,
     ExistingShiftRef,
@@ -95,6 +97,7 @@ const EMPLOYEE_FIELDS = fieldSet<Required<OptimizerEmployee>>({
     ordinary_hours_cycle_weeks: 0, ordinary_hours_cycle_anchor: 0,
     availability_overrides: 0, fairness_debts: 0,
     initial_effective_minutes: 0,
+    overtime_consent_dates: 0, rest_day_consent_dates: 0,
     // Schedule 3/4/5/6 classification carriers. These had drifted out of this
     // sample — the `Required<T>` trick was raising TS2554 the whole time, but
     // the repo's `type-check` script points at the root tsconfig, which has
@@ -145,6 +148,24 @@ const COMPLIANCE_POLICY_FIELDS = fieldSet<Required<SolverCompliancePolicy>>({
     max_workdays_in_window: 0, workdays_window_days: 0, max_consecutive_days_flexi_pt: 0,
     student_visa_max_minutes: 0, student_visa_window_days: 0,
     casual_event_security_min_engagement_minutes: 0,
+    enforce_casual_max_daily_engagements: 0, enforce_20_in_28: 0, enforce_streak_limit: 0,
+    enforce_casual_security_spread: 0, enforce_casual_security_engagement: 0,
+    enforce_daily_meal_break: 0, security_meal_break_paid: 0,
+    enforce_split_shift_spread: 0, enforce_split_shift_gap: 0, split_shift_gap_blocking: 0,
+    enforce_ft_one_shift_per_day: 0,
+    overtime_cap: 0, weekly_rest: 0,
+});
+
+const OVERTIME_CAP_POLICY_FIELDS = fieldSet<Required<SolverOvertimeCapPolicy>>({
+    normal_daily_minutes: 0, normal_weekly_minutes: 0,
+    max_daily_overtime_minutes: 0, max_daily_total_minutes: 0,
+    max_monthly_overtime_minutes: 0, max_annual_overtime_minutes: 0,
+    week_start_dow: 0, requires_consent: 0,
+});
+
+const WEEKLY_REST_POLICY_FIELDS = fieldSet<Required<SolverWeeklyRestPolicy>>({
+    min_rest_minutes: 0, rolling_window: 0, week_start_dow: 0,
+    continuous_contract_only: 0, consent_waivable: 0,
 });
 
 const STRATEGY_FIELDS = fieldSet<Required<OptimizerStrategy>>({
@@ -222,6 +243,8 @@ const PAIRS: PairCase[] = [
     { name: 'Constraints', snapshotKey: 'Constraints', tsFields: CONSTRAINTS_FIELDS },
     { name: 'PricingPolicy', snapshotKey: 'PricingPolicy', tsFields: PRICING_POLICY_FIELDS },
     { name: 'CompliancePolicy', snapshotKey: 'CompliancePolicy', tsFields: COMPLIANCE_POLICY_FIELDS },
+    { name: 'OvertimeCapPolicy', snapshotKey: 'OvertimeCapPolicy', tsFields: OVERTIME_CAP_POLICY_FIELDS },
+    { name: 'WeeklyRestPolicy', snapshotKey: 'WeeklyRestPolicy', tsFields: WEEKLY_REST_POLICY_FIELDS },
     { name: 'Strategy', snapshotKey: 'Strategy', tsFields: STRATEGY_FIELDS },
 ];
 

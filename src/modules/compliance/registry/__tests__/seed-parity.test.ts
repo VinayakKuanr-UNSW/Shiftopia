@@ -22,7 +22,7 @@ import {
     validateRuleSetRules,
     type RegisteredRuleId,
 } from '..';
-import { ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MAPPINGS, makeSyntheticRuleSet } from '../icc-seed';
+import { ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MAPPINGS, ICC_V1_RULE_IDS, makeSyntheticRuleSet } from '../icc-seed';
 
 const STEP1_MIGRATION = 'supabase/migrations/20261204140000_compliance_rule_sets.sql';
 
@@ -31,9 +31,10 @@ describe('Step 1: seed ↔ registry parity (both directions)', () => {
     const schemaIds = Object.keys(RULE_PARAM_SCHEMAS).sort();
     const seedIds = Object.keys(ICC_SEED.rules).sort();
 
-    it('registers 38 rules (15 shape + 22 V8 labour + 1 DB-enforced FT rule)', () => {
-        expect(registryIds).toHaveLength(38);
+    it('registers 45 rules (15 shape + 29 V8 labour + 1 DB-enforced FT rule); ICC v1 holds rows for 38', () => {
+        expect(registryIds).toHaveLength(45);
         expect(registryIds).toContain('FT_ONE_SHIFT_PER_DAY');
+        expect(ICC_V1_RULE_IDS).toHaveLength(38);
     });
 
     it('matches RULE_REGISTRY ↔ RULE_PARAM_SCHEMAS in both directions', () => {
@@ -51,7 +52,7 @@ describe('Step 1: seed ↔ registry parity (both directions)', () => {
     });
 
     it('validates every seeded rule params against its strict zod schema', () => {
-        for (const id of registryIds as RegisteredRuleId[]) {
+        for (const id of ICC_V1_RULE_IDS) {
             const entry = ICC_SEED.rules[id];
             expect(() => validateRuleParams(id, entry.params), `${id} params`).not.toThrow();
         }
@@ -114,7 +115,7 @@ describe('Step 1: migration SQL seed stays byte-identical to ICC_SEED', () => {
         expect(sql).toContain('-- BEGIN GENERATED ICC_SEED');
         expect(sql).toContain('-- END GENERATED ICC_SEED');
 
-        for (const id of Object.keys(ICC_SEED.rules) as RegisteredRuleId[]) {
+        for (const id of ICC_V1_RULE_IDS) {
             const entry = ICC_SEED.rules[id];
             expect(sql, `migration missing rule row for ${id}`).toContain(`'${id}', ${entry.enabled}, '${entry.tier}'`);
             const escapedCitation = entry.citation.replace(/'/g, "''");
@@ -125,6 +126,6 @@ describe('Step 1: migration SQL seed stays byte-identical to ICC_SEED', () => {
         const insertedIds = [...sql.matchAll(/'10000000-0000-4000-8000-000000000001'::uuid,\s*'([A-Z0-9_]+)'/g)].map(
             m => m[1],
         );
-        expect(insertedIds.sort()).toEqual(Object.keys(RULE_REGISTRY).sort());
+        expect(insertedIds.sort()).toEqual([...ICC_V1_RULE_IDS].sort());
     });
 });

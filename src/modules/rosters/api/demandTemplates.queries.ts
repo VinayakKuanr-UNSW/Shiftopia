@@ -26,6 +26,7 @@ export interface TemplateShiftCell {
 
 export interface DemandTemplateRow {
     id: string;
+    organization_id: string;
     template_code: string;
     cluster_key: ClusterKey;
     shifts: TemplateShiftCell[];
@@ -39,6 +40,7 @@ export interface DemandTemplateRow {
 }
 
 interface TemplateInput {
+    organization_id: string;
     template_code: string;
     cluster_key: ClusterKey;
     shifts: TemplateShiftCell[];
@@ -57,6 +59,7 @@ export const demandTemplatesQueries = {
             .from('demand_templates')
             .upsert(
                 {
+                    organization_id: input.organization_id,
                     template_code: input.template_code,
                     cluster_key: input.cluster_key as unknown as Record<string, unknown>,
                     shifts: input.shifts as unknown as Record<string, unknown>[],
@@ -64,7 +67,7 @@ export const demandTemplatesQueries = {
                     is_seeded: input.is_seeded ?? false,
                     updated_at: new Date().toISOString(),
                 },
-                { onConflict: 'template_code' },
+                { onConflict: 'organization_id,template_code' },
             )
             .select('*')
             .single();

@@ -97,7 +97,7 @@ const changedParams = (overrides: RuleSetOverrides): string[] =>
  * does not evaluate (ordinary-hours peaks, contracted hours, multi-hire
  * eligibility); they never block, so they stay out of the comparison.
  */
-const SHARED_WARNINGS = new Set(['V8_MIN_REST_GAP', 'V8_SPLIT_SHIFT_SPREAD', 'V8_SPLIT_SHIFT']);
+const SHARED_WARNINGS = new Set(['V8_MIN_REST_GAP', 'V8_SPLIT_SHIFT_SPREAD', 'V8_SPLIT_SHIFT', 'V8_DAILY_MEAL_BREAK']);
 
 const EBA_CONTRACT = 'contract-eba';
 const SALARY_CONTRACT = 'contract-salary';
@@ -181,9 +181,19 @@ describe('EBA engine parity: V8 agrees with the shared answer key', () => {
 describe('EBA parameter liveness: V8 moves with the rule set', () => {
     const byName = new Map(scenarios.map(sc => [sc.name, sc]));
 
-    it('covers every parameter the database engine reads, one change per scenario', () => {
-        for (const lv of liveness) expect(changedParams(lv.rule_set), lv.name).toHaveLength(1);
-        expect(liveness.flatMap(lv => changedParams(lv.rule_set)).sort()).toEqual([...DB_PARAMS].sort());
+    it('covers every parameter the database engine reads plus disable and retier toggles', () => {
+        const paramRows = liveness.filter(lv => changedParams(lv.rule_set).length > 0);
+        for (const lv of paramRows) expect(changedParams(lv.rule_set), lv.name).toHaveLength(1);
+        expect(paramRows.flatMap(lv => changedParams(lv.rule_set)).sort()).toEqual([...DB_PARAMS].sort());
+
+        const disableRows = liveness.filter(lv =>
+            Object.values(lv.rule_set).some(ov => ov?.enabled === false),
+        );
+        const retierRows = liveness.filter(lv =>
+            Object.values(lv.rule_set).some(ov => ov?.tier !== undefined),
+        );
+        expect(disableRows.length).toBeGreaterThanOrEqual(1);
+        expect(retierRows.length).toBeGreaterThanOrEqual(2);
     });
 
     it.each(liveness.map(lv => [lv.name, lv] as const))('%s', (_name, lv) => {

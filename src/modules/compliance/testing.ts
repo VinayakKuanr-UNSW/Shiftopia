@@ -11,16 +11,39 @@
  * migration and `supabase/seeds/reference.sql` are generated from.
  */
 
-import { ICC_ORG_MAPPINGS, ICC_SEED, makeSyntheticRuleSet } from './registry/icc-seed';
+import {
+    ICC_ORG_MAPPINGS,
+    ICC_SEED,
+    ICC_AGREEMENT_LAYER,
+    ICC_POLICY_LAYER,
+    makeSyntheticRuleSet,
+} from './registry/icc-seed';
+import {
+    AU_STATUTE_LAYER,
+    BCEC_AGREEMENT_LAYER,
+    BCEC_POLICY_LAYER,
+    BCEC_SEED,
+} from './registry/bcec-seed';
 import { shapeConfigFromRuleSet, v8ConfigFromRuleSet } from './registry/config-builders';
 import { seedComplianceRuleSetCache } from './context/rule-set';
 import type { ShapeConfig } from './shape/types';
 import type { V8Config } from './v8/types';
 
-export { ICC_SEED, makeSyntheticRuleSet };
+export {
+    ICC_SEED,
+    BCEC_SEED,
+    AU_STATUTE_LAYER,
+    ICC_AGREEMENT_LAYER,
+    ICC_POLICY_LAYER,
+    BCEC_AGREEMENT_LAYER,
+    BCEC_POLICY_LAYER,
+    makeSyntheticRuleSet,
+};
 
 export const ICC_SHAPE_CONFIG: ShapeConfig = shapeConfigFromRuleSet(ICC_SEED);
 export const ICC_V8_CONFIG: V8Config = v8ConfigFromRuleSet(ICC_SEED);
+export const BCEC_SHAPE_CONFIG: ShapeConfig = shapeConfigFromRuleSet(BCEC_SEED);
+export const BCEC_V8_CONFIG: V8Config = v8ConfigFromRuleSet(BCEC_SEED);
 
 /** ICC's V8 config with test-specific overrides on top. */
 export function iccV8Config(overrides: Partial<V8Config> = {}): V8Config {

@@ -192,6 +192,14 @@ export const TimesheetRow: React.FC<TimesheetRowProps> = ({
         if (noCheckOut && entry.liveStatus === 'Completed' && !noCheckIn) {
             list.push({ text: 'No clock-out recorded — auto clock-out may have been applied', severity: 'warning' });
         }
+        // Phase 4 Step 6 (Q5 / D3): post-shift actual-hours compliance warnings (always advisory, never block).
+        for (const cw of entry.completionWarnings ?? []) {
+            const cite = cw.citation ? ` (${cw.citation})` : '';
+            list.push({
+                text: `${cw.ruleName}: ${cw.message}${cite}`,
+                severity: 'warning',
+            });
+        }
         return list;
     }, [entry, reviewLocked]);
 
@@ -886,6 +894,30 @@ export const TimesheetRow: React.FC<TimesheetRowProps> = ({
                                     <TooltipContent side="top" className="max-w-xs text-[11px] space-y-0.5">
                                         {entry.arrivalVarianceReason && <div><strong>Arrival:</strong> {entry.arrivalVarianceReason}</div>}
                                         {entry.departureVarianceReason && <div><strong>Departure:</strong> {entry.departureVarianceReason}</div>}
+                                    </TooltipContent>
+                                </Tooltip>
+                            </TooltipProvider>
+                        )}
+                        {(entry.completionWarnings?.length ?? 0) > 0 && (
+                            <TooltipProvider>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <span
+                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-semibold"
+                                            aria-label={`${entry.completionWarnings!.length} compliance warning(s)`}
+                                        >
+                                            <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                            {entry.completionWarnings!.length}
+                                        </span>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top" className="max-w-sm text-[11px] space-y-1">
+                                        <div className="font-semibold">Actual-hours compliance warnings</div>
+                                        {entry.completionWarnings!.map((w, idx) => (
+                                            <div key={`${w.ruleId}-${idx}`}>
+                                                <strong>{w.ruleName}:</strong> {w.message}
+                                                {w.citation ? ` (${w.citation})` : ''}
+                                            </div>
+                                        ))}
                                     </TooltipContent>
                                 </Tooltip>
                             </TooltipProvider>

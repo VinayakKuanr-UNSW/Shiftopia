@@ -1,0 +1,569 @@
+{
+  "$comment": "Each row re-runs a scenarios.json entry with one change to its rule set (a parameter, the rule's enabled flag, or its tier). Both engines must move with it: a parameter either engine ignores passes every scenario silently. country-parity.test.ts checks every parameter internal.compliance_evaluate_extended reads has a row.",
+  "scenarios": [
+    {
+      "name": "overtime normal_daily_minutes 420 makes six 8h days overtime",
+      "from": "vn overtime: six 8h days with Sunday off are not overtime",
+      "rule_set": {
+        "V8_OVERTIME_CAP": {
+          "params": {
+            "normal_daily_minutes": 420
+          }
+        }
+      },
+      "blocking": [
+        "V8_OVERTIME_CAP"
+      ],
+      "warning": []
+    },
+    {
+      "name": "overtime normal_weekly_minutes 2400 makes the sixth day overtime",
+      "from": "vn overtime: six 8h days with Sunday off are not overtime",
+      "rule_set": {
+        "V8_OVERTIME_CAP": {
+          "params": {
+            "normal_weekly_minutes": 2400
+          }
+        }
+      },
+      "blocking": [
+        "V8_OVERTIME_CAP"
+      ],
+      "warning": []
+    },
+    {
+      "name": "overtime max_daily_overtime_minutes 100",
+      "from": "vn overtime: a 10h day with an overtime consent passes",
+      "rule_set": {
+        "V8_OVERTIME_CAP": {
+          "params": {
+            "max_daily_overtime_minutes": 100
+          }
+        }
+      },
+      "blocking": [
+        "V8_OVERTIME_CAP"
+      ],
+      "warning": []
+    },
+    {
+      "name": "overtime max_daily_total_minutes 590",
+      "from": "vn overtime: a 10h day with an overtime consent passes",
+      "rule_set": {
+        "V8_OVERTIME_CAP": {
+          "params": {
+            "max_daily_total_minutes": 590
+          }
+        }
+      },
+      "blocking": [
+        "V8_OVERTIME_CAP"
+      ],
+      "warning": []
+    },
+    {
+      "name": "overtime max_monthly_overtime_minutes 100",
+      "from": "vn overtime: a 10h day with an overtime consent passes",
+      "rule_set": {
+        "V8_OVERTIME_CAP": {
+          "params": {
+            "max_monthly_overtime_minutes": 100
+          }
+        }
+      },
+      "blocking": [
+        "V8_OVERTIME_CAP"
+      ],
+      "warning": []
+    },
+    {
+      "name": "overtime max_annual_overtime_minutes 100",
+      "from": "vn overtime: a 10h day with an overtime consent passes",
+      "rule_set": {
+        "V8_OVERTIME_CAP": {
+          "params": {
+            "max_annual_overtime_minutes": 100
+          }
+        }
+      },
+      "blocking": [
+        "V8_OVERTIME_CAP"
+      ],
+      "warning": []
+    },
+    {
+      "name": "overtime week_start_dow Thursday puts seven 8h days in one week",
+      "from": "vn: seven 8h days from Thursday to Wednesday pass in Monday weeks",
+      "rule_set": {
+        "V8_OVERTIME_CAP": {
+          "params": {
+            "week_start_dow": 4
+          }
+        }
+      },
+      "blocking": [
+        "V8_OVERTIME_CAP"
+      ],
+      "warning": []
+    },
+    {
+      "name": "overtime requires_consent false",
+      "from": "vn overtime: a 10h day without consent blocks",
+      "rule_set": {
+        "V8_OVERTIME_CAP": {
+          "params": {
+            "requires_consent": false
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "overtime disabled",
+      "from": "vn overtime: a 10h day without consent blocks",
+      "rule_set": {
+        "V8_OVERTIME_CAP": {
+          "enabled": false
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "overtime retiered to WARNING",
+      "from": "vn overtime: a 10h day without consent blocks",
+      "rule_set": {
+        "V8_OVERTIME_CAP": {
+          "tier": "WARNING"
+        }
+      },
+      "blocking": [],
+      "warning": [
+        "V8_OVERTIME_CAP"
+      ]
+    },
+    {
+      "name": "night threshold_minutes 500",
+      "from": "vn night: 22:00 to 06:00 with a 30-minute break blocks",
+      "rule_set": {
+        "V8_NIGHT_MEAL_BREAK": {
+          "params": {
+            "threshold_minutes": 500
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "night min_minutes 30",
+      "from": "vn night: 22:00 to 06:00 with a 30-minute break blocks",
+      "rule_set": {
+        "V8_NIGHT_MEAL_BREAK": {
+          "params": {
+            "min_minutes": 30
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "night night_share_percent 25",
+      "from": "vn night: 16:00 to 00:00 is mostly by day and passes",
+      "rule_set": {
+        "V8_NIGHT_MEAL_BREAK": {
+          "params": {
+            "night_share_percent": 25
+          }
+        }
+      },
+      "blocking": [
+        "V8_NIGHT_MEAL_BREAK"
+      ],
+      "warning": []
+    },
+    {
+      "name": "night night_start_minute 20:00",
+      "from": "vn night: 16:00 to 00:00 is mostly by day and passes",
+      "rule_set": {
+        "V8_NIGHT_MEAL_BREAK": {
+          "params": {
+            "night_start_minute": 1200
+          }
+        }
+      },
+      "blocking": [
+        "V8_NIGHT_MEAL_BREAK"
+      ],
+      "warning": []
+    },
+    {
+      "name": "night night_end_minute 05:00",
+      "from": "vn night: 02:00 to 10:00 is half at night and blocks",
+      "rule_set": {
+        "V8_NIGHT_MEAL_BREAK": {
+          "params": {
+            "night_end_minute": 300
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "weekly rest min_rest_minutes 35h",
+      "from": "vn weekly rest: Sunday off passes",
+      "rule_set": {
+        "V8_WEEKLY_REST": {
+          "params": {
+            "min_rest_minutes": 2100
+          }
+        }
+      },
+      "blocking": [
+        "V8_WEEKLY_REST"
+      ],
+      "warning": []
+    },
+    {
+      "name": "weekly rest rolling_window",
+      "from": "vn: seven 8h days from Thursday to Wednesday pass in Monday weeks",
+      "rule_set": {
+        "V8_WEEKLY_REST": {
+          "params": {
+            "rolling_window": true
+          }
+        }
+      },
+      "blocking": [
+        "V8_WEEKLY_REST"
+      ],
+      "warning": []
+    },
+    {
+      "name": "weekly rest week_start_dow Thursday",
+      "from": "vn: seven 8h days from Thursday to Wednesday pass in Monday weeks",
+      "rule_set": {
+        "V8_WEEKLY_REST": {
+          "params": {
+            "week_start_dow": 4
+          }
+        }
+      },
+      "blocking": [
+        "V8_WEEKLY_REST"
+      ],
+      "warning": []
+    },
+    {
+      "name": "weekly rest continuous_contract_only false",
+      "from": "hk rest day: seven days running without a continuous contract pass",
+      "rule_set": {
+        "V8_WEEKLY_REST": {
+          "params": {
+            "continuous_contract_only": false
+          }
+        }
+      },
+      "blocking": [
+        "V8_WEEKLY_REST"
+      ],
+      "warning": []
+    },
+    {
+      "name": "weekly rest consent_waivable false",
+      "from": "hk rest day: the employee's choice to work it passes",
+      "rule_set": {
+        "V8_WEEKLY_REST": {
+          "params": {
+            "consent_waivable": false
+          }
+        }
+      },
+      "blocking": [
+        "V8_WEEKLY_REST"
+      ],
+      "warning": []
+    },
+    {
+      "name": "468 weekly_minutes 1000",
+      "from": "hk 468: staying under 17 hours is silent",
+      "rule_set": {
+        "V8_CONTINUOUS_CONTRACT": {
+          "params": {
+            "weekly_minutes": 1000
+          }
+        }
+      },
+      "blocking": [],
+      "warning": [
+        "V8_CONTINUOUS_CONTRACT"
+      ]
+    },
+    {
+      "name": "468 four_week_minutes 1000",
+      "from": "hk 468: staying under 17 hours is silent",
+      "rule_set": {
+        "V8_CONTINUOUS_CONTRACT": {
+          "params": {
+            "four_week_minutes": 1000
+          }
+        }
+      },
+      "blocking": [],
+      "warning": [
+        "V8_CONTINUOUS_CONTRACT"
+      ]
+    },
+    {
+      "name": "468 week_start_dow Wednesday splits the hours",
+      "from": "hk 468: reaching 17 hours in the week warns",
+      "rule_set": {
+        "V8_CONTINUOUS_CONTRACT": {
+          "params": {
+            "week_start_dow": 3
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "468 retiered to BLOCKING",
+      "from": "hk 468: reaching 17 hours in the week warns",
+      "rule_set": {
+        "V8_CONTINUOUS_CONTRACT": {
+          "tier": "BLOCKING"
+        }
+      },
+      "blocking": [
+        "V8_CONTINUOUS_CONTRACT"
+      ],
+      "warning": []
+    },
+    {
+      "name": "weekend max_days 51",
+      "from": "bcec weekend: the 52nd weekend day passes",
+      "rule_set": {
+        "V8_WEEKEND_DAYS_CAP": {
+          "params": {
+            "max_days": 51
+          }
+        }
+      },
+      "blocking": [
+        "V8_WEEKEND_DAYS_CAP"
+      ],
+      "warning": []
+    },
+    {
+      "name": "weekend consent_waivable false",
+      "from": "bcec weekend: past 52 the employee may choose to work",
+      "rule_set": {
+        "V8_WEEKEND_DAYS_CAP": {
+          "params": {
+            "consent_waivable": false
+          }
+        }
+      },
+      "blocking": [
+        "V8_WEEKEND_DAYS_CAP"
+      ],
+      "warning": []
+    },
+    {
+      "name": "weekend period_start_month January",
+      "from": "bcec weekend: the 53rd weekend day from 1 July blocks",
+      "rule_set": {
+        "V8_WEEKEND_DAYS_CAP": {
+          "params": {
+            "period_start_month": 1
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "weekend period_start_day 4",
+      "from": "bcec weekend: a new period starts on 1 July",
+      "rule_set": {
+        "V8_WEEKEND_DAYS_CAP": {
+          "params": {
+            "period_start_day": 4
+          }
+        }
+      },
+      "blocking": [
+        "V8_WEEKEND_DAYS_CAP"
+      ],
+      "warning": []
+    },
+    {
+      "name": "notice casual_minutes 240",
+      "from": "bcec notice: a casual changed 3 hours before passes",
+      "rule_set": {
+        "V8_ROSTER_CHANGE_NOTICE": {
+          "params": {
+            "casual_minutes": 240
+          }
+        }
+      },
+      "blocking": [
+        "V8_ROSTER_CHANGE_NOTICE"
+      ],
+      "warning": []
+    },
+    {
+      "name": "notice permanent_minutes 7000",
+      "from": "bcec notice: a full-timer changed 5 days out blocks",
+      "rule_set": {
+        "V8_ROSTER_CHANGE_NOTICE": {
+          "params": {
+            "permanent_minutes": 7000
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "notice emergency_minutes 7300",
+      "from": "bcec notice: an emergency needs 24 hours for a full-timer",
+      "rule_set": {
+        "V8_ROSTER_CHANGE_NOTICE": {
+          "params": {
+            "emergency_minutes": 7300
+          }
+        }
+      },
+      "blocking": [
+        "V8_ROSTER_CHANGE_NOTICE"
+      ],
+      "warning": []
+    },
+    {
+      "name": "notice flexible_minutes 1400",
+      "from": "bcec notice: a flexible part-timer changed 1 day out blocks",
+      "rule_set": {
+        "V8_ROSTER_CHANGE_NOTICE": {
+          "params": {
+            "flexible_minutes": 1400
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "consecutive week_start_dow Wednesday",
+      "from": "bcec full-time: a sixth day in the Monday week blocks",
+      "rule_set": {
+        "V8_CONSECUTIVE_DAYS": {
+          "params": {
+            "week_start_dow": 3
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "consecutive ft_week_max_days 6",
+      "from": "bcec full-time: a sixth day in the Monday week blocks",
+      "rule_set": {
+        "V8_CONSECUTIVE_DAYS": {
+          "params": {
+            "ft_week_max_days": 6
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "consecutive ft_agreed_max_days 11",
+      "from": "bcec full-time: eleven days in a row block even by agreement",
+      "rule_set": {
+        "V8_CONSECUTIVE_DAYS": {
+          "params": {
+            "ft_agreed_max_days": 11
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "consecutive casual_max_days 11",
+      "from": "bcec casual: an eleventh day without agreement blocks",
+      "rule_set": {
+        "V8_CONSECUTIVE_DAYS": {
+          "params": {
+            "casual_max_days": 11
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "consecutive flexible_max_days 11",
+      "from": "bcec flexible part-time: an eleventh day without agreement blocks",
+      "rule_set": {
+        "V8_CONSECUTIVE_DAYS": {
+          "params": {
+            "flexible_max_days": 11
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "consecutive extension_max_prior_minutes 2400",
+      "from": "bcec casual: an eleventh day by agreement after 40 hours passes",
+      "rule_set": {
+        "V8_CONSECUTIVE_DAYS": {
+          "params": {
+            "extension_max_prior_minutes": 2400
+          }
+        }
+      },
+      "blocking": [
+        "V8_CONSECUTIVE_DAYS"
+      ],
+      "warning": []
+    },
+    {
+      "name": "consecutive extension_absolute_max_days 22",
+      "from": "bcec casual: 22 days in a row block even by agreement",
+      "rule_set": {
+        "V8_CONSECUTIVE_DAYS": {
+          "params": {
+            "extension_absolute_max_days": 22
+          }
+        }
+      },
+      "blocking": [],
+      "warning": []
+    },
+    {
+      "name": "consecutive extension_max_per_year 1",
+      "from": "bcec casual: a second extended run in the year passes",
+      "rule_set": {
+        "V8_CONSECUTIVE_DAYS": {
+          "params": {
+            "extension_max_per_year": 1
+          }
+        }
+      },
+      "blocking": [
+        "V8_CONSECUTIVE_DAYS"
+      ],
+      "warning": []
+    }
+  ]
+}

@@ -11,20 +11,36 @@ import type { RuleLayer, RuleSpec } from './types';
 export { RULE_REGISTRY };
 export {
     RULE_PARAM_SCHEMAS,
+    RULE_PARAM_STRICTNESS,
+    PLATFORM_INVARIANT_RULE_IDS,
+    POLICY_EDITABLE_RULE_IDS,
+    getParamStrictness,
     RuleSetError,
     validateRuleParams,
     validateRuleSetRules,
     requireRuleEntry,
     type RegisteredRuleId,
     type RuleParamsMap,
+    type StrictnessDirection,
+    type ParamStrictnessEntry,
+    type ComplianceRuleSetLayer,
+    type ComplianceDecisionLayer,
+    type ComplianceRuleSetLayerMeta,
     type ComplianceRuleEntry,
     type ComplianceRuleSetRules,
     type ComplianceRuleSet,
 } from './param-schemas';
 export {
+    resolveRuleCitation,
     shapeConfigFromRuleSet,
     v8ConfigFromRuleSet,
 } from './config-builders';
+export {
+    mergeRuleLayers,
+    isWeakerParamValue,
+    type ComplianceRuleLayerEntry,
+    type ComplianceRuleLayerInput,
+} from './merge-layers';
 
 /** Every rule, in registration order (shape first, then labour). */
 export function allRules(): RuleSpec[] {

@@ -1184,7 +1184,7 @@ export const ShiftFormDrawerContent: React.FC<ShiftFormDrawerContentProps> = ({
                                     Compliance Audit & Summary
                                 </h3>
                                 <p className="text-[11px] text-muted-foreground mt-0.5">
-                                    Automated ICC Sydney EBA award validation and summary before saving.
+                                    Automated compliance validation and summary before saving.
                                 </p>
                             </div>
 

@@ -53,10 +53,16 @@ export async function loadIccSeed() {
         ICC_SEED: mod.ICC_SEED,
         ICC_RULE_SET_META: mod.ICC_RULE_SET_META,
         ICC_ORG_MAPPINGS: mod.ICC_ORG_MAPPINGS,
+        // v1's own rows: rules registered after v1 was published have none.
+        ICC_V1_RULE_IDS: mod.ICC_V1_RULE_IDS,
     };
 }
 
-export function renderMigrationSeedSql({ ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MAPPINGS }) {
+/** v1's rows, in ICC_SEED's order. */
+const v1RuleIds = (ICC_SEED, ICC_V1_RULE_IDS) =>
+    Object.keys(ICC_SEED.rules).filter((id) => !ICC_V1_RULE_IDS || ICC_V1_RULE_IDS.includes(id));
+
+export function renderMigrationSeedSql({ ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MAPPINGS, ICC_V1_RULE_IDS }) {
     const lines = [
         BEGIN_MARKER,
         '',
@@ -77,7 +83,7 @@ export function renderMigrationSeedSql({ ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MA
         'VALUES',
     ];
 
-    const ruleIds = Object.keys(ICC_SEED.rules);
+    const ruleIds = v1RuleIds(ICC_SEED, ICC_V1_RULE_IDS);
     ruleIds.forEach((ruleId, idx) => {
         const entry = ICC_SEED.rules[ruleId];
         const comma = idx === ruleIds.length - 1 ? '' : ',';
@@ -116,7 +122,7 @@ export function renderMigrationSeedSql({ ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MA
     return lines.join('\n');
 }
 
-export function renderReferenceSeedSql({ ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MAPPINGS }) {
+export function renderReferenceSeedSql({ ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MAPPINGS, ICC_V1_RULE_IDS }) {
     const lines = [
         '',
         '-- public.compliance_rule_sets',
@@ -130,7 +136,7 @@ export function renderReferenceSeedSql({ ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MA
         '',
         '-- public.compliance_rule_set_rules',
     ];
-    for (const ruleId of Object.keys(ICC_SEED.rules)) {
+    for (const ruleId of v1RuleIds(ICC_SEED, ICC_V1_RULE_IDS)) {
         const entry = ICC_SEED.rules[ruleId];
         lines.push(
             `INSERT INTO public.compliance_rule_set_rules (rule_set_id, rule_id, enabled, tier, params, citation) SELECT rule_set_id, rule_id, enabled, tier, params, citation FROM jsonb_populate_record(NULL::public.compliance_rule_set_rules, ${sqlLit(canonicalJson({
@@ -183,7 +189,7 @@ if (isMain) {
             console.error(`Generated seed block in ${target} is out of sync with ICC_SEED!`);
             process.exit(1);
         }
-        console.log(`OK: ${target} matches ICC_SEED (${Object.keys(seed.ICC_SEED.rules).length} rules).`);
+        console.log(`OK: ${target} matches ICC_SEED (${v1RuleIds(seed.ICC_SEED, seed.ICC_V1_RULE_IDS).length} rules).`);
     } else {
         process.stdout.write(renderMigrationSeedSql(seed) + '\n');
     }

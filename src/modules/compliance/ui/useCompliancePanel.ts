@@ -2,9 +2,11 @@
  * useCompliancePanel — Shared hook for compliance evaluation via `checkCompliance`.
  */
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { checkCompliance } from '../api/checkCompliance';
 import type { CheckRequest } from '../api/types';
+import { fetchComplianceRuleSet } from '../context/rule-set';
+import type { ComplianceRuleSet } from '../registry';
 import type { V8OrchestratorResult } from '@/modules/compliance/v8/orchestrator/types';
 import { classifyBuckets, getV8BucketSummary } from './bucket-map';
 import type { BucketMap, BucketSummary } from './bucket-map';
@@ -27,6 +29,11 @@ interface UseCompliancePanelOptions {
     /** Front-door request builder dispatched through `checkCompliance`. */
     buildRequest: () => Promise<CheckRequest>;
     stage?: 'DRAFT' | 'PUBLISH';
+    /** Optional pre-resolved compliance rule set so idle & passed lists include enabled opt-in rules. */
+    ruleSet?: ComplianceRuleSet | null;
+    /** Optional org id + date to resolve the governing rule set when `ruleSet` is not already in hand. */
+    organizationId?: string | null;
+    asOfDate?: string;
 }
 
 export interface UseCompliancePanelReturn {
@@ -35,6 +42,8 @@ export interface UseCompliancePanelReturn {
     error:                string | null;
     warningsAcknowledged: boolean;
     canProceed:           boolean;
+    /** Governing rule set when known (drives idle & passed rule lists for opt-in country rules). */
+    ruleSet?:             ComplianceRuleSet | null;
     run:                  () => Promise<void>;
     acknowledgeWarnings:  (ack: boolean) => void;
     markStale:            () => void;
@@ -44,11 +53,12 @@ export interface UseCompliancePanelReturn {
 function buildPanelResultFromV8(
     rawResult: V8OrchestratorResult,
     rawResultB?: V8OrchestratorResult,
+    ruleSet?: ComplianceRuleSet | null,
 ): PanelResult {
     if (rawResultB) {
-        const bucketsA = classifyBuckets(rawResult.hits);
+        const bucketsA = classifyBuckets(rawResult.hits, ruleSet);
         const summaryA = getV8BucketSummary(bucketsA);
-        const bucketsB = classifyBuckets(rawResultB.hits);
+        const bucketsB = classifyBuckets(rawResultB.hits, ruleSet);
         const summaryB = getV8BucketSummary(bucketsB);
 
         const combinedSummary: BucketSummary = {
@@ -58,7 +68,7 @@ function buildPanelResultFromV8(
             systemFails: summaryA.systemFails + summaryB.systemFails,
         };
 
-        const mergedBuckets = classifyBuckets([...rawResult.hits, ...rawResultB.hits]);
+        const mergedBuckets = classifyBuckets([...rawResult.hits, ...rawResultB.hits], ruleSet);
         combinedSummary.passed = mergedBuckets.C.length;
 
         return {
@@ -74,7 +84,7 @@ function buildPanelResultFromV8(
         };
     }
 
-    const buckets = classifyBuckets(rawResult.hits);
+    const buckets = classifyBuckets(rawResult.hits, ruleSet);
     const summary = getV8BucketSummary(buckets);
     return { buckets, summary, evaluatedAt: new Date(), rawResult };
 }
@@ -84,8 +94,22 @@ export function useCompliancePanel(opts: UseCompliancePanelOptions): UseComplian
     const [result,               setResult]               = useState<PanelResult | null>(null);
     const [error,                setError]                = useState<string | null>(null);
     const [warningsAcknowledged, setWarningsAcknowledged] = useState(false);
+    const [fetchedRuleSet,       setFetchedRuleSet]       = useState<ComplianceRuleSet | null>(null);
     const runningRef = useRef(false);
     const stage = opts.stage ?? 'PUBLISH';
+    const activeRuleSet = opts.ruleSet ?? fetchedRuleSet;
+
+    useEffect(() => {
+        if (opts.ruleSet || !opts.organizationId) {
+            if (!opts.organizationId) setFetchedRuleSet(null);
+            return;
+        }
+        let cancelled = false;
+        fetchComplianceRuleSet(opts.organizationId, opts.asOfDate)
+            .then((rs) => { if (!cancelled) setFetchedRuleSet(rs); })
+            .catch(() => { /* fall back to default non-opt-in rule list */ });
+        return () => { cancelled = true; };
+    }, [opts.ruleSet, opts.organizationId, opts.asOfDate]);
 
     const run = useCallback(async () => {
         if (runningRef.current) return;
@@ -96,6 +120,13 @@ export function useCompliancePanel(opts: UseCompliancePanelOptions): UseComplian
 
         try {
             const request = await opts.buildRequest();
+            const reqOrgId = request.organizationId ?? request.changes[0]?.gains[0]?.organizationId;
+            const reqDate = request.changes[0]?.gains[0]?.shiftDate ?? opts.asOfDate;
+            let resolvedRuleSet = activeRuleSet;
+            if (!resolvedRuleSet && reqOrgId) {
+                resolvedRuleSet = await fetchComplianceRuleSet(reqOrgId, reqDate).catch(() => null);
+                if (resolvedRuleSet) setFetchedRuleSet(resolvedRuleSet);
+            }
             const verdict = await checkCompliance({
                 ...request,
                 v8StageOverride: request.v8StageOverride ?? stage,
@@ -107,7 +138,7 @@ export function useCompliancePanel(opts: UseCompliancePanelOptions): UseComplian
             if (!rawResult) {
                 throw new Error(verdict.ruleSetError ?? 'V8 compliance check returned no result');
             }
-            setResult(buildPanelResultFromV8(rawResult, rawResultB));
+            setResult(buildPanelResultFromV8(rawResult, rawResultB, resolvedRuleSet));
             setStatus('results');
         } catch (e: unknown) {
             const msg = e instanceof Error ? e.message : 'V8 compliance check failed';
@@ -116,7 +147,7 @@ export function useCompliancePanel(opts: UseCompliancePanelOptions): UseComplian
         } finally {
             runningRef.current = false;
         }
-    }, [opts, stage]);
+    }, [opts, stage, activeRuleSet]);
 
     const markStale = useCallback(() => {
         setStatus(prev => prev === 'results' ? 'stale' : prev);
@@ -142,6 +173,7 @@ export function useCompliancePanel(opts: UseCompliancePanelOptions): UseComplian
         error,
         warningsAcknowledged,
         canProceed,
+        ruleSet: activeRuleSet,
         run,
         acknowledgeWarnings: setWarningsAcknowledged,
         markStale,

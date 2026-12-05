@@ -25,6 +25,10 @@ export interface ShiftMeta {
     end_time: string;
     role_id?: string | null;
     roleName?: string;
+    /** Role `compliance_overlays` from `public.roles` (authoritative over `roleName`). */
+    roleOverlays?: readonly string[] | null;
+    /** Explicit security-role override when already resolved from `compliance_overlays`. */
+    isSecurity?: boolean;
     unpaid_break_minutes?: number;
     /**
      * Paid rest-pause allotment. cl 39.2 measures the split-shift spread

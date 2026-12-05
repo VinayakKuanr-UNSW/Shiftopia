@@ -2106,8 +2106,8 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
                       <p>
                         This removes <strong className="text-foreground">{label}</strong> from{' '}
                         {shiftToDelete?.employeeName ? `${shiftToDelete.employeeName}'s` : 'their'} contracted
-                        cycle. A full-time employee is owed their contracted hours over the declared cycle
-                        (ICC EBA cl 35.1(a)), so it will be short until another shift replaces this one.
+                        cycle. A full-time employee is owed their contracted hours over the declared cycle,
+                        so it will be short until another shift replaces this one.
                       </p>
                     );
                   })()}

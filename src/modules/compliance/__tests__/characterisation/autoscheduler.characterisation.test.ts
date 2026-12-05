@@ -55,11 +55,9 @@ vi.mock('@/platform/supabase/client', () => ({
 
 import { complianceEvaluator as iccEvaluator } from '@/modules/scheduling/validation/engine/compliance-evaluator';
 import { scenarioLoader } from '@/modules/scheduling/validation/engine/scenario-loader';
-import { v8ConfigFromLoadings } from '@/modules/compliance/v8/swap-engine/constraint-engine';
 import { clearEmployeeContextCache } from '@/modules/compliance';
-import { ICC_SYDNEY_EA_LOADINGS } from '@/modules/rosters/domain/projections/utils/cost/loadings';
 import type { CandidateShift, EmployeeInfo, SimulatedRoster } from '@/modules/scheduling/validation/types';
-import { ICC_SEED } from '@/modules/compliance/testing';
+import { ICC_SEED, makeSyntheticRuleSet } from '@/modules/compliance/testing';
 
 // The evaluator takes the organization's rule set; these scenarios are ICC's.
 const complianceEvaluator = {
@@ -158,11 +156,9 @@ describe('characterisation: AutoScheduler commit compliance evaluator', () => {
         expect(res.blocking).toEqual(sc.blocking);
     });
 
-    it('enforces custom rate-card daily caps via v8ConfigFromLoadings', () => {
-        const customCfg = v8ConfigFromLoadings({
-            ...ICC_SYDNEY_EA_LOADINGS,
-            ordinaryDailyCapHours: 10,
-            securityOrdinaryCapHours: 8,
+    it('enforces custom rule-set daily caps (D5: rule set replaces v8ConfigFromLoadings)', () => {
+        const customRuleSet = makeSyntheticRuleSet({
+            V8_MAX_DAILY_HOURS: { params: { max_minutes: 600, security_max_minutes: 480 } },
         });
 
         const shift11h: CandidateShift = {
@@ -186,11 +182,11 @@ describe('characterisation: AutoScheduler commit compliance evaluator', () => {
         );
         expect(defaultHits.filter(v => v.blocking).map(v => v.violation_type)).toEqual([]);
 
-        const customHits = complianceEvaluator.evaluate(
+        const customHits = iccEvaluator.evaluate(
             shift11h,
             genEmp,
             { existingShifts: [], proposedAssignments: [] },
-            customCfg,
+            customRuleSet,
         );
         expect(customHits.filter(v => v.blocking).map(v => v.violation_type)).toContain('V8_MAX_DAILY_HOURS');
     });
