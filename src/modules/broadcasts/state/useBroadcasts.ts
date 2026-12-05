@@ -70,7 +70,10 @@ export function useBroadcastGroups(
     const createGroupMutation = useMutation({
         mutationFn: (data: CreateBroadcastGroupRequest) => {
             if (!user?.id) throw new Error('User not authenticated');
-            return broadcastGroupCommands.create(data, user.id);
+            return broadcastGroupCommands.create(
+                { ...data, organizationId: data.organizationId || filters?.organizationId },
+                user.id,
+            );
         },
         onSuccess: (_data, variables) => {
             queryClient.invalidateQueries({ queryKey: broadcastKeys.groups.all });
@@ -206,7 +209,7 @@ interface UseBroadcastGroupReturn {
 }
 
 export function useBroadcastGroup(groupId: string | null): UseBroadcastGroupReturn {
-    const { user, hasPermission } = useAuth();
+    const { user } = useAuth();
     const { toast } = useToast();
     const queryClient = useQueryClient();
 
@@ -234,12 +237,10 @@ export function useBroadcastGroup(groupId: string | null): UseBroadcastGroupRetu
     const userRole = userRoleQuery.data ?? null;
 
     // Broadcast rights come from the group role, independent of access level
-    // (access suites decision #10). The one level that counts is zeta: the
-    // database treats it as admin of every group (is_broadcast_system_manager).
-    // The legacy `user.role` used to count too — epsilon read as 'admin', gamma
-    // and delta as 'manager' — and offered controls the database then refused.
-    const isSystemManager = hasPermission('admin');
-    const canManage = userRole === 'admin' || isSystemManager;
+    // (access suites decision #10). Organization Administrators (zeta) receive
+    // 'admin' from get_broadcast_group_role ONLY for groups in their own
+    // organization (multi-organization.md T3 / T7), never across tenants.
+    const canManage = userRole === 'admin';
 
     // Channel mutations
     const createChannelMutation = useMutation({

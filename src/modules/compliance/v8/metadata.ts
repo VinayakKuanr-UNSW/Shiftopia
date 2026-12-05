@@ -24,6 +24,7 @@
  */
 
 import { RULE_REGISTRY } from '../registry/rules';
+import type { ComplianceRuleSet } from '../registry/param-schemas';
 import type { RuleSpec } from '../registry/types';
 
 /** The five categories this projection can express. `STRUCTURE` is shape-only. */
@@ -66,3 +67,27 @@ export const V8_RULE_METADATA: Record<string, V8RuleMeta> = Object.freeze(
             }]),
     ),
 );
+
+/**
+ * Rules active for display (idle rule lists and Bucket C "Passed") given the
+ * governing compliance rule set (flag #59).
+ *
+ * - Without a resolved set: falls back to non-opt-in rules so callers without
+ *   org context never show unconfigured country rules as checked/passed.
+ * - With a resolved set: includes every opt-in rule enabled by the set (e.g.
+ *   VN overtime cap / weekly rest, HK 468, BCEC v2 weekend cap / notice /
+ *   consecutive days) and omits any non-opt-in rule explicitly disabled by the
+ *   set (e.g. BCEC v2 disabling V8_STREAK_LIMIT). For ICC Sydney this matches
+ *   the exact non-opt-in list.
+ */
+export function activeV8RuleMetadata(ruleSet?: ComplianceRuleSet | null): V8RuleMeta[] {
+    const all = Object.values(V8_RULE_METADATA);
+    if (!ruleSet) {
+        return all.filter(r => !r.optIn);
+    }
+    return all.filter(r => {
+        const entry = ruleSet.rules[r.id];
+        if (r.optIn) return entry?.enabled === true;
+        return entry?.enabled !== false;
+    });
+}

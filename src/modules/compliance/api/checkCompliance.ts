@@ -21,6 +21,7 @@ import {
     buildBidInput,
     buildSkeletonInput,
     buildSwapInputs,
+    computeComplianceHistoryRange,
     fetchComplianceAvailability,
     fetchComplianceRuleSet,
     fetchEmployeeShiftsV2,
@@ -916,14 +917,15 @@ async function runClientEngine(
                 changeB.gains[0]?.shiftDate ??
                 changeA.gains[0]?.shiftDate ??
                 '';
+            const range = computeComplianceHistoryRange(centerDate, windowDays, configs.v8.extended);
 
             const [rosterA, rosterB, ctxA, ctxB] = await Promise.all([
                 changeA.prefetched?.existingShifts
                     ? Promise.resolve(changeA.prefetched.existingShifts)
-                    : fetchEmployeeShiftsV2(changeA.employeeId, centerDate, windowDays),
+                    : fetchEmployeeShiftsV2(changeA.employeeId, centerDate, windowDays, null, range),
                 changeB.prefetched?.existingShifts
                     ? Promise.resolve(changeB.prefetched.existingShifts)
-                    : fetchEmployeeShiftsV2(changeB.employeeId, centerDate, windowDays),
+                    : fetchEmployeeShiftsV2(changeB.employeeId, centerDate, windowDays, null, range),
                 changeA.prefetched?.employeeContext
                     ? Promise.resolve(changeA.prefetched.employeeContext)
                     : fetchV8EmployeeContext(changeA.employeeId),
@@ -980,10 +982,11 @@ async function runClientEngine(
         }
         const windowDays = request.historyWindowDays ?? policy.historyWindowDays ?? 28;
         const centerDate = change.gains[0]?.shiftDate ?? '';
+        const range = computeComplianceHistoryRange(centerDate, windowDays, configs.v8.extended);
         const [ctx, history] = await Promise.all([
             needsCtx ? fetchV8EmployeeContext(change.employeeId) : Promise.resolve(change.prefetched?.employeeContext),
             needsHistory
-                ? fetchEmployeeShiftsV2(change.employeeId, centerDate, windowDays, request.excludeShiftId ?? null)
+                ? fetchEmployeeShiftsV2(change.employeeId, centerDate, windowDays, request.excludeShiftId ?? null, range)
                 : Promise.resolve(change.prefetched?.existingShifts ?? []),
         ]);
         return runSwapEngineSync({
@@ -1029,7 +1032,13 @@ async function runClientEngine(
                 change.prefetched?.existingShifts
                     ? Promise.resolve(change.prefetched.existingShifts)
                     : change.employeeId
-                        ? fetchEmployeeShiftsV2(change.employeeId, centerDate, windowDays, excludeId)
+                        ? fetchEmployeeShiftsV2(
+                            change.employeeId,
+                            centerDate,
+                            windowDays,
+                            excludeId,
+                            computeComplianceHistoryRange(centerDate, windowDays, configs.v8.extended),
+                        )
                         : Promise.resolve([]),
                 change.prefetched?.availabilityData
                     ? Promise.resolve(change.prefetched.availabilityData)

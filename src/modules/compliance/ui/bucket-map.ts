@@ -10,7 +10,8 @@
  */
 
 import type { V8Hit } from '@/modules/compliance/v8';
-import { V8_RULE_METADATA } from '@/modules/compliance/v8/metadata';
+import { V8_RULE_METADATA, activeV8RuleMetadata } from '@/modules/compliance/v8/metadata';
+import type { ComplianceRuleSet } from '@/modules/compliance/registry';
 
 export interface BucketMap {
     A: V8Hit[];    // blockers
@@ -46,7 +47,7 @@ const SYSTEM_CATEGORIES = new Set(['SKILL']);
  */
 export const UI_VALIDATED_RULES = new Set<string>([]);
 
-export function classifyBuckets(hits: V8Hit[]): BucketMap {
+export function classifyBuckets(hits: V8Hit[], ruleSet?: ComplianceRuleSet | null): BucketMap {
     const A: V8Hit[] = [];
     const B: V8Hit[] = [];
     const D: V8Hit[] = [];
@@ -66,8 +67,8 @@ export function classifyBuckets(hits: V8Hit[]): BucketMap {
         }
     }
 
-    const C: PassedRule[] = Object.values(V8_RULE_METADATA)
-        .filter(meta => !meta.optIn && !hitRuleIds.has(meta.id.toUpperCase()) && !UI_VALIDATED_RULES.has(meta.id))
+    const C: PassedRule[] = activeV8RuleMetadata(ruleSet)
+        .filter(meta => !hitRuleIds.has(meta.id.toUpperCase()) && !UI_VALIDATED_RULES.has(meta.id))
         .map(meta => ({
             rule_id:     meta.id,
             description: meta.description,

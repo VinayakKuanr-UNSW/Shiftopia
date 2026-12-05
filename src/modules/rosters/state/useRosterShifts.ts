@@ -28,6 +28,7 @@ import { shiftsCommands } from '../api/shifts.commands';
 import { applyShiftOp } from '../api/shifts.api';
 import { mapShiftOpResultToUx, type ShiftOp, type ShiftOpResult } from '../domain/shift-ops.contract';
 import type { Shift } from '../domain/shift.entity';
+import { venueZone } from '@/modules/core/lib/venue';
 import { shiftKeys, rosterKeys, type ShiftFilters } from '../api/queryKeys';
 
 /**
@@ -404,7 +405,7 @@ function buildOptimisticShift(
     paid_break_minutes: paid,
     unpaid_break_minutes: unpaid,
     break_minutes: paid + unpaid,
-    timezone: data.timezone || 'Australia/Sydney',
+    timezone: data.timezone || venueZone(data.organization_id),
     subgroup_id: data.subgroup_id ?? null,
     group_type: data.group_type ?? null,
     sub_group_name: data.sub_group_name ?? null,

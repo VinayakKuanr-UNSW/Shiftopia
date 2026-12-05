@@ -1094,7 +1094,7 @@ export type Database = {
           id: string
           is_active: boolean | null
           name: string
-          organization_id: string | null
+          organization_id: string
           sub_department_id: string | null
           updated_at: string | null
         }
@@ -1109,7 +1109,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           name: string
-          organization_id?: string | null
+          organization_id: string
           sub_department_id?: string | null
           updated_at?: string | null
         }
@@ -1123,7 +1123,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           name?: string
-          organization_id?: string | null
+          organization_id?: string
           sub_department_id?: string | null
           updated_at?: string | null
         }
@@ -1852,6 +1852,7 @@ export type Database = {
           id: string
           is_active: boolean
           is_seeded: boolean
+          organization_id: string
           shifts: NonNullable<Json>
           source_event_ids: string[]
           superseded_by: string | null
@@ -1866,6 +1867,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_seeded?: boolean
+          organization_id: string
           shifts: NonNullable<Json>
           source_event_ids?: string[]
           superseded_by?: string | null
@@ -1879,6 +1881,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_seeded?: boolean
+          organization_id?: string
           shifts?: NonNullable<Json>
           source_event_ids?: string[]
           superseded_by?: string | null
@@ -1886,6 +1889,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "demand_templates_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "demand_templates_superseded_by_fkey"
             columns: ["superseded_by"]
@@ -3414,6 +3424,7 @@ export type Database = {
           id: string
           locked_at: string | null
           locked_by: string | null
+          organization_id: string
           period_end_date: string
           period_start_date: string
           status: string
@@ -3425,6 +3436,7 @@ export type Database = {
           id?: string
           locked_at?: string | null
           locked_by?: string | null
+          organization_id: string
           period_end_date: string
           period_start_date: string
           status?: string
@@ -3435,11 +3447,20 @@ export type Database = {
           id?: string
           locked_at?: string | null
           locked_by?: string | null
+          organization_id?: string
           period_end_date?: string
           period_start_date?: string
           status?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "pay_periods_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       pay_rate_card_loadings: {
         Row: {
@@ -3667,7 +3688,6 @@ export type Database = {
           middle_name: string | null
           phone: string | null
           preferences: Json | null
-          rest_gap_agreement_8h: boolean
           status: string | null
           termination_date: string | null
           updated_at: string | null
@@ -3702,7 +3722,6 @@ export type Database = {
           middle_name?: string | null
           phone?: string | null
           preferences?: Json | null
-          rest_gap_agreement_8h?: boolean
           status?: string | null
           termination_date?: string | null
           updated_at?: string | null
@@ -3736,7 +3755,6 @@ export type Database = {
           middle_name?: string | null
           phone?: string | null
           preferences?: Json | null
-          rest_gap_agreement_8h?: boolean
           status?: string | null
           termination_date?: string | null
           updated_at?: string | null
@@ -5243,6 +5261,7 @@ export type Database = {
           id: string
           last_modified_at: string | null
           last_modified_by: string | null
+          organization_id: string
         }
         ComputedFields: never
         Insert: {
@@ -5252,6 +5271,7 @@ export type Database = {
           id?: string
           last_modified_at?: string | null
           last_modified_by?: string | null
+          organization_id: string
         }
         Update: {
           config_key?: string
@@ -5260,8 +5280,17 @@ export type Database = {
           id?: string
           last_modified_at?: string | null
           last_modified_by?: string | null
+          organization_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "system_config_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       template_groups: {
         Row: {
@@ -6246,6 +6275,7 @@ export type Database = {
           description: string | null
           id: string
           is_active: boolean | null
+          organization_id: string
           rule_name: string
           rule_value: NonNullable<Json>
         }
@@ -6255,6 +6285,7 @@ export type Database = {
           description?: string | null
           id?: string
           is_active?: boolean | null
+          organization_id: string
           rule_name: string
           rule_value?: NonNullable<Json>
         }
@@ -6263,10 +6294,19 @@ export type Database = {
           description?: string | null
           id?: string
           is_active?: boolean | null
+          organization_id?: string
           rule_name?: string
           rule_value?: NonNullable<Json>
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "work_rules_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
@@ -6938,6 +6978,7 @@ export type Database = {
         Returns: boolean
       }
       can_read_rate_card: { Args: { p_card_id: string }; Returns: boolean }
+      can_read_template: { Args: { p_template_id: string }; Returns: boolean }
       can_view_contract: { Args: { p_contract_id: string }; Returns: boolean }
       can_view_employee_schedule: {
         Args: { p_employee_id: string }
@@ -7720,8 +7761,16 @@ export type Database = {
       has_shift_started: { Args: { p_shift_id: string }; Returns: boolean }
       holds_action: { Args: { p_action: string }; Returns: boolean }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_broadcast_org_admin: {
+        Args: { p_broadcast_id: string }
+        Returns: boolean
+      }
       is_broadcast_system_manager: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_employee_org_admin: {
+        Args: { p_employee_id: string }
         Returns: boolean
       }
       is_first_aid_duty: {

@@ -1,7 +1,6 @@
 import { supabase } from '@/platform/supabase/client';
 import { fromZonedTime } from 'date-fns-tz';
-
-const ICC_TIMEZONE = 'Australia/Sydney';
+import { venueZone } from '@/modules/core/lib/venue';
 
 export interface EventSummary {
     event_id: string;
@@ -25,9 +24,9 @@ interface EventRowWithFunctions {
 }
 
 export const venueopsEventsQueries = {
-    async fetchEventsForDate(date: string): Promise<EventSummary[]> {
-        const dayStart = fromZonedTime(`${date}T00:00:00`, ICC_TIMEZONE).toISOString();
-        const dayEnd   = fromZonedTime(`${date}T23:59:59.999`, ICC_TIMEZONE).toISOString();
+    async fetchEventsForDate(date: string, timezone: string = venueZone()): Promise<EventSummary[]> {
+        const dayStart = fromZonedTime(`${date}T00:00:00`, timezone).toISOString();
+        const dayEnd   = fromZonedTime(`${date}T23:59:59.999`, timezone).toISOString();
         const { data, error } = await supabase
             .from('venueops_events')
             .select(`

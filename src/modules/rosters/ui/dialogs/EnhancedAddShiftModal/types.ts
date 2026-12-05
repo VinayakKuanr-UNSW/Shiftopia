@@ -4,6 +4,7 @@ import * as z from 'zod';
 import type { UseCompliancePanelReturn } from '@/modules/compliance/ui';
 import type { ShapeResult, ShapeHit } from '@/modules/compliance';
 import type { RosterGroupStructure } from '@/modules/rosters/model/roster.types';
+import { venueZone } from '@/modules/core/lib/venue';
 
 /* ============================================================
    FORM SCHEMA
@@ -35,7 +36,7 @@ export const formSchema = z.object({
      * Supports multiple dispersed breaks across long or overnight shifts.
      */
     unpaid_breaks: z.array(scheduledBreakSchema).optional(),
-    timezone: z.string().default('Australia/Sydney'),
+    timezone: z.string().default(() => venueZone()),
     assigned_employee_id: z.string().optional().nullable(),
     required_skills: z.array(z.string()).optional(),
     required_licenses: z.array(z.string()).optional(),
