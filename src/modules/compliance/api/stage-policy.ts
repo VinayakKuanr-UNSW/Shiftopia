@@ -20,6 +20,10 @@ export interface StagePolicyEntry {
     historyWindowDays?: number;
     /** Synthesiser runs both shape and V8 skeleton and merges the findings. */
     includeV8Skeleton?: boolean;
+    /** Completion stage evaluates both shape and V8 labour rules on actual worked times. */
+    includeShape?: boolean;
+    /** When set, every reported hit is downgraded to this tier and never blocks (D3). */
+    downgradeTo?: RuleTier;
 }
 
 export const STAGE_POLICY: Readonly<Record<Stage, StagePolicyEntry>> = Object.freeze({
@@ -110,6 +114,16 @@ export const STAGE_POLICY: Readonly<Record<Stage, StagePolicyEntry>> = Object.fr
         operationType: 'ASSIGN',
         includeV8Skeleton: true,
     },
+
+    // Post-shift completion / timesheet review (actual worked hours, all rules, never blocks — Q5 / D3)
+    completion: {
+        engine: 'v8',
+        v8Stage: 'PUBLISH',
+        operationType: 'ASSIGN',
+        historyWindowDays: 35,
+        includeShape: true,
+        downgradeTo: 'WARNING',
+    },
 });
 
 // =============================================================================
@@ -121,18 +135,20 @@ export const STAGE_POLICY: Readonly<Record<Stage, StagePolicyEntry>> = Object.fr
  * `create_assigned` and `publish` are the app's server-engine stages above;
  * `bid_place` is `sm_place_bid`, `commit` is `trg_shift_eba_compliance`.
  */
-export type DatabaseStage = 'create_assigned' | 'publish' | 'bid_place' | 'commit';
+export type DatabaseStage = 'create_assigned' | 'publish' | 'bid_place' | 'commit' | 'completion';
 
 export interface DatabaseStagePolicyEntry {
     /** `'all'`: every rule the engine evaluates; otherwise only these rule ids. */
     rules: 'all' | readonly string[];
     /** The tiers the stage reports. */
     tiers: readonly RuleTier[];
+    /** When set, every hit is reported at this tier and never blocks (D3). */
+    downgrade_to?: RuleTier;
 }
 
 /**
- * Mirror of `internal.compliance_stage_policy` (migration
- * 20261204170000_compliance_front_door.sql), compared entry by entry by
+ * Mirror of `internal.compliance_stage_policy` (latest migration
+ * `20261205180000_compliance_completion_stage.sql`), compared entry by entry by
  * `database-stage-policy-parity.test.ts`.
  */
 export const DATABASE_STAGE_POLICY: Readonly<Record<DatabaseStage, DatabaseStagePolicyEntry>> = Object.freeze({
@@ -145,4 +161,6 @@ export const DATABASE_STAGE_POLICY: Readonly<Record<DatabaseStage, DatabaseStage
         tiers: ['BLOCKING'],
     },
     commit: { rules: 'all', tiers: ['BLOCKING'] },
+    // Post-shift actuals review: every rule runs, every hit is reported as WARNING (D3).
+    completion: { rules: 'all', tiers: ['BLOCKING', 'WARNING'], downgrade_to: 'WARNING' },
 });

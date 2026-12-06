@@ -4,6 +4,7 @@
 
 export {
     clearEmployeeContextCache,
+    computeComplianceHistoryRange,
     fetchV8EmployeeContext,
     fetchEmployeeShiftsV2,
 } from './employee-context';

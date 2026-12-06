@@ -1,9 +1,9 @@
 /**
- * Settings → Compliance: the rule sets that decide this organisation's
- * compliance, by layer. Statute (the law where the organisation is) and
- * Agreement (its industrial instrument) are read-only here; the organisation's
- * Administrator authors the Policy layer as a draft and publishes it with the
- * date it takes effect. Stricter wins across the layers.
+ * Compliance Studio — Rule Sets & Policy: the rule sets that decide the
+ * selected organisation's compliance, by layer. Statute (the law where the
+ * organisation is) and Agreement (its industrial instrument) are read-only
+ * here; the organisation's Administrator authors the Policy layer as a draft
+ * and publishes it with the date it takes effect. Stricter wins across layers.
  */
 import React from 'react';
 import { Plus } from 'lucide-react';
@@ -59,9 +59,16 @@ const NoSets: React.FC<{ text: string }> = ({ text }) => (
     <p className="rounded-2xl bg-card border border-border/80 shadow-xs p-5 text-[13px] text-muted-foreground">{text}</p>
 );
 
-export const ComplianceRuleSetsSettings: React.FC = () => {
+export interface ComplianceRuleSetsSettingsProps {
+    /** Override the active organisation ID (e.g. from the Compliance Studio scope filter). */
+    organizationId?: string | null;
+}
+
+export const ComplianceRuleSetsSettings: React.FC<ComplianceRuleSetsSettingsProps> = ({
+    organizationId,
+}) => {
     const { data, isLoading, error, createDraft, upsertRule, removeRule, discardDraft, publishDraft } =
-        useComplianceRuleSets();
+        useComplianceRuleSets(organizationId);
 
     if (isLoading) return <PageState state="loading" title="Loading compliance rules" />;
     if (error || !data) {

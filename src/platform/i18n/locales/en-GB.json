@@ -29,7 +29,7 @@
     "leave_approvals": "Leave Approvals",
     "grid": "Grid",
     "gross_pay": "Gross Pay",
-    "compliance_rejections": "Compliance Rejections"
+    "compliance_studio": "Compliance Studio"
   },
   "settings": {
     "title": "My Settings",
@@ -40,7 +40,6 @@
     "billing": "Billing & Plans",
     "integrations": "Integrations",
     "groups": "Groups",
-    "compliance": "Compliance",
     "pay_rates": "Pay Rates",
     "language": "Language",
     "language_description": "Default display language.",

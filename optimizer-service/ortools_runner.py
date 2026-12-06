@@ -249,6 +249,11 @@ class EmployeeReq(BaseModel):
     # could push an employee past the critical band before any assignment
     # (audit F-07). None = older client; the solver falls back.
     initial_effective_minutes: Optional[float] = None
+    # Dates in the horizon an `overtime` / `work_on_rest_day` consent covers
+    # (public.compliance_consents, resolved by the controller). D5: without a
+    # consent on a date, the solver plans no overtime on it.
+    overtime_consent_dates: list[str] = Field(default_factory=list)
+    rest_day_consent_dates: list[str] = Field(default_factory=list)
 
 
 class PricingPolicyReq(BaseModel):
@@ -265,6 +270,27 @@ class PricingPolicyReq(BaseModel):
     overtime_first_hours: float = Field(3.0, ge=0, le=12)
     overtime_first_multiplier: float = Field(1.5, ge=1, le=5)
     overtime_after_multiplier: float = Field(2.0, ge=1, le=5)
+
+
+class OvertimeCapPolicyReq(BaseModel):
+    """V8_OVERTIME_CAP params (Vietnam Labour Code 2019 Art 107)."""
+    normal_daily_minutes: int = Field(..., gt=0, le=1440)
+    normal_weekly_minutes: int = Field(..., gt=0, le=10080)
+    max_daily_overtime_minutes: int = Field(..., ge=0, le=1440)
+    max_daily_total_minutes: int = Field(..., gt=0, le=1440)
+    max_monthly_overtime_minutes: int = Field(..., ge=0, le=44640)
+    max_annual_overtime_minutes: int = Field(..., ge=0, le=527040)
+    week_start_dow: int = Field(..., ge=0, le=6)
+    requires_consent: bool
+
+
+class WeeklyRestPolicyReq(BaseModel):
+    """V8_WEEKLY_REST params (VN Art 111; HK EO s 17)."""
+    min_rest_minutes: int = Field(..., gt=0, le=10080)
+    rolling_window: bool
+    week_start_dow: int = Field(..., ge=0, le=6)
+    continuous_contract_only: bool
+    consent_waivable: bool
 
 
 class CompliancePolicyReq(BaseModel):
@@ -309,6 +335,8 @@ class CompliancePolicyReq(BaseModel):
     enforce_split_shift_gap: bool = Field(True)
     split_shift_gap_blocking: bool = Field(False)
     enforce_ft_one_shift_per_day: bool = Field(True)
+    overtime_cap: Optional[OvertimeCapPolicyReq] = None
+    weekly_rest: Optional[WeeklyRestPolicyReq] = None
 
 
 class ConstraintsReq(BaseModel):

@@ -155,10 +155,15 @@ describe('cross-engine coverage is recorded, not assumed', () => {
         // Pinned so the list cannot grow unnoticed — shrinking it means Phase 5
         // landed, and this expectation should shrink with it.
         expect(solverCoverageGaps().map(r => r.id).sort()).toEqual([
+            'V8_CONSECUTIVE_DAYS',
+            'V8_CONTINUOUS_CONTRACT',
             'V8_MULTI_HIRE_ELIGIBILITY',
+            'V8_NIGHT_MEAL_BREAK',
             'V8_ORD_HOURS_CONTRACTED',
             'V8_ORD_HOURS_PEAK',
+            'V8_ROSTER_CHANGE_NOTICE',
             'V8_SPLIT_SHIFT',
+            'V8_WEEKEND_DAYS_CAP',
         ]);
     });
 

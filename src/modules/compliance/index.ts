@@ -7,7 +7,24 @@
 
 // ── Front Door ────────────────────────────────────────────────────────────────
 export { checkCompliance, resetComplianceSecurityRoleCache } from './api/checkCompliance';
+export { actualShiftToComplianceFacts, type ActualShiftLike } from './api/completion';
 export { STAGE_POLICY } from './api/stage-policy';
+export {
+    CONSENT_KINDS,
+    listConsents,
+    listScopedConsents,
+    listConsentScopeEmployees,
+    giveConsent,
+    recordConsent,
+    withdrawConsent,
+    evidenceUrl,
+    type ComplianceConsent,
+    type ConsentEmployeeOption,
+    type ConsentWithEmployee,
+    type ConsentScope,
+} from './api/consents.api';
+export { consentCovers } from './v8/utils/calendar';
+export type { ConsentKind, V8Consent } from './v8/types';
 export { SwapGuardError } from './v8';
 
 export type {
@@ -101,6 +118,7 @@ export type {
 // ── Context Loader & Cache Seam ───────────────────────────────────────────────
 export {
     clearEmployeeContextCache,
+    computeComplianceHistoryRange,
     loadEmployeeComplianceProfile,
     fetchComplianceRuleSet,
     getCachedComplianceRuleSet,

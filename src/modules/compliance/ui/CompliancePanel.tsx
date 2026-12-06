@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { cn } from '@/modules/core/lib/utils';
-import { V8_RULE_METADATA as RULE_METADATA } from '@/modules/compliance/v8/metadata';
+import { V8_RULE_METADATA as RULE_METADATA, activeV8RuleMetadata } from '@/modules/compliance/v8/metadata';
+import type { ComplianceRuleSet } from '@/modules/compliance/registry';
 import type { UseCompliancePanelReturn } from './useCompliancePanel';
 import type { V8Hit } from '@/modules/compliance/v8/types';
 import { UI_VALIDATED_RULES } from './bucket-map';
@@ -95,6 +96,13 @@ const DISPLAY_CODE: Record<string, string> = {
     'V8_MAX_CONSECUTIVE_DAYS':  'R09',
     'V8_QUALIFICATIONS':        'R11',
     'V8_AVAILABILITY_CONFLICT': 'AV',
+    'V8_OVERTIME_CAP':          'OT',
+    'V8_WEEKLY_REST':           'WR',
+    'V8_CONTINUOUS_CONTRACT':   'CC',
+    'V8_NIGHT_MEAL_BREAK':      'NM',
+    'V8_WEEKEND_DAYS_CAP':      'WD',
+    'V8_ROSTER_CHANGE_NOTICE':  'RN',
+    'V8_CONSECUTIVE_DAYS':      'CD',
 };
 
 
@@ -158,7 +166,7 @@ export function CompliancePanel({
             />
 
             {/* Content by state */}
-            {(status === 'idle') && <IdleRuleList />}
+            {(status === 'idle') && <IdleRuleList ruleSet={hook.ruleSet} />}
             {(status === 'running') && <RunningState />}
             {(status === 'error') && <ErrorState error={error} onRetry={run} disabled={disabled} />}
             {(status === 'results' || status === 'stale') && result && (
@@ -338,8 +346,8 @@ function StatPill({ color, label }: { color: 'red' | 'amber' | 'emerald'; label:
 // IDLE STATE — preview rule list
 // =============================================================================
 
-function IdleRuleList() {
-    const rules = Object.values(RULE_METADATA).filter(r => r.id && !UI_VALIDATED_RULES.has(r.id));
+function IdleRuleList({ ruleSet }: { ruleSet?: ComplianceRuleSet | null }) {
+    const rules = activeV8RuleMetadata(ruleSet).filter(r => r.id && !UI_VALIDATED_RULES.has(r.id));
     return (
         <div className="space-y-2">
             <p className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground/40 px-1">

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { format, isSameDay, parseISO } from 'date-fns';
 import { getTodayInTimezone } from '@/modules/core/lib/date.utils';
+import { venueZone } from '@/modules/core/lib/venue';
 import { Calendar } from 'lucide-react';
 import { CalendarView } from '@/modules/rosters/hooks/useRosterView';
 import { cn } from '@/modules/core/lib/utils';
@@ -49,7 +50,6 @@ interface MonthViewProps {
   onViewChange?: (view: CalendarView) => void;
 }
 
-const SYDNEY_TZ = 'Australia/Sydney';
 
 /** Local-field `YYYY-MM-DD`. Called once per cell per render, so not `format()`. */
 const toDateKey = (d: Date): string =>
@@ -366,7 +366,7 @@ const MonthView: React.FC<MonthViewProps> = ({
         isOpen={!!selectedShift}
         onClose={() => setSelectedShift(null)}
         shiftData={selectedShift?.data || null}
-        shiftDate={selectedShift?.date ?? getTodayInTimezone(SYDNEY_TZ)}
+        shiftDate={selectedShift?.date ?? getTodayInTimezone(venueZone())}
       />
     </div>
   );

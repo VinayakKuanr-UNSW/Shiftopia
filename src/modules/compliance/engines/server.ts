@@ -193,6 +193,10 @@ export interface ServerComplianceInput {
     organizationId?: string | null;
     /** Contract governing this shift (optional per-contract agreement scoping). */
     userContractId?: string | null;
+    /** A manager's change: turns on notice rules. The database times it by its own clock. */
+    proposedAt?: string;
+    /** The change is made in an emergency (notice rules). */
+    emergency?: boolean;
 }
 
 const UNAVAILABLE_RESULT: ServerComplianceResult = {
@@ -242,6 +246,10 @@ export async function validateCompliance(input: ServerComplianceInput): Promise<
             }
             if (isValidUuid(input.userContractId)) {
                 change.user_contract_id = input.userContractId;
+            }
+            if (input.proposedAt) {
+                change.proposed_at = input.proposedAt;
+                change.emergency = input.emergency === true;
             }
 
             const { data, error } = await (supabase as any).rpc('compliance_check', {

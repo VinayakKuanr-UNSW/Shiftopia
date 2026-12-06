@@ -4,7 +4,7 @@ import { PageState } from '@/modules/core/ui/components/PageState';
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { format, addDays, subDays } from 'date-fns';
+import { format } from 'date-fns';
 import { formatCalendarDate, formatClockTime } from '@/modules/core/lib/date.utils';
 
 import { useToast } from '@/modules/core/hooks/use-toast';
@@ -37,7 +37,7 @@ import { Badge } from '@/modules/core/ui/primitives/badge';
 import { Avatar, AvatarFallback } from '@/modules/core/ui/primitives/avatar';
 import { Separator } from '@/modules/core/ui/primitives/separator';
 import { ScrollArea } from '@/modules/core/ui/primitives/scroll-area';
-import { checkCompliance, type V8Hit } from '@/modules/compliance';
+import { checkCompliance, computeComplianceHistoryRange, fetchComplianceRuleSet, type ComplianceRuleSet, type V8Hit } from '@/modules/compliance';
 import { calculateTimeRemaining } from './utils';
 import type { BidToggle, ManagerBidShift, EmployeeBid, ToggleCounts } from './types';
 import { useManagerBidShifts } from './useOpenShifts';
@@ -93,10 +93,24 @@ export function useBidsCompliancePanel(
   const [result, setResult]   = useState<PanelResult | null>(null);
   const [error,  setError]    = useState<string | null>(null);
   const [warningsAcknowledged, setWarningsAcknowledged] = useState(false);
+  const [ruleSet, setRuleSet] = useState<ComplianceRuleSet | null>(null);
   const runningRef = useRef(false);
   // Bumped on every selection change and every run: a check whose id is no
   // longer current belongs to a previous bidder and must not write state.
   const requestIdRef = useRef(0);
+
+  // Resolve the governing rule set so idle & passed lists include enabled opt-in rules.
+  useEffect(() => {
+    if (!expandedShift?.organizationId) {
+      setRuleSet(null);
+      return;
+    }
+    let cancelled = false;
+    fetchComplianceRuleSet(expandedShift.organizationId, expandedShift.date)
+      .then((rs) => { if (!cancelled) setRuleSet(rs); })
+      .catch(() => { /* fall back to default non-opt-in list */ });
+    return () => { cancelled = true; };
+  }, [expandedShift?.organizationId, expandedShift?.date]);
 
   // Reset when selection changes
   useEffect(() => {
@@ -118,11 +132,13 @@ export function useBidsCompliancePanel(
     setWarningsAcknowledged(false);
 
     try {
-      const shiftDate = new Date(expandedShift.date);
-      const LOOKBACK_DAYS  = 30;
-      const LOOKAHEAD_DAYS = 14;
-      const startDate = format(subDays(shiftDate, LOOKBACK_DAYS),  'yyyy-MM-dd');
-      const endDate   = format(addDays(shiftDate, LOOKAHEAD_DAYS), 'yyyy-MM-dd');
+      const resolvedRuleSet = ruleSet
+        ?? (expandedShift.organizationId
+          ? await fetchComplianceRuleSet(expandedShift.organizationId, expandedShift.date).catch(() => null)
+          : null);
+      if (resolvedRuleSet && !ruleSet && !isStale()) setRuleSet(resolvedRuleSet);
+
+      const { startDate, endDate } = computeComplianceHistoryRange(expandedShift.date, 30, resolvedRuleSet, 14);
 
       // Fetch existing shifts
       const { data: existingRaw } = await supabase
@@ -294,7 +310,7 @@ export function useBidsCompliancePanel(
         } catch { /* availability check optional */ }
       }
 
-      const buckets = classifyBuckets(allHits);
+      const buckets = classifyBuckets(allHits, resolvedRuleSet);
       const summary  = getBucketSummary(buckets);
 
       if (isStale()) return;
@@ -329,6 +345,7 @@ export function useBidsCompliancePanel(
     error,
     warningsAcknowledged,
     canProceed,
+    ruleSet,
     run,
     acknowledgeWarnings: setWarningsAcknowledged,
     markStale: () => setStatus(prev => prev === 'results' ? 'stale' : prev),

@@ -248,7 +248,7 @@ describe('resolvePersonaRoute', () => {
     it('falls back to /my-roster for employer-only pages when switching to employee', () => {
         expect(resolvePersonaRoute('/templates', 'employee')).toBe('/my-roster');
         expect(resolvePersonaRoute('/labor-demand', 'employee')).toBe('/my-roster');
-        expect(resolvePersonaRoute('/compliance/rejections', 'employee')).toBe('/my-roster');
+        expect(resolvePersonaRoute('/compliance/studio', 'employee')).toBe('/my-roster');
         expect(resolvePersonaRoute('/users', 'employee')).toBe('/my-roster');
     });
 
@@ -284,7 +284,7 @@ describe('personaForPath', () => {
     it('reads the admin persona off an admin surface', () => {
         expect(personaForPath('/users')).toBe('admin');
         expect(personaForPath('/labor-demand')).toBe('admin');
-        expect(personaForPath('/compliance/rejections')).toBe('admin');
+        expect(personaForPath('/compliance/studio')).toBe('admin');
     });
 
     it('reads the employee persona off an employee surface', () => {
@@ -378,17 +378,18 @@ describe('Admin mode resolvePersonaRoute', () => {
         expect(resolvePersonaRoute('/my-roster', 'admin')).toBe('/labor-demand');
         expect(resolvePersonaRoute('/rosters', 'admin')).toBe('/labor-demand');
         expect(resolvePersonaRoute('/users', 'admin')).toBe('/users');
+        expect(resolvePersonaRoute('/rosters', 'admin', (p) => p === 'compliance')).toBe('/compliance/studio');
     });
 
     it('maps from admin routes to employer counterpart or fallback', () => {
         expect(resolvePersonaRoute('/labor-demand', 'employer')).toBe('/rosters');
         expect(resolvePersonaRoute('/users', 'employer')).toBe('/rosters');
-        expect(resolvePersonaRoute('/compliance/rejections', 'employer')).toBe('/rosters');
+        expect(resolvePersonaRoute('/compliance/studio', 'employer')).toBe('/rosters');
     });
 
     it('maps from admin routes to employee fallback', () => {
         expect(resolvePersonaRoute('/labor-demand', 'employee')).toBe('/my-roster');
         expect(resolvePersonaRoute('/users', 'employee')).toBe('/my-roster');
-        expect(resolvePersonaRoute('/compliance/rejections', 'employee')).toBe('/my-roster');
+        expect(resolvePersonaRoute('/compliance/studio', 'employee')).toBe('/my-roster');
     });
 });

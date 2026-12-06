@@ -437,7 +437,6 @@ for b in range(num_batches):
         lines.append(f"        is_active = {str(u['is_active']).lower()},")
         lines.append(f"        status = '{u['profile_status']}',")
         lines.append(f"        termination_date = {term_val},")
-        lines.append(f"        rest_gap_agreement_8h = {str(u['rest_gap']).lower()},")
         lines.append(f"        preferences = '{prefs_json}'::jsonb")
         lines.append(f"    WHERE id = '{u_id}';")
 

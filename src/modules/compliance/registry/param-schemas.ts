@@ -16,6 +16,9 @@ import type { RuleTier } from './types';
 const emptyParams = z.object({}).strict();
 const posInt = z.number().int().positive();
 const posNum = z.number().positive();
+/** 0 = Sunday … 6 = Saturday, as JavaScript's getUTCDay and Postgres's EXTRACT(dow). */
+const dayOfWeek = z.number().int().min(0).max(6);
+const minuteOfDay = z.number().int().min(0).max(1439);
 
 export const RULE_PARAM_SCHEMAS = {
     // ── Layer 1: SHAPE (15 rules) ───────────────────────────────────────────
@@ -133,6 +136,59 @@ export const RULE_PARAM_SCHEMAS = {
     FT_ONE_SHIFT_PER_DAY: z.object({
         max_shifts: posInt,
     }).strict(),
+
+    // ── Phase 4 kinds (law sources: compliance-phase-4-law-sources.md) ──────
+    V8_OVERTIME_CAP: z.object({
+        normal_daily_minutes: posInt,
+        normal_weekly_minutes: posInt,
+        max_daily_overtime_minutes: posInt,
+        max_daily_total_minutes: posInt,
+        max_monthly_overtime_minutes: posInt,
+        max_annual_overtime_minutes: posInt,
+        week_start_dow: dayOfWeek,
+        requires_consent: z.boolean(),
+    }).strict(),
+    V8_WEEKLY_REST: z.object({
+        min_rest_minutes: posInt,
+        rolling_window: z.boolean(),
+        week_start_dow: dayOfWeek,
+        continuous_contract_only: z.boolean(),
+        consent_waivable: z.boolean(),
+    }).strict(),
+    V8_CONTINUOUS_CONTRACT: z.object({
+        weekly_minutes: posInt,
+        four_week_minutes: posInt,
+        week_start_dow: dayOfWeek,
+    }).strict(),
+    V8_NIGHT_MEAL_BREAK: z.object({
+        threshold_minutes: posInt,
+        min_minutes: posInt,
+        night_start_minute: minuteOfDay,
+        night_end_minute: minuteOfDay,
+        night_share_percent: z.number().int().min(1).max(100),
+    }).strict(),
+    V8_WEEKEND_DAYS_CAP: z.object({
+        max_days: posInt,
+        period_start_month: z.number().int().min(1).max(12),
+        period_start_day: z.number().int().min(1).max(28),
+        consent_waivable: z.boolean(),
+    }).strict(),
+    V8_ROSTER_CHANGE_NOTICE: z.object({
+        permanent_minutes: posInt,
+        flexible_minutes: posInt,
+        casual_minutes: posInt,
+        emergency_minutes: posInt,
+    }).strict(),
+    V8_CONSECUTIVE_DAYS: z.object({
+        week_start_dow: dayOfWeek,
+        ft_week_max_days: posInt,
+        ft_agreed_max_days: posInt,
+        flexible_max_days: posInt,
+        casual_max_days: posInt,
+        extension_max_prior_minutes: posInt,
+        extension_absolute_max_days: posInt,
+        extension_max_per_year: posInt,
+    }).strict(),
 } as const;
 
 export type RegisteredRuleId = keyof typeof RULE_PARAM_SCHEMAS;
@@ -143,7 +199,13 @@ export type RuleParamsMap = {
 
 export type ComplianceRuleSetLayer = 'statute' | 'agreement' | 'policy';
 export type ComplianceDecisionLayer = 'platform' | ComplianceRuleSetLayer;
-export type StrictnessDirection = 'lower' | 'higher';
+/**
+ * `'equal'` marks an anchor, not a threshold (the day a week starts, the month a
+ * period starts): neither value is stricter, so layers must agree. A layer that
+ * names a different value is refused as weaker when it is written, and the
+ * merge raises if two published layers ever disagree.
+ */
+export type StrictnessDirection = 'lower' | 'higher' | 'equal';
 
 export interface ParamStrictnessEntry {
     readonly key: string;
@@ -278,6 +340,64 @@ export const RULE_PARAM_STRICTNESS: Readonly<Record<RegisteredRuleId, readonly P
     V8_AVAILABILITY_CONFLICT: [],
     FT_ONE_SHIFT_PER_DAY: [
         { key: 'max_shifts', stricter: 'lower' },
+    ],
+
+    // ── Phase 4 kinds ───────────────────────────────────────────────────────
+    V8_OVERTIME_CAP: [
+        // A shorter normal day or week makes more of the same hours overtime.
+        { key: 'normal_daily_minutes', stricter: 'lower' },
+        { key: 'normal_weekly_minutes', stricter: 'lower' },
+        { key: 'max_daily_overtime_minutes', stricter: 'lower' },
+        { key: 'max_daily_total_minutes', stricter: 'lower' },
+        { key: 'max_monthly_overtime_minutes', stricter: 'lower' },
+        { key: 'max_annual_overtime_minutes', stricter: 'lower' },
+        { key: 'week_start_dow', stricter: 'equal' },
+        { key: 'requires_consent', stricter: 'higher' },
+    ],
+    V8_WEEKLY_REST: [
+        { key: 'min_rest_minutes', stricter: 'higher' },
+        // Every 7-day window is a superset of the calendar weeks.
+        { key: 'rolling_window', stricter: 'higher' },
+        { key: 'week_start_dow', stricter: 'equal' },
+        // Narrowing who the rule covers, or letting consent waive it, is weaker.
+        { key: 'continuous_contract_only', stricter: 'lower' },
+        { key: 'consent_waivable', stricter: 'lower' },
+    ],
+    V8_CONTINUOUS_CONTRACT: [
+        // Status thresholds define a legal status; neither direction is stricter.
+        { key: 'weekly_minutes', stricter: 'equal' },
+        { key: 'four_week_minutes', stricter: 'equal' },
+        { key: 'week_start_dow', stricter: 'equal' },
+    ],
+    V8_NIGHT_MEAL_BREAK: [
+        { key: 'threshold_minutes', stricter: 'lower' },
+        { key: 'min_minutes', stricter: 'higher' },
+        { key: 'night_start_minute', stricter: 'equal' },
+        { key: 'night_end_minute', stricter: 'equal' },
+        // A lower share makes more shifts count as night work.
+        { key: 'night_share_percent', stricter: 'lower' },
+    ],
+    V8_WEEKEND_DAYS_CAP: [
+        { key: 'max_days', stricter: 'lower' },
+        { key: 'period_start_month', stricter: 'equal' },
+        { key: 'period_start_day', stricter: 'equal' },
+        { key: 'consent_waivable', stricter: 'lower' },
+    ],
+    V8_ROSTER_CHANGE_NOTICE: [
+        { key: 'permanent_minutes', stricter: 'higher' },
+        { key: 'flexible_minutes', stricter: 'higher' },
+        { key: 'casual_minutes', stricter: 'higher' },
+        { key: 'emergency_minutes', stricter: 'higher' },
+    ],
+    V8_CONSECUTIVE_DAYS: [
+        { key: 'week_start_dow', stricter: 'equal' },
+        { key: 'ft_week_max_days', stricter: 'lower' },
+        { key: 'ft_agreed_max_days', stricter: 'lower' },
+        { key: 'flexible_max_days', stricter: 'lower' },
+        { key: 'casual_max_days', stricter: 'lower' },
+        { key: 'extension_max_prior_minutes', stricter: 'lower' },
+        { key: 'extension_absolute_max_days', stricter: 'lower' },
+        { key: 'extension_max_per_year', stricter: 'lower' },
     ],
 });
 

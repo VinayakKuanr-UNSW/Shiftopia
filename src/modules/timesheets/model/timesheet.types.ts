@@ -1,4 +1,4 @@
-import type { ScheduledBreakItem } from '@/modules/compliance';
+import type { ScheduledBreakItem, VerdictHit } from '@/modules/compliance';
 import type { TimesheetBreakItem } from '@/modules/rosters/domain/shift.entity';
 
 /**
@@ -122,6 +122,8 @@ export interface TimesheetRow {
     employmentType?: string | null;
     /** Role name (lowercased) includes 'security' — selects the Security Sch 3 pay tiers. */
     isSecurityRole?: boolean;
+    /** Post-shift completion compliance warnings (stage 'completion', never blocking — Q5 / D3). */
+    completionWarnings?: VerdictHit[];
 }
 
 

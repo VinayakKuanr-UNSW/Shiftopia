@@ -24,7 +24,7 @@ import { formatInTimezone } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
 import { cn } from '@/modules/core/lib/utils';
 import { supabase } from '@/platform/supabase/client';
-import { getScenarioWindow, type CheckRequest, type ShiftFacts } from '@/modules/compliance';
+import { computeComplianceHistoryRange, fetchComplianceRuleSet, type CheckRequest, type ShiftFacts } from '@/modules/compliance';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from '@/modules/core/ui/primitives/drawer';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
@@ -335,8 +335,11 @@ export function ManagerComplianceApprovalModal({
 
         if (!requesterShiftData) throw new Error('Requester shift not found.');
 
-        // 2. Fetch rosters ±28 days around the requester's shift date
-        const { start: startDate, end: endDate } = getScenarioWindow(requesterShiftData.shift_date);
+        // 2. Fetch rosters ±28 days (widened automatically for year-long Phase 4 rules)
+        const ruleSet = requesterShiftData.organization_id
+            ? await fetchComplianceRuleSet(requesterShiftData.organization_id, requesterShiftData.shift_date).catch(() => null)
+            : null;
+        const { startDate, endDate } = computeComplianceHistoryRange(requesterShiftData.shift_date, 28, ruleSet);
 
         const fetchRoster = async (employeeId: string): Promise<RosterShiftInput[]> => {
             const { data, error } = await supabase

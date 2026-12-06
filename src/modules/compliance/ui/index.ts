@@ -23,5 +23,6 @@ export type {
     BucketSummary,
 } from './bucket-map';
 
-export { default as RejectionsPage } from './pages/RejectionsPage';
+export { default as ComplianceStudioPage } from './pages/ComplianceStudioPage';
 export { ComplianceRuleSetsSettings } from './settings/ComplianceRuleSetsSettings';
+export { EmployeeMyConsentsSection, ComplianceTeamConsentsView } from './consents/ComplianceConsentsSection';

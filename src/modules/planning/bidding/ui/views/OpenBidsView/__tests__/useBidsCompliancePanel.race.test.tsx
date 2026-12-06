@@ -17,7 +17,9 @@ vi.mock('@/platform/supabase/client', () => {
     builder.then = (resolve: (r: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve);
     return { supabase: { from: () => builder, rpc: () => Promise.resolve({ data: [], error: null }) } };
 });
-vi.mock('@/modules/compliance', () => ({
+vi.mock('@/modules/compliance', async (importOriginal) => ({
+    computeComplianceHistoryRange: (await importOriginal<typeof import('@/modules/compliance')>()).computeComplianceHistoryRange,
+    fetchComplianceRuleSet: vi.fn(async () => null),
     checkCompliance: vi.fn(async (req: { changes: Array<{ employeeId: string }>; engineOverride?: string }) => {
         const employeeId = req.changes[0]?.employeeId ?? '';
         if (employeeId === 'emp-A' && !req.engineOverride) await gate.promise;

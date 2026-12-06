@@ -41,6 +41,7 @@ import {
   type ShapeEmploymentTarget,
 } from '@/modules/compliance';
 import { fetchOrganizationJurisdiction } from '@/modules/core/lib/organizationJurisdiction';
+import { venueZone } from '@/modules/core/lib/venue';
 
 const logger = createModuleLogger('shiftSynthesizer.orchestrator');
 
@@ -314,7 +315,7 @@ function expandToCreatePayloads(
       sub_department_id: shift.subDepartmentId,
       role_id: shift.roleId,
       organization_id: organizationId,
-      timezone: params.timezone ?? 'Australia/Sydney',
+      timezone: params.timezone ?? venueZone(organizationId),
       creation_source: 'synthesizer',
       // A lawful break, placed by the synthesiser — see skeletonBreaks. The
       // manager can move it; there is no exemption to write one without.
@@ -425,6 +426,7 @@ async function mapRowsToTensors(rows: DemandTensorInsertRow[]): Promise<DemandTe
  */
 async function runTemplateBuilderForEvents(
   demandTensorRows: DemandTensorInsertRow[],
+  organizationId: string,
 ): Promise<void> {
   // Collect unique non-null event_ids from this run's tensor rows.
   const eventIds = [
@@ -459,7 +461,7 @@ async function runTemplateBuilderForEvents(
           room_count:   deriveRoomCount(ev.venue_names ?? null),
         });
 
-        const template = await tryAutoBuildTemplate(clusterKey);
+        const template = await tryAutoBuildTemplate(clusterKey, { organizationId });
         if (template) {
           logger.info('templateBuilder: template upserted', {
             operation: 'runTemplateBuilderForEvents',
@@ -734,7 +736,7 @@ export async function synthesizeAndInsertShifts(
     tensorRows.some((r) => r.event_id != null && r.event_id !== '')
   ) {
     // Intentionally not awaited -- must not block the return value.
-    void runTemplateBuilderForEvents(tensorRows);
+    void runTemplateBuilderForEvents(tensorRows, organizationId);
   }
 
   return { createdCount, deletedCount, failed, synthesizedShifts: finalShifts };

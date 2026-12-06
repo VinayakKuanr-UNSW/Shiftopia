@@ -278,6 +278,12 @@ export interface OptimizerEmployee {
      *  first ISO week — SC-7's own unit. Supersedes the `initial_fatigue_score
      *  × 60` conversion, which overstated prior load ~2.2× (audit F-07). */
     initial_effective_minutes?: number;
+    /** Dates in the solve horizon covered by a standing `overtime` consent
+     *  (`public.compliance_consents`). D5: without a consent on a date, the
+     *  solver plans no overtime on it. */
+    overtime_consent_dates?: string[];
+    /** Dates in the solve horizon covered by a `work_on_rest_day` consent. */
+    rest_day_consent_dates?: string[];
 }
 
 export interface OptimizerStrategy {
@@ -342,6 +348,27 @@ export interface SolverPricingPolicy {
     overtime_after_multiplier: number;
 }
 
+/** V8_OVERTIME_CAP params (mirrors OvertimeCapPolicyReq in ortools_runner.py). */
+export interface SolverOvertimeCapPolicy {
+    normal_daily_minutes: number;
+    normal_weekly_minutes: number;
+    max_daily_overtime_minutes: number;
+    max_daily_total_minutes: number;
+    max_monthly_overtime_minutes: number;
+    max_annual_overtime_minutes: number;
+    week_start_dow: number;
+    requires_consent: boolean;
+}
+
+/** V8_WEEKLY_REST params (mirrors WeeklyRestPolicyReq in ortools_runner.py). */
+export interface SolverWeeklyRestPolicy {
+    min_rest_minutes: number;
+    rolling_window: boolean;
+    week_start_dow: number;
+    continuous_contract_only: boolean;
+    consent_waivable: boolean;
+}
+
 /**
  * The compliance thresholds the solver enforces (mirrors CompliancePolicyReq in
  * ortools_runner.py), each from a rule in the organization's rule set.
@@ -391,6 +418,10 @@ export interface SolverCompliancePolicy {
     enforce_split_shift_gap: boolean;
     split_shift_gap_blocking: boolean;
     enforce_ft_one_shift_per_day: boolean;
+    /** Present when the resolved rule set enables V8_OVERTIME_CAP as BLOCKING. */
+    overtime_cap?: SolverOvertimeCapPolicy | null;
+    /** Present when the resolved rule set enables V8_WEEKLY_REST as BLOCKING. */
+    weekly_rest?: SolverWeeklyRestPolicy | null;
 }
 
 export interface OptimizeRequest {

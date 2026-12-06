@@ -623,10 +623,10 @@ const AppSidebar: React.FC = () => {
       }
       if (hasPermission('compliance')) {
         adminItems.push({
-          to: '/compliance/rejections',
-          label: t('nav.compliance_rejections', 'Compliance Rejections'),
-          description: 'Audit blocked operations',
-          onMouseEnter: () => handlePrefetch('/compliance/rejections'),
+          to: '/compliance/studio',
+          label: t('nav.compliance_studio', 'Compliance Studio'),
+          description: 'Rules, policy, consents & audit',
+          onMouseEnter: () => handlePrefetch('/compliance/studio'),
         });
       }
       if (adminItems.length > 0) {

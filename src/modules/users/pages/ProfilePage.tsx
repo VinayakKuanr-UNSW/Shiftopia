@@ -25,6 +25,7 @@ import {
 } from '@/modules/users/hooks/usePerformanceMetrics';
 import { statusFor, formatMetric, METRIC_REGISTRY } from '@/modules/insights/model/metric-registry';
 import { KpiTile } from '@/modules/core/ui/components/KpiTile';
+import { EmployeeMyConsentsSection } from '@/modules/compliance/ui';
 
 // ── Motion variants ────────────────────────────────────────────────────────────
 const pageVariants: Variants = {
@@ -172,6 +173,11 @@ const ProfilePage: React.FC = () => {
 
             {/* ACTIVITY — live numbers from get_employee_quarterly_performance via usePerformanceMetrics */}
             <ProfilePerformanceSection userId={user?.id} />
+
+            {/* COMPLIANCE CONSENTS — employee self-service agreements */}
+            <motion.div variants={itemVariants} className="border-t border-border/60 pt-6">
+              <EmployeeMyConsentsSection />
+            </motion.div>
 
           </div>
         </div>

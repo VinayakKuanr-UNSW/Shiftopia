@@ -13,7 +13,15 @@ import {
 } from '@/modules/core/lib/jurisdiction-registry';
 import { shiftZone } from '@/modules/core/lib/venue';
 import { getDailyToilByDay } from '@/modules/toil/api/toil.api';
-import { isSecurityRoleName, type ScheduledBreakItem } from '@/modules/compliance';
+import {
+    actualShiftToComplianceFacts,
+    checkCompliance,
+    isSecurityRoleName,
+    type ScheduledBreakItem,
+    type ShiftFacts,
+    type VerdictHit,
+} from '@/modules/compliance';
+import { normalizeShiftRow } from '@/modules/rosters/api/shifts.queries';
 import type { TimesheetBreakItem } from '@/modules/rosters/domain/shift.entity';
 import {
     snapToQuarterHour,
@@ -156,6 +164,12 @@ export interface TimesheetShiftRow {
      * TOIL ledger, not on a row.
      */
     toilMinutes: number;
+    /**
+     * Actual worked shift facts derived through the single `normalizeShiftRow`
+     * path shared with Live Rules (feeds stage `'completion'`). `null` for
+     * unworked no-show shifts.
+     */
+    actualShiftFacts?: ShiftFacts | null;
 }
 
 export interface TimesheetFilters {
@@ -420,11 +434,21 @@ export async function getShiftsForTimesheet(
                 return Math.round((effectiveMs - scheduledEndMs) / 60000);
             })();
 
+            // Resolve actual worked facts through the exact same `normalizeShiftRow`
+            // path Live Rules consumes (Phase 4 Step 6: no third mapping copy).
+            const normalizedForCompletion = normalizeShiftRow({
+                ...shift,
+                timesheets: timesheet ?? null,
+                billables: billable ?? null,
+            });
+            const actualShiftFacts = actualShiftToComplianceFacts(normalizedForCompletion, zone);
+
             return {
                 id: shift.id,
                 shiftId: shift.id,
                 timesheetId: timesheet?.id || null,
                 billableId: billable?.id || null,
+                actualShiftFacts,
 
                 employeeId: shift.assigned_employee_id,
                 employeeName,
@@ -634,6 +658,55 @@ export class TimesheetConflictError extends Error {
         super('This timesheet was changed by someone else. Refresh and review before saving.');
         this.name = 'TimesheetConflictError';
     }
+}
+
+/**
+ * Run stage `'completion'` compliance checks (Phase 4 Step 6 — Q5 / D3) for
+ * worked timesheet rows, returning non-blocking WARNING hits keyed by shiftId.
+ *
+ * Uses the database `'completion'` stage so calendar-window rules (annual
+ * overtime, 52 weekend days, consecutive-day extensions) count actual worked
+ * hours for the past and rostered hours for the future across the full window.
+ * Never throws and never blocks approval.
+ */
+export async function checkTimesheetCompletion(
+    rows: readonly TimesheetShiftRow[],
+): Promise<Record<string, VerdictHit[]>> {
+    const out: Record<string, VerdictHit[]> = {};
+    const checkable = rows.filter(r =>
+        Boolean(r.employeeId)
+        && r.actualShiftFacts != null
+        && !r.isNoShow
+        && r.lifecycleStatus !== 'Draft'
+        && r.lifecycleStatus !== 'Cancelled'
+        && (Boolean(r.clockIn) || Boolean(r.clockOut) || r.isAdjustedManual || r.lifecycleStatus === 'Completed'),
+    );
+    if (checkable.length === 0) return out;
+
+    await Promise.all(
+        checkable.map(async (row) => {
+            try {
+                const verdict = await checkCompliance({
+                    stage: 'completion',
+                    engineOverride: 'server',
+                    organizationId: row.organizationId,
+                    changes: [{
+                        employeeId: row.employeeId!,
+                        employeeName: row.employeeName,
+                        gains: [row.actualShiftFacts!],
+                        loses: [],
+                    }],
+                });
+                if (verdict.hits.length > 0) {
+                    out[row.shiftId] = verdict.hits.map(h => ({ ...h, tier: 'WARNING' }));
+                }
+            } catch (err) {
+                console.warn(`[checkTimesheetCompletion] Failed for shift ${row.shiftId}:`, err);
+            }
+        }),
+    );
+
+    return out;
 }
 
 export async function updateTimesheetEntry(

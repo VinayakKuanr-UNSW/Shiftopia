@@ -14,18 +14,20 @@ import { ICC_SEED } from '../../registry/icc-seed';
  */
 
 const MIGRATION = '20261204170000_compliance_front_door.sql';
+const COMPLETION_MIGRATION = '20261205180000_compliance_completion_stage.sql';
 const sql = readMigrationFile(MIGRATION).replace(/--.*$/gm, '');
+const completionSql = readMigrationFile(COMPLETION_MIGRATION).replace(/--.*$/gm, '');
 
-function functionBody(signature: string): string {
-    const start = sql.indexOf(`FUNCTION ${signature}(`);
-    expect(start, `${signature} is not defined in ${MIGRATION}`).toBeGreaterThanOrEqual(0);
-    const end = sql.indexOf('$function$;', start);
-    return sql.slice(start, end);
+function functionBody(signature: string, source = sql): string {
+    const start = source.indexOf(`FUNCTION ${signature}(`);
+    expect(start, `${signature} is not defined`).toBeGreaterThanOrEqual(0);
+    const end = source.indexOf('$function$;', start);
+    return source.slice(start, end);
 }
 
 /** `WHEN '<stage>' THEN '<json>'::jsonb` lines of internal.compliance_stage_policy. */
 function sqlPolicy(): Record<string, unknown> {
-    const body = functionBody('internal.compliance_stage_policy');
+    const body = functionBody('internal.compliance_stage_policy', completionSql);
     const entries = [...body.matchAll(/WHEN '(\w+)' THEN '(\{.*\})'::jsonb/g)];
     return Object.fromEntries(entries.map(([, stage, json]) => [stage, JSON.parse(json)]));
 }
@@ -33,7 +35,14 @@ function sqlPolicy(): Record<string, unknown> {
 describe('the database stage policy', () => {
     it('equals the TS mirror, stage by stage', () => {
         const fromTs = Object.fromEntries(
-            Object.entries(DATABASE_STAGE_POLICY).map(([stage, e]) => [stage, { rules: e.rules, tiers: [...e.tiers] }]),
+            Object.entries(DATABASE_STAGE_POLICY).map(([stage, e]) => [
+                stage,
+                {
+                    rules: e.rules,
+                    tiers: [...e.tiers],
+                    ...(e.downgrade_to ? { downgrade_to: e.downgrade_to } : {}),
+                },
+            ]),
         );
         expect(sqlPolicy()).toEqual(fromTs);
     });
@@ -60,7 +69,19 @@ describe('the database stage policy', () => {
     });
 
     it('refuses a stage it does not know rather than running everything', () => {
-        expect(functionBody('internal.compliance_stage_policy')).toMatch(/IF v_policy IS NULL THEN\s*RAISE EXCEPTION/);
+        expect(functionBody('internal.compliance_stage_policy', completionSql)).toMatch(/IF v_policy IS NULL THEN\s*RAISE EXCEPTION/);
+    });
+
+    it('completion stage covers all rules and downgrades every hit to WARNING (D3)', () => {
+        expect(DATABASE_STAGE_POLICY.completion).toEqual({
+            rules: 'all',
+            tiers: ['BLOCKING', 'WARNING'],
+            downgrade_to: 'WARNING',
+        });
+        expect(STAGE_POLICY.completion.downgradeTo).toBe('WARNING');
+        const checkBody = functionBody('internal.compliance_check', completionSql);
+        expect(checkBody).toContain("v_policy ->> 'downgrade_to'");
+        expect(checkBody).toContain("'use_actuals', (p_stage = 'completion')");
     });
 });
 

@@ -1,0 +1,382 @@
+{
+  "$comment": "Country-rule parity: the answer key for the Phase 4 kinds (V8_OVERTIME_CAP, V8_WEEKLY_REST, V8_CONTINUOUS_CONTRACT, V8_NIGHT_MEAL_BREAK, V8_WEEKEND_DAYS_CAP, V8_ROSTER_CHANGE_NOTICE, V8_CONSECUTIVE_DAYS). country-parity.test.ts holds V8 to it; scripts/gen-country-parity-sql.mjs holds internal.compliance_evaluate_extended to it. rule_sets carry the parameters docs/architecture/compliance-phase-4-law-sources.md cites. A shift with repeat/step expands to `repeat` shifts `step` days apart (step defaults to 1). Shift ids are assigned by position after expansion. A consent with candidates: true is scoped to the candidate shifts. Only the seven kinds are compared.",
+  "rule_sets": {
+    "VN": {
+      "V8_OVERTIME_CAP": { "normal_daily_minutes": 480, "normal_weekly_minutes": 2880, "max_daily_overtime_minutes": 240, "max_daily_total_minutes": 720, "max_monthly_overtime_minutes": 2400, "max_annual_overtime_minutes": 12000, "week_start_dow": 1, "requires_consent": true },
+      "V8_NIGHT_MEAL_BREAK": { "threshold_minutes": 360, "min_minutes": 45, "night_start_minute": 1320, "night_end_minute": 360, "night_share_percent": 50 },
+      "V8_WEEKLY_REST": { "min_rest_minutes": 1440, "rolling_window": false, "week_start_dow": 1, "continuous_contract_only": false, "consent_waivable": false }
+    },
+    "HK": {
+      "V8_CONTINUOUS_CONTRACT": { "weekly_minutes": 1020, "four_week_minutes": 4080, "week_start_dow": 0 },
+      "V8_WEEKLY_REST": { "min_rest_minutes": 1440, "rolling_window": true, "week_start_dow": 0, "continuous_contract_only": true, "consent_waivable": true }
+    },
+    "BCEC": {
+      "V8_CONSECUTIVE_DAYS": { "week_start_dow": 1, "ft_week_max_days": 5, "ft_agreed_max_days": 10, "flexible_max_days": 10, "casual_max_days": 10, "extension_max_prior_minutes": 4800, "extension_absolute_max_days": 21, "extension_max_per_year": 6 },
+      "V8_ROSTER_CHANGE_NOTICE": { "permanent_minutes": 8640, "flexible_minutes": 2880, "casual_minutes": 120, "emergency_minutes": 1440 },
+      "V8_WEEKEND_DAYS_CAP": { "max_days": 52, "period_start_month": 7, "period_start_day": 1, "consent_waivable": true }
+    }
+  },
+  "scenarios": [
+    {
+      "name": "vn overtime: a 10h day without consent blocks",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-04", "start": "08:00", "end": "18:30", "unpaid": 30, "candidate": true } ],
+      "blocking": ["V8_OVERTIME_CAP"], "warning": []
+    },
+    {
+      "name": "vn overtime: a 10h day with an overtime consent passes",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-04", "start": "08:00", "end": "18:30", "unpaid": 30, "candidate": true } ],
+      "consents": [ { "kind": "overtime", "from": "2027-01-01", "to": "2027-01-31" } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "vn overtime: a consent withdrawn before the date blocks",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-04", "start": "08:00", "end": "18:30", "unpaid": 30, "candidate": true } ],
+      "consents": [ { "kind": "overtime", "from": "2027-01-01", "to": "2027-01-31", "withdrawn_at": "2027-01-03T10:00:00Z" } ],
+      "blocking": ["V8_OVERTIME_CAP"], "warning": []
+    },
+    {
+      "name": "vn overtime: a consent withdrawn after the date still covers it",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-04", "start": "08:00", "end": "18:30", "unpaid": 30, "candidate": true } ],
+      "consents": [ { "kind": "overtime", "from": "2027-01-01", "to": "2027-01-31", "withdrawn_at": "2027-01-05T10:00:00Z" } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "vn overtime: a consent for the shift covers it",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-04", "start": "08:00", "end": "18:30", "unpaid": 30, "candidate": true } ],
+      "consents": [ { "kind": "overtime", "candidates": true } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "vn overtime: a consent of another kind does not cover overtime",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-04", "start": "08:00", "end": "18:30", "unpaid": 30, "candidate": true } ],
+      "consents": [ { "kind": "work_on_rest_day", "from": "2027-01-01", "to": "2027-01-31" } ],
+      "blocking": ["V8_OVERTIME_CAP"], "warning": []
+    },
+    {
+      "name": "vn overtime: a 13h day exceeds the daily caps even with consent",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-04", "start": "07:00", "end": "20:30", "unpaid": 30, "candidate": true } ],
+      "consents": [ { "kind": "overtime", "from": "2027-01-01", "to": "2027-01-31" } ],
+      "blocking": ["V8_OVERTIME_CAP"], "warning": []
+    },
+    {
+      "name": "vn overtime: the 14th 3h-overtime day in January passes the monthly cap",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "07:00", "end": "18:30", "unpaid": 30, "repeat": 6 },
+        { "date": "2027-01-11", "start": "07:00", "end": "18:30", "unpaid": 30, "repeat": 6 },
+        { "date": "2027-01-18", "start": "07:00", "end": "18:30", "unpaid": 30 },
+        { "date": "2027-01-19", "start": "07:00", "end": "18:30", "unpaid": 30, "candidate": true }
+      ],
+      "consents": [ { "kind": "overtime", "from": "2027-01-01", "to": "2027-02-28" } ],
+      "blocking": ["V8_OVERTIME_CAP"], "warning": []
+    },
+    {
+      "name": "vn overtime: the same day on 1 February starts a new month",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "07:00", "end": "18:30", "unpaid": 30, "repeat": 6 },
+        { "date": "2027-01-11", "start": "07:00", "end": "18:30", "unpaid": 30, "repeat": 6 },
+        { "date": "2027-01-18", "start": "07:00", "end": "18:30", "unpaid": 30 },
+        { "date": "2027-02-01", "start": "07:00", "end": "18:30", "unpaid": 30, "candidate": true }
+      ],
+      "consents": [ { "kind": "overtime", "from": "2027-01-01", "to": "2027-02-28" } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "vn overtime: six 8h days with Sunday off are not overtime",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "16:30", "unpaid": 30, "repeat": 5 },
+        { "date": "2027-01-09", "start": "08:00", "end": "16:30", "unpaid": 30, "candidate": true }
+      ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "vn: seven 8h days from Thursday to Wednesday pass in Monday weeks",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [
+        { "date": "2027-01-07", "start": "08:00", "end": "16:30", "unpaid": 30, "repeat": 6 },
+        { "date": "2027-01-13", "start": "08:00", "end": "16:30", "unpaid": 30, "candidate": true }
+      ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "vn night: 22:00 to 06:00 with a 30-minute break blocks",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-05", "start": "22:00", "end": "06:00", "unpaid": 30, "candidate": true } ],
+      "blocking": ["V8_NIGHT_MEAL_BREAK"], "warning": []
+    },
+    {
+      "name": "vn night: 22:00 to 06:00 with a 45-minute break passes",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-05", "start": "22:00", "end": "06:00", "unpaid": 45, "candidate": true } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "vn night: 16:00 to 00:00 is mostly by day and passes",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-05", "start": "16:00", "end": "00:00", "unpaid": 30, "candidate": true } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "vn night: 02:00 to 10:00 is half at night and blocks",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-05", "start": "02:00", "end": "10:00", "unpaid": 30, "candidate": true } ],
+      "blocking": ["V8_NIGHT_MEAL_BREAK"], "warning": []
+    },
+    {
+      "name": "vn weekly rest: seven 6h days Monday to Sunday block",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "14:00", "repeat": 6 },
+        { "date": "2027-01-10", "start": "08:00", "end": "14:00", "candidate": true }
+      ],
+      "blocking": ["V8_WEEKLY_REST"], "warning": []
+    },
+    {
+      "name": "vn weekly rest: Sunday off passes",
+      "rule_set": "VN", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "14:00", "repeat": 5 },
+        { "date": "2027-01-09", "start": "08:00", "end": "14:00", "candidate": true }
+      ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "hk 468: reaching 17 hours in the week warns",
+      "rule_set": "HK", "employee": { "contract_type": "PART_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "16:00", "repeat": 2 },
+        { "date": "2027-01-06", "start": "08:00", "end": "09:00", "candidate": true }
+      ],
+      "blocking": [], "warning": ["V8_CONTINUOUS_CONTRACT"]
+    },
+    {
+      "name": "hk 468: staying under 17 hours is silent",
+      "rule_set": "HK", "employee": { "contract_type": "PART_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "16:00", "repeat": 2 },
+        { "date": "2027-01-06", "start": "08:00", "end": "08:59", "candidate": true }
+      ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "hk rest day: seven days running under a continuous contract block",
+      "rule_set": "HK", "employee": { "contract_type": "PART_TIME" },
+      "shifts": [
+        { "date": "2026-12-14", "start": "08:00", "end": "13:00", "repeat": 4 },
+        { "date": "2026-12-21", "start": "08:00", "end": "13:00", "repeat": 4 },
+        { "date": "2026-12-28", "start": "08:00", "end": "13:00", "repeat": 4 },
+        { "date": "2027-01-03", "start": "08:00", "end": "13:00", "repeat": 6 },
+        { "date": "2027-01-09", "start": "08:00", "end": "13:00", "candidate": true }
+      ],
+      "blocking": ["V8_WEEKLY_REST"], "warning": []
+    },
+    {
+      "name": "hk rest day: the employee's choice to work it passes",
+      "rule_set": "HK", "employee": { "contract_type": "PART_TIME" },
+      "shifts": [
+        { "date": "2026-12-14", "start": "08:00", "end": "13:00", "repeat": 4 },
+        { "date": "2026-12-21", "start": "08:00", "end": "13:00", "repeat": 4 },
+        { "date": "2026-12-28", "start": "08:00", "end": "13:00", "repeat": 4 },
+        { "date": "2027-01-03", "start": "08:00", "end": "13:00", "repeat": 6 },
+        { "date": "2027-01-09", "start": "08:00", "end": "13:00", "candidate": true }
+      ],
+      "consents": [ { "kind": "work_on_rest_day", "from": "2027-01-09", "to": "2027-01-09" } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "hk rest day: seven days running without a continuous contract pass",
+      "rule_set": "HK", "employee": { "contract_type": "PART_TIME" },
+      "shifts": [
+        { "date": "2027-01-03", "start": "08:00", "end": "13:00", "repeat": 6 },
+        { "date": "2027-01-09", "start": "08:00", "end": "13:00", "candidate": true }
+      ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec weekend: the 53rd weekend day from 1 July blocks",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [
+        { "date": "2026-07-04", "start": "08:00", "end": "12:00", "repeat": 26, "step": 7 },
+        { "date": "2026-07-05", "start": "08:00", "end": "12:00", "repeat": 26, "step": 7 },
+        { "date": "2027-01-02", "start": "08:00", "end": "12:00", "candidate": true }
+      ],
+      "blocking": ["V8_WEEKEND_DAYS_CAP"], "warning": []
+    },
+    {
+      "name": "bcec weekend: the 52nd weekend day passes",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [
+        { "date": "2026-07-04", "start": "08:00", "end": "12:00", "repeat": 26, "step": 7 },
+        { "date": "2026-07-05", "start": "08:00", "end": "12:00", "repeat": 25, "step": 7 },
+        { "date": "2026-12-27", "start": "08:00", "end": "12:00", "candidate": true }
+      ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec weekend: a new period starts on 1 July",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [
+        { "date": "2026-07-04", "start": "08:00", "end": "12:00", "repeat": 26, "step": 7 },
+        { "date": "2026-07-05", "start": "08:00", "end": "12:00", "repeat": 26, "step": 7 },
+        { "date": "2027-07-03", "start": "08:00", "end": "12:00", "candidate": true }
+      ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec weekend: past 52 the employee may choose to work",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [
+        { "date": "2026-07-04", "start": "08:00", "end": "12:00", "repeat": 26, "step": 7 },
+        { "date": "2026-07-05", "start": "08:00", "end": "12:00", "repeat": 26, "step": 7 },
+        { "date": "2027-01-02", "start": "08:00", "end": "12:00", "candidate": true }
+      ],
+      "consents": [ { "kind": "weekend_over_cap", "candidates": true } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec notice: a casual changed 1 hour before blocks",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [ { "date": "2027-01-12", "start": "09:00", "end": "13:00", "candidate": true } ],
+      "context": { "proposed_at": "2027-01-11T22:00:00Z", "timezone": "Australia/Brisbane" },
+      "blocking": ["V8_ROSTER_CHANGE_NOTICE"], "warning": []
+    },
+    {
+      "name": "bcec notice: a casual changed 3 hours before passes",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [ { "date": "2027-01-12", "start": "09:00", "end": "13:00", "candidate": true } ],
+      "context": { "proposed_at": "2027-01-11T20:00:00Z", "timezone": "Australia/Brisbane" },
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec notice: a full-timer changed 5 days out blocks",
+      "rule_set": "BCEC", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-12", "start": "09:00", "end": "13:00", "candidate": true } ],
+      "context": { "proposed_at": "2027-01-06T23:00:00Z", "timezone": "Australia/Brisbane" },
+      "blocking": ["V8_ROSTER_CHANGE_NOTICE"], "warning": []
+    },
+    {
+      "name": "bcec notice: an emergency needs 24 hours for a full-timer",
+      "rule_set": "BCEC", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [ { "date": "2027-01-12", "start": "09:00", "end": "13:00", "candidate": true } ],
+      "context": { "proposed_at": "2027-01-06T23:00:00Z", "timezone": "Australia/Brisbane", "emergency": true },
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec notice: a flexible part-timer changed 1 day out blocks",
+      "rule_set": "BCEC", "employee": { "contract_type": "FLEXI_PART_TIME" },
+      "shifts": [ { "date": "2027-01-12", "start": "09:00", "end": "13:00", "candidate": true } ],
+      "context": { "proposed_at": "2027-01-10T23:00:00Z", "timezone": "Australia/Brisbane" },
+      "blocking": ["V8_ROSTER_CHANGE_NOTICE"], "warning": []
+    },
+    {
+      "name": "bcec notice: the employee's agreement to short notice covers the shift",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [ { "date": "2027-01-12", "start": "09:00", "end": "13:00", "candidate": true } ],
+      "context": { "proposed_at": "2027-01-11T22:00:00Z", "timezone": "Australia/Brisbane" },
+      "consents": [ { "kind": "short_notice_change", "candidates": true } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec notice: without a proposed time nothing is checked",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [ { "date": "2027-01-12", "start": "09:00", "end": "13:00", "candidate": true } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec full-time: a sixth day in the Monday week blocks",
+      "rule_set": "BCEC", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "16:00", "repeat": 5 },
+        { "date": "2027-01-09", "start": "08:00", "end": "16:00", "candidate": true }
+      ],
+      "blocking": ["V8_CONSECUTIVE_DAYS"], "warning": []
+    },
+    {
+      "name": "bcec full-time: a sixth day by agreement passes",
+      "rule_set": "BCEC", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "16:00", "repeat": 5 },
+        { "date": "2027-01-09", "start": "08:00", "end": "16:00", "candidate": true }
+      ],
+      "consents": [ { "kind": "extra_consecutive_day", "from": "2027-01-09", "to": "2027-01-09" } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec full-time: eleven days in a row block even by agreement",
+      "rule_set": "BCEC", "employee": { "contract_type": "FULL_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "12:00", "repeat": 10 },
+        { "date": "2027-01-14", "start": "08:00", "end": "12:00", "candidate": true }
+      ],
+      "consents": [ { "kind": "extra_consecutive_day", "from": "2027-01-01", "to": "2027-01-31" } ],
+      "blocking": ["V8_CONSECUTIVE_DAYS"], "warning": []
+    },
+    {
+      "name": "bcec casual: an eleventh day without agreement blocks",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "12:00", "repeat": 10 },
+        { "date": "2027-01-14", "start": "08:00", "end": "12:00", "candidate": true }
+      ],
+      "blocking": ["V8_CONSECUTIVE_DAYS"], "warning": []
+    },
+    {
+      "name": "bcec casual: an eleventh day by agreement after 40 hours passes",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "12:00", "repeat": 10 },
+        { "date": "2027-01-14", "start": "08:00", "end": "12:00", "candidate": true }
+      ],
+      "consents": [ { "kind": "extra_consecutive_day", "from": "2027-01-14", "to": "2027-01-14" } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec casual: a second extended run in the year passes",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [
+        { "date": "2026-11-02", "start": "08:00", "end": "12:00", "repeat": 11 },
+        { "date": "2027-01-04", "start": "08:00", "end": "12:00", "repeat": 10 },
+        { "date": "2027-01-14", "start": "08:00", "end": "12:00", "candidate": true }
+      ],
+      "consents": [ { "kind": "extra_consecutive_day", "from": "2026-11-01", "to": "2027-01-31" } ],
+      "blocking": [], "warning": []
+    },
+    {
+      "name": "bcec casual: 22 days in a row block even by agreement",
+      "rule_set": "BCEC", "employee": { "contract_type": "CASUAL" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "10:00", "repeat": 21 },
+        { "date": "2027-01-25", "start": "08:00", "end": "10:00", "candidate": true }
+      ],
+      "consents": [ { "kind": "extra_consecutive_day", "from": "2027-01-01", "to": "2027-01-31" } ],
+      "blocking": ["V8_CONSECUTIVE_DAYS"], "warning": []
+    },
+    {
+      "name": "bcec flexible part-time: an eleventh day without agreement blocks",
+      "rule_set": "BCEC", "employee": { "contract_type": "FLEXI_PART_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "12:00", "repeat": 10 },
+        { "date": "2027-01-14", "start": "08:00", "end": "12:00", "candidate": true }
+      ],
+      "blocking": ["V8_CONSECUTIVE_DAYS"], "warning": []
+    },
+    {
+      "name": "bcec part-time: no consecutive-days limit",
+      "rule_set": "BCEC", "employee": { "contract_type": "PART_TIME" },
+      "shifts": [
+        { "date": "2027-01-04", "start": "08:00", "end": "12:00", "repeat": 10 },
+        { "date": "2027-01-14", "start": "08:00", "end": "12:00", "candidate": true }
+      ],
+      "blocking": [], "warning": []
+    }
+  ]
+}

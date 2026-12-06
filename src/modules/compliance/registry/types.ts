@@ -126,4 +126,11 @@ export interface RuleSpec {
      * the gap is visible in the registry rather than living in a review doc.
      */
     knownGap?: string;
+    /**
+     * Off unless the governing rule set enables it (the Phase 4 kinds: no
+     * Australian set does). A panel that cannot see the set must not list it as
+     * "will be checked" or "passed": that is the phantom-pass failure this
+     * registry exists to stop. It still shows when it fires.
+     */
+    optIn?: true;
 }
