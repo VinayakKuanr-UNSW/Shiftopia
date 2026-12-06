@@ -76,21 +76,30 @@ describe('addableRules', () => {
     });
 });
 
-const h = vi.hoisted(() => ({ data: null as OrgRuleSets | null, upsert: vi.fn() }));
+const h = vi.hoisted(() => ({ data: null as OrgRuleSets | null, upsert: vi.fn(), hookSpy: vi.fn() }));
 const mutation = (fn = vi.fn()) => ({ mutate: fn, isPending: false });
 
 vi.mock('../useComplianceRuleSets', () => ({
-    useComplianceRuleSets: () => ({
-        data: h.data, isLoading: false, error: null, organizationId: 'org',
-        createDraft: mutation(), upsertRule: mutation(h.upsert), removeRule: mutation(),
-        discardDraft: mutation(), publishDraft: mutation(),
-    }),
+    useComplianceRuleSets: (orgId?: string | null) => {
+        h.hookSpy(orgId);
+        return {
+            data: h.data, isLoading: false, error: null, organizationId: orgId ?? 'org',
+            createDraft: mutation(), upsertRule: mutation(h.upsert), removeRule: mutation(),
+            discardDraft: mutation(), publishDraft: mutation(),
+        };
+    },
 }));
 
 import { ComplianceRuleSetsSettings } from '../ComplianceRuleSetsSettings';
 
 describe('ComplianceRuleSetsSettings', () => {
-    beforeEach(() => { h.upsert.mockReset(); });
+    beforeEach(() => { h.upsert.mockReset(); h.hookSpy.mockReset(); });
+
+    it('forwards an explicit organizationId override to useComplianceRuleSets', () => {
+        h.data = parseOrgRuleSets(RAW);
+        render(<ComplianceRuleSetsSettings organizationId="org-bcec" />);
+        expect(h.hookSpy).toHaveBeenCalledWith('org-bcec');
+    });
 
     it('shows an Administrator the draft editor', () => {
         h.data = parseOrgRuleSets(RAW);

@@ -8,7 +8,7 @@
  *               delta    view-only, the contract's department
  *               epsilon  view-only, the contract's organization
  *               zeta     full, everything
- *   Admin       zeta only: Labor Demand, Compliance Rejections, Users
+ *   Admin       zeta only: Labor Demand, Compliance Studio, Users
  *
  * Access is set on CONTRACTS (2026-10-15): every contract row carries the access
  * its position gives, reaching the row's own place, and a person may hold several

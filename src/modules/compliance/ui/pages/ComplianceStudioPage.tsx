@@ -1,13 +1,19 @@
 /**
- * Compliance Rejections & V8 Rule Registry — Admin Audit Page
+ * Compliance Studio — Unified Admin Compliance Workspace (`/compliance/studio`)
  *
- * Reads the 22 V8 LABOUR compliance rules as interactive bento cards,
- * with live switching to the `public.compliance_rejections` audit feed.
+ * Consolidates live organisation compliance management into one workspace:
+ *   1. Rule Sets & Policy — DB-backed Statute, Agreement & Policy layers + Administrator Policy draft editor
+ *   2. Consents — Scoped employee consents & signed paper consent recording
+ *   3. Rejections Audit — Live `public.compliance_rejections` audit log
+ *
+ * All three tabs respect the header's selected organisation scope.
  */
 
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { RefreshCw, ShieldX, Cpu, ListFilter, FileCheck2 } from 'lucide-react';
+import { RefreshCw, Scale, ListFilter, FileCheck2 } from 'lucide-react';
+import { parseISO } from 'date-fns';
 import { supabase } from '@/platform/supabase/client';
 import { useScopeFilter } from '@/platform/auth/useScopeFilter';
 import { useIsMobile } from '@/modules/core/hooks/use-mobile';
@@ -27,14 +33,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/modules/core/ui/primitives/select';
-import { parseISO } from 'date-fns';
 import { formatInTimezone } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
-import { V8RulesTable } from '../components/V8RulesTable';
+import { ComplianceRuleSetsSettings } from '../settings/ComplianceRuleSetsSettings';
 import { ComplianceTeamConsentsView } from '../consents/ComplianceConsentsSection';
 
 type Window = '24h' | '7d' | '30d';
-type ViewMode = 'rules' | 'audit' | 'consents';
+type StudioTab = 'rules' | 'consents' | 'audit';
+
+const STUDIO_TABS: readonly StudioTab[] = ['rules', 'consents', 'audit'];
+
+function parseTab(raw: string | null): StudioTab {
+  if (raw && (STUDIO_TABS as readonly string[]).includes(raw)) {
+    return raw as StudioTab;
+  }
+  return 'rules';
+}
 
 interface Rejection {
   id: string;
@@ -49,7 +63,7 @@ interface Rejection {
   summary: string;
   details: string | null;
   affected_shifts: string[];
-  calculation: Record<string, unknown> | null;
+  calculation: unknown;
   bypassed: boolean;
 }
 
@@ -62,7 +76,7 @@ function windowToDate(w: Window): Date {
   }
 }
 
-function RejectionCard({ r }: { r: Rejection }) {
+function RejectionCard({ r, timezone }: { r: Rejection; timezone: string }) {
   return (
     <div className="border-t border-border/50 dark:border-white/10 p-5 first:border-t-0 space-y-2.5">
       <div className="flex items-center justify-between gap-3">
@@ -70,7 +84,7 @@ function RejectionCard({ r }: { r: Rejection }) {
           {r.rule_id}
         </Badge>
         <span className="font-mono text-[11px] text-muted-foreground whitespace-nowrap">
-          {formatInTimezone(parseISO(r.created_at), venueZone(), 'dd MMM yyyy, HH:mm')}
+          {formatInTimezone(parseISO(r.created_at), timezone, 'dd MMM yyyy, HH:mm')}
         </span>
       </div>
       <p className="text-[14.5px] leading-relaxed text-foreground font-normal">{r.summary}</p>
@@ -94,18 +108,33 @@ function RejectionCard({ r }: { r: Rejection }) {
   );
 }
 
-export default function RejectionsPage() {
+export default function ComplianceStudioPage() {
   const isMobile = useIsMobile();
-  const [viewMode, setViewMode] = useState<ViewMode>('rules');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = parseTab(searchParams.get('tab'));
+
   const [window, setWindow] = useState<Window>('7d');
   const [opTypeFilter, setOpTypeFilter] = useState<string>('all');
   const [bypassedOnly, setBypassedOnly] = useState(false);
   const { scope, setScope, isGammaLocked } = useScopeFilter('managerial');
 
+  const selectedOrgId = scope.org_ids[0] ?? null;
+  const displayTimezone = venueZone(selectedOrgId);
+
+  const handleTabChange = (nextTab: StudioTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextTab === 'rules') {
+      next.delete('tab');
+    } else {
+      next.set('tab', nextTab);
+    }
+    setSearchParams(next, { replace: true });
+  };
+
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['compliance-rejections', window, opTypeFilter, bypassedOnly],
     queryFn: async (): Promise<Rejection[]> => {
-      let q = (supabase as any)
+      let q = supabase
         .from('compliance_rejections')
         .select('*')
         .gte('created_at', windowToDate(window).toISOString())
@@ -115,12 +144,12 @@ export default function RejectionsPage() {
       if (opTypeFilter !== 'all') q = q.eq('operation_type', opTypeFilter);
       if (bypassedOnly) q = q.eq('bypassed', true);
 
-      const { data, error } = await q;
+      const { data: rows, error } = await q;
       if (error) throw error;
-      return (data ?? []) as Rejection[];
+      return (rows ?? []) as Rejection[];
     },
     staleTime: 30 * 1000,
-    enabled: viewMode === 'audit',
+    enabled: activeTab === 'audit',
   });
 
   const ruleCounts = useMemo(() => {
@@ -131,10 +160,9 @@ export default function RejectionsPage() {
 
   return (
     <PageLayout>
-      {/* ── Header: title + view mode toggle + filters ── */}
       <GoldStandardHeader
-        title="Compliance Engine & Rejections"
-        Icon={ShieldX}
+        title="Compliance Studio"
+        Icon={Scale}
         scope={scope}
         setScope={setScope}
         isGammaLocked={isGammaLocked}
@@ -142,18 +170,18 @@ export default function RejectionsPage() {
         functionBar={
           <ToolbarRow
             views={
-              <ToolbarSegmented<ViewMode>
-                value={viewMode}
-                onValueChange={setViewMode}
+              <ToolbarSegmented<StudioTab>
+                value={activeTab}
+                onValueChange={handleTabChange}
+                label="Compliance Studio section"
                 options={[
-                  { id: 'rules', label: 'V8 Active Rules', count: 22, icon: <Cpu className="h-3.5 w-3.5" aria-hidden="true" /> },
-                  { id: 'audit', label: 'Rejections Audit Feed', icon: <ListFilter className="h-3.5 w-3.5" aria-hidden="true" /> },
+                  { id: 'rules', label: 'Rule Sets & Policy', icon: <Scale className="h-3.5 w-3.5" aria-hidden="true" /> },
                   { id: 'consents', label: 'Consents', icon: <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" /> },
+                  { id: 'audit', label: 'Rejections Audit', icon: <ListFilter className="h-3.5 w-3.5" aria-hidden="true" /> },
                 ]}
               />
             }
-            // The audit feed's controls exist only in audit mode.
-            modes={viewMode === 'audit' ? (
+            modes={activeTab === 'audit' ? (
               <Select value={window} onValueChange={(v) => setWindow(v as Window)}>
                 <SelectTrigger aria-label="Time window" className={cn(toolbar.field, 'w-[150px] justify-between')}><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -163,7 +191,7 @@ export default function RejectionsPage() {
                 </SelectContent>
               </Select>
             ) : undefined}
-            actions={viewMode === 'audit' ? (<>
+            actions={activeTab === 'audit' ? (<>
               <Select value={opTypeFilter} onValueChange={setOpTypeFilter}>
                 <SelectTrigger aria-label="Operation" className={cn(toolbar.secondaryAction, 'w-[170px] justify-between')}><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -187,13 +215,12 @@ export default function RejectionsPage() {
         }
       />
 
-      {/* ── Glass body card: V8 Technical Table or Audit Table ── */}
       <div className="flex-1 min-h-0 overflow-hidden">
         <div className={cn('h-full overflow-auto space-y-6', page.bodyInset, surface.bodyCard)}>
-          {viewMode === 'rules' ? (
-            <V8RulesTable />
-          ) : viewMode === 'consents' ? (
-            <ComplianceTeamConsentsView organizationId={scope.org_ids[0] ?? null} />
+          {activeTab === 'rules' ? (
+            <ComplianceRuleSetsSettings organizationId={selectedOrgId} />
+          ) : activeTab === 'consents' ? (
+            <ComplianceTeamConsentsView organizationId={selectedOrgId} />
           ) : (
             <div className="space-y-6">
               <div>
@@ -203,7 +230,6 @@ export default function RejectionsPage() {
                 </p>
               </div>
 
-              {/* Top rules chips */}
               {ruleCounts.length > 0 && (
                 <div className="rounded-2xl border border-border/60 dark:border-white/10 bg-muted/20 p-5">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-3">
@@ -219,7 +245,6 @@ export default function RejectionsPage() {
                 </div>
               )}
 
-              {/* Table */}
               <div className="rounded-2xl border border-border/70 dark:border-white/10 overflow-hidden">
                 {isLoading ? (
                   <PageState
@@ -252,7 +277,7 @@ export default function RejectionsPage() {
                 ) : isMobile ? (
                   <div>
                     {(data ?? []).map(r => (
-                      <RejectionCard key={r.id} r={r} />
+                      <RejectionCard key={r.id} r={r} timezone={displayTimezone} />
                     ))}
                   </div>
                 ) : (
@@ -272,7 +297,7 @@ export default function RejectionsPage() {
                       {(data ?? []).map(r => (
                         <TableRow key={r.id}>
                           <TableCell className="font-mono whitespace-nowrap text-muted-foreground">
-                            {formatInTimezone(parseISO(r.created_at), venueZone(), 'dd MMM, HH:mm')}
+                            {formatInTimezone(parseISO(r.created_at), displayTimezone, 'dd MMM, HH:mm')}
                           </TableCell>
                           <TableCell className="font-mono font-medium">
                             {r.employee_id.slice(0, 8)}
@@ -309,5 +334,3 @@ export default function RejectionsPage() {
     </PageLayout>
   );
 }
-
-

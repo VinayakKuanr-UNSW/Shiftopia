@@ -29,7 +29,7 @@
     "leave_approvals": "Approbations de Congés",
     "grid": "Grille",
     "gross_pay": "Salaire Brut",
-    "compliance_rejections": "Refus de Conformité"
+    "compliance_studio": "Studio de Conformité"
   },
   "settings": {
     "title": "Mes Paramètres",
@@ -40,7 +40,6 @@
     "billing": "Facturation & Forfaits",
     "integrations": "Intégrations",
     "groups": "Groupes",
-    "compliance": "Conformité",
     "pay_rates": "Taux de rémunération",
     "language": "Langue",
     "language_description": "Langue d'affichage par défaut.",

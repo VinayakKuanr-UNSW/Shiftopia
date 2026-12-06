@@ -90,7 +90,7 @@ const EMPLOYER_FALLBACK_ORDER: Array<{ path: string; permission: string }> = [
 const ADMIN_FALLBACK_ORDER: Array<{ path: string; permission: string }> = [
     { path: '/labor-demand', permission: 'labor-demand' },
     { path: '/users', permission: 'users' },
-    { path: '/compliance/rejections', permission: 'compliance' },
+    { path: '/compliance/studio', permission: 'compliance' },
 ];
 
 /**
@@ -191,7 +191,7 @@ export function resolvePersonaRoute(
         if (currentPath === '/grid' || currentPath.startsWith('/grid/')) {
             return '/my-availabilities';
         }
-        // Fallback for employer-only or admin pages (/templates, /labor-demand, /compliance/rejections, /users, etc.)
+        // Fallback for employer-only or admin pages (/templates, /labor-demand, /compliance/studio, /users, etc.)
         return '/my-roster';
     }
 }
