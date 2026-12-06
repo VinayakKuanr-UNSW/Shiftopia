@@ -4,14 +4,14 @@
  * Before Step 7, `validateSwapCompliance` and the swap engine dropped
  * qualifications, employment_statuses, ordinary_hours_cycle_*, contracts,
  * salaried flags, and shift requirements (required_skills, required_licenses,
- * target_employment_type, target_requires_flexible), so V8_QUALIFICATIONS,
- * V8_QUALIFICATION_EXPIRED, V8_EMPLOYMENT_TARGET, and per-contract rules never
+ * target_employment_type, target_requires_flexible), so V8_QUALIFICATIONS
+ * (both missing and expired), V8_EMPLOYMENT_TARGET, and per-contract rules never
  * fired in app code for a trade.
  *
  * Verifies:
  *   1. Missing required skill on Party A's shift blocks Party B with V8_QUALIFICATIONS
  *      (both via `checkCompliance({ organizationId: IDS.ORG, stage: 'trade_accept' })` and `swapsApi.acceptTrade`).
- *   2. Expired qualification on Party B blocks with V8_QUALIFICATION_EXPIRED.
+ *   2. Expired qualification on Party B blocks with V8_QUALIFICATIONS (expired details).
  *   3. Employment target mismatch blocks with V8_EMPLOYMENT_TARGET.
  *   4. Per-contract salaried status propagates through swap compliance (cl 2.2).
  */
@@ -244,7 +244,7 @@ describe('Step 7 regression (M14): trading checks the same facts as assignment',
         ).rejects.toThrow(/Missing required qualifications/i);
     });
 
-    it('blocks trade_accept with V8_QUALIFICATION_EXPIRED when Party B holds an expired credential', async () => {
+    it('blocks trade_accept with V8_QUALIFICATIONS when Party B holds an expired credential', async () => {
         h.employees[IDS.EMP_B].skills = [{ skill_id: IDS.SKILL_RSA, expiration_date: '2025-01-01' }];
 
         const verdict = await checkCompliance({ organizationId: IDS.ORG,
@@ -269,7 +269,7 @@ describe('Step 7 regression (M14): trading checks the same facts as assignment',
         });
 
         expect(verdict.status).toBe('BLOCKING');
-        expect(verdict.hits.some(hit => hit.ruleId === 'V8_QUALIFICATION_EXPIRED' && hit.employeeId === IDS.EMP_B)).toBe(true);
+        expect(verdict.hits.some(hit => hit.ruleId === 'V8_QUALIFICATIONS' && hit.employeeId === IDS.EMP_B && /expired/i.test(hit.message))).toBe(true);
     });
 
     it('blocks trade_accept with V8_EMPLOYMENT_TARGET when Party B lacks a matching contract employment status', async () => {

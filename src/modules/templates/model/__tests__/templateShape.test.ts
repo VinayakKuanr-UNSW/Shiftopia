@@ -169,7 +169,7 @@ describe('the day-typed rules are scoped honestly', () => {
         const r = evaluateTemplateShiftShape(shift({
             dayOfWeek: null, endTime: '12:00', ...NO_MEAL, paidBreakDuration: 15,
         }));
-        expect(r.hits.map(h => h.rule_id)).not.toContain('SHAPE_MIN_ENGAGEMENT_PH');
+        expect(r.hits.map(h => h.rule_id)).not.toContain('SHAPE_MIN_ENGAGEMENT');
     });
 });
 
@@ -207,7 +207,8 @@ describe('template application is validated against the real dates', () => {
         const xmas = failures.find(f => f.date === '2026-12-25');
         expect(xmas).toBeDefined();
         expect(xmas!.dayType).toBe('public holiday');
-        expect(xmas!.hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT_PH');
+        expect(xmas!.hits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT');
+        expect(xmas!.hits.find(h => h.rule_id === 'SHAPE_MIN_ENGAGEMENT')?.citation).toBe('ICC EBA cl 56.2');
     });
 
     it('blocks the same shift landing on a Sunday', () => {

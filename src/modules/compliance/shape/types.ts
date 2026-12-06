@@ -33,8 +33,8 @@ import type { RuleTier } from '../registry/types';
  *     because `apply_template_to_date_range_v2` stamps shifts SERVER-side and
  *     the client never holds those rows. Validating the mould is what makes
  *     checking each casting unnecessary.
- *   - the same module again from `useApplyTemplate`, for the two rules a mould
- *     cannot answer. `SHAPE_MIN_ENGAGEMENT_PH` and the Sunday tier of
+ *   - the same module again from `useApplyTemplate`, for the day-typed rule a
+ *     mould cannot answer. The public-holiday and Sunday tiers of
  *     `SHAPE_MIN_ENGAGEMENT` need a DATE, and a template carries at most a
  *     day-of-week — so those are checked against the range being applied.
  *
@@ -91,32 +91,28 @@ type ShapeRuleId =
     | 'SHAPE_BREAK_WINDOW'
     | 'SHAPE_SPREAD_GUARDRAIL'
     | 'SHAPE_MAX_DURATION'
-    | 'SHAPE_MIN_ENGAGEMENT_PH'
     | 'SHAPE_FT_MIN_DAY'
     | 'SHAPE_MIN_ENGAGEMENT'
     | 'SHAPE_MEAL_BREAK'
     | 'SHAPE_MEAL_BREAK_CEILING'
     | 'SHAPE_MEAL_BREAK_TIMING'
-    | 'SHAPE_REST_PAUSE_INCREMENT'
-    | 'SHAPE_REST_PAUSE_1'
-    | 'SHAPE_REST_PAUSE_2'
+    | 'SHAPE_REST_PAUSES'
     | 'SHAPE_SECURITY_PAID_BREAK';
 
 /**
  * The rules that need a DATE, and therefore cannot be decided when a shift's
  * date is unknown or is about to change.
  *
- * cl 56.2 is the whole of `SHAPE_MIN_ENGAGEMENT_PH`. `SHAPE_MIN_ENGAGEMENT`
- * only becomes date-dependent through its Sunday tier — on any other day it is
- * decidable from the shift alone — but a caller cannot waive half a rule, so
- * the whole id is listed and the distinction is left to the evaluator.
+ * `SHAPE_MIN_ENGAGEMENT` becomes date-dependent through its public-holiday
+ * (cl 56.2) and Sunday tiers — on any other day it is decidable from the shift
+ * alone — but a caller cannot waive half a rule, so the whole id is listed and
+ * the distinction is left to the evaluator.
  *
  * This is the set the template AUTHORING gate is blind to, that the database
  * CHECK backstop deliberately omits, and that the day-typed trigger added on
  * 2026-08-19 exists to carry.
  */
 export const DAY_TYPED_SHAPE_RULES: readonly ShapeRuleId[] = Object.freeze([
-    'SHAPE_MIN_ENGAGEMENT_PH',
     'SHAPE_MIN_ENGAGEMENT',
 ]);
 

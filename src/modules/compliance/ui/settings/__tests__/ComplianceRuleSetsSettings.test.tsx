@@ -138,4 +138,46 @@ describe('ComplianceRuleSetsSettings', () => {
             expect.anything(),
         );
     });
+
+    it('pulls platform invariants out of Agreement into a collapsible Platform Guardrails section', async () => {
+        h.data = parseOrgRuleSets(RAW);
+        render(<ComplianceRuleSetsSettings />);
+
+        // V8_NO_OVERLAP is a platform invariant — hidden from Agreement table while Guardrails is collapsed
+        expect(screen.queryByText('V8_NO_OVERLAP')).toBeNull();
+        expect(screen.getByText('V8_STREAK_LIMIT')).toBeInTheDocument();
+
+        const toggle = screen.getByRole('button', { name: /Platform Guardrails/i });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await userEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByText('V8_NO_OVERLAP')).toBeInTheDocument();
+        expect(screen.getByText('Always Blocking')).toBeInTheDocument();
+    });
+
+    it('collapses inactive agreement rules behind a toggle and groups active rules by domain', async () => {
+        h.data = parseOrgRuleSets({
+            ...RAW,
+            agreement_sets: [set({
+                id: 'ag',
+                rules: [
+                    rule('SHAPE_MEAL_BREAK', { threshold_minutes: 300, min_minutes: 30 }),
+                    rule('V8_STREAK_LIMIT', { max_consecutive_days: 10 }),
+                    rule('V8_SPLIT_SHIFT', { max_gap_minutes: 180 }, { enabled: false }),
+                ],
+            })],
+        });
+        render(<ComplianceRuleSetsSettings />);
+
+        // Two distinct domains render group headings
+        expect(screen.getByText(/Meal Breaks & Rest Pauses \(1\)/)).toBeInTheDocument();
+        expect(screen.getByText(/Rest Gaps, Fatigue & Roster Notice \(1\)/)).toBeInTheDocument();
+
+        // Inactive rule hidden by default
+        expect(screen.queryByText('V8_SPLIT_SHIFT')).toBeNull();
+        const showBtn = screen.getByRole('button', { name: /Show 1 inactive rule/i });
+        await userEvent.click(showBtn);
+        expect(screen.getByText('V8_SPLIT_SHIFT')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Hide 1 inactive rule/i })).toBeInTheDocument();
+    });
 });

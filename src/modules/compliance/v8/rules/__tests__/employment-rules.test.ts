@@ -38,7 +38,7 @@ describe('qualificationRule', () => {
       expect(qualificationRule(ctx)).toEqual([]);
     });
 
-    it('blocks with V8_QUALIFICATION_EXPIRED when credential expires BEFORE the shift', () => {
+    it('blocks with V8_QUALIFICATIONS (reason: expired) when credential expires BEFORE the shift', () => {
       const ctx = buildContext({
         employee: {
           qualifications: [
@@ -54,8 +54,9 @@ describe('qualificationRule', () => {
       });
       const hits = qualificationRule(ctx);
       expect(hits).toHaveLength(1);
-      expect(hits[0].rule_id).toBe('V8_QUALIFICATION_EXPIRED');
+      expect(hits[0].rule_id).toBe('V8_QUALIFICATIONS');
       expect(hits[0].status).toBe('BLOCKING');
+      expect(hits[0].calculation?.reason).toBe('expired');
       expect(hits[0].calculation?.expired).toEqual(['rsa-cert']);
     });
 
@@ -91,8 +92,9 @@ describe('qualificationRule', () => {
       });
       const hits = qualificationRule(ctx);
       expect(hits).toHaveLength(2);
-      expect(hits.find(h => h.rule_id === 'V8_QUALIFICATION_EXPIRED')).toBeTruthy();
-      expect(hits.find(h => h.rule_id === 'V8_QUALIFICATIONS')).toBeTruthy();
+      expect(hits.every(h => h.rule_id === 'V8_QUALIFICATIONS')).toBe(true);
+      expect(hits.find(h => h.calculation?.reason === 'expired')).toBeTruthy();
+      expect(hits.find(h => h.calculation?.reason === 'missing')).toBeTruthy();
     });
   });
 

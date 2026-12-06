@@ -26,7 +26,7 @@ exports[`characterisation: UI compliance panel DOM dumps > ComplianceTabContent:
           "Passed"
         <div>
           <div>
-          "23"
+          "22"
           "Pending"
     <div>
       <div>
@@ -88,7 +88,7 @@ exports[`characterisation: UI compliance panel DOM dumps > ComplianceTabContent:
           "Passed"
         <div>
           <div>
-          "23"
+          "22"
           "Pending"
     <div>
       <div>
@@ -185,7 +185,7 @@ exports[`characterisation: UI compliance panel DOM dumps > DndAssignModal: rende
             "1 Blocking"
           <div>
             <div>
-            "21 Passed"
+            "20 Passed"
       <div>
         <div>
           <div>
@@ -216,7 +216,7 @@ exports[`characterisation: UI compliance panel DOM dumps > DndAssignModal: rende
               <span>
                 <span>
                   "C"
-                "21"
+                "20"
                 "Passed"
               <div>
   <div>
@@ -277,13 +277,13 @@ exports[`characterisation: UI compliance panel DOM dumps > DndAssignModal: rende
               <h3>
                 "Compliance Passed"
               <p>
-                "22 rules passed"
+                "21 rules passed"
           <button>
             "Re-run"
         <div>
           <div>
             <div>
-            "22 Passed"
+            "21 Passed"
       <div>
         <div>
           <div>
@@ -291,7 +291,7 @@ exports[`characterisation: UI compliance panel DOM dumps > DndAssignModal: rende
               <span>
                 <span>
                   "C"
-                "22"
+                "21"
                 "Passed"
               <div>
   <div>
@@ -369,7 +369,7 @@ exports[`characterisation: UI compliance panel DOM dumps > ManagerComplianceAppr
                 "1 Blocking"
               <div>
                 <div>
-                "21 Passed"
+                "20 Passed"
           <div>
             <div>
               <span>
@@ -413,7 +413,7 @@ exports[`characterisation: UI compliance panel DOM dumps > ManagerComplianceAppr
                   <span>
                     <span>
                       "C"
-                    "21"
+                    "20"
                     "Passed"
                   <div>
     <div>
@@ -484,13 +484,13 @@ exports[`characterisation: UI compliance panel DOM dumps > ManagerComplianceAppr
                   <h3>
                     "Compliance Passed"
                   <p>
-                    "22 rules passed"
+                    "21 rules passed"
               <button>
                 "Re-run"
             <div>
               <div>
                 <div>
-                "22 Passed"
+                "21 Passed"
           <div>
             <div>
               <span>
@@ -505,7 +505,7 @@ exports[`characterisation: UI compliance panel DOM dumps > ManagerComplianceAppr
                   <span>
                     <span>
                       "C"
-                    "22"
+                    "21"
                     "Passed"
                   <div>
     <div>
@@ -540,7 +540,7 @@ exports[`characterisation: UI compliance panel DOM dumps > OpenBidsView: renders
           "1 Blocking"
         <div>
           <div>
-          "21 Passed"
+          "20 Passed"
     <div>
       <div>
         <div>
@@ -560,7 +560,7 @@ exports[`characterisation: UI compliance panel DOM dumps > OpenBidsView: renders
                       <span>
                         "R11"
                       <p>
-                        "The employee must hold every qualification the shift requires."
+                        "The employee must hold every qualification the shift requires, and each required qualification must remain unexpired on the shift date."
                     <p>
                       "Missing RSA"
         <div>
@@ -568,7 +568,7 @@ exports[`characterisation: UI compliance panel DOM dumps > OpenBidsView: renders
             <span>
               <span>
                 "C"
-              "21"
+              "20"
               "Passed"
             <div>"
 `;
@@ -584,13 +584,13 @@ exports[`characterisation: UI compliance panel DOM dumps > OpenBidsView: renders
             <h3>
               "Compliance Passed"
             <p>
-              "22 rules passed"
+              "21 rules passed"
         <button>
           "Re-run"
       <div>
         <div>
           <div>
-          "22 Passed"
+          "21 Passed"
     <div>
       <div>
         <div>
@@ -598,7 +598,7 @@ exports[`characterisation: UI compliance panel DOM dumps > OpenBidsView: renders
             <span>
               <span>
                 "C"
-              "22"
+              "21"
               "Passed"
             <div>"
 `;
@@ -623,7 +623,7 @@ exports[`characterisation: UI compliance panel DOM dumps > OpenBidsView: renders
           "1 Warning"
         <div>
           <div>
-          "21 Passed"
+          "20 Passed"
     <div>
       <div>
         <div>
@@ -658,7 +658,7 @@ exports[`characterisation: UI compliance panel DOM dumps > OpenBidsView: renders
             <span>
               <span>
                 "C"
-              "21"
+              "20"
               "Passed"
             <div>"
 `;

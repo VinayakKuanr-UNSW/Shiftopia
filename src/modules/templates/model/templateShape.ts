@@ -13,9 +13,9 @@
  * real one, so if the template is lawful every shift stamped from it is lawful
  * too. Fix the mould, not each casting.
  *
- * WHAT IT DELIBERATELY CANNOT CHECK — the two day-typed rules.
- * `SHAPE_MIN_ENGAGEMENT_PH` (cl 56.2, four hours on a public holiday) and the
- * Sunday tier of `SHAPE_MIN_ENGAGEMENT` (cl 12.4(c)/12.5(c)) both need a DATE,
+ * WHAT IT DELIBERATELY CANNOT CHECK — the day-typed tiers.
+ * The public-holiday (cl 56.2, four hours) and Sunday (cl 12.4(c)/12.5(c))
+ * tiers of `SHAPE_MIN_ENGAGEMENT` both need a DATE,
  * and a template shift has at most a day-of-week. A `dayOfWeek` of 0 is a
  * genuine Sunday and is checked as one; `null` means "any day", and asserting
  * the Sunday minimum against it would refuse a lawful three-hour weekday

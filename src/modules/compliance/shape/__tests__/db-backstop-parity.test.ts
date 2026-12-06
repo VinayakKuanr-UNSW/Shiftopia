@@ -30,21 +30,24 @@ const requiredMinEngagementMinutes = (input: Parameters<typeof requiredMinEngage
  */
 
 const MIGRATION = '20261204160000_shift_shape_guard_reads_rule_set.sql';
+const GUARD_MIGRATION = '20261206100000_compliance_rule_consolidation.sql';
 const raw = readMigrationFile(MIGRATION);
+const guardRaw = readMigrationFile(GUARD_MIGRATION);
 
 /**
  * The migration with `--` comments stripped, so an assertion about what the
  * SQL does cannot be satisfied by prose ABOUT what it does.
  */
 const sql = raw.replace(/--.*$/gm, '');
+const guardSql = guardRaw.replace(/--.*$/gm, '');
 
-function functionBody(name: string): string {
-    const m = new RegExp(`CREATE (?:OR REPLACE )?FUNCTION public\\.${name}\\(([\\s\\S]*?)\\n\\$function\\$;`).exec(sql);
-    expect(m, `${name} is not defined in ${MIGRATION}`).not.toBeNull();
+function functionBody(name: string, source = sql, filename = MIGRATION): string {
+    const m = new RegExp(`CREATE (?:OR REPLACE )?FUNCTION public\\.${name}\\(([\\s\\S]*?)\\n\\$function\\$;`).exec(source);
+    expect(m, `${name} is not defined in ${filename}`).not.toBeNull();
     return m![1];
 }
 
-const guard = functionBody('fn_shift_shape_guard');
+const guard = functionBody('fn_shift_shape_guard', guardSql, GUARD_MIGRATION);
 const breakWindow = functionBody('shift_break_window_breach');
 
 /** `internal.compliance_rule_param_int(<set>, 'RULE', 'key')` appears in `body`. */
@@ -65,9 +68,9 @@ describe('the shape backstop reads the rule set', () => {
     });
 
     it('resolves the set for the row, never a default', () => {
-        expect(guard).toContain('internal.compliance_rule_set_for(v_org, v_date)');
+        expect(guard).toContain('internal.compliance_rules_for_shift(v_org, v_contract_id, v_date)');
         expect(guard).toMatch(/v_org\s*:= NEW\.organization_id/);
-        expect(guard).toMatch(/v_date := NEW\.shift_date/);
+        expect(guard).toMatch(/v_date\s*:= NEW\.shift_date/);
     });
 
     it('carries no ICC number', () => {
@@ -81,11 +84,11 @@ describe('the shape backstop reads the rule set', () => {
 
     it('reads the full-time floor, the rest pauses and their increment', () => {
         expect(reads(guard, 'SHAPE_FT_MIN_DAY', 'min_minutes')).toBe(true);
-        expect(reads(guard, 'SHAPE_REST_PAUSE_1', 'threshold_minutes')).toBe(true);
-        expect(reads(guard, 'SHAPE_REST_PAUSE_1', 'duration_minutes')).toBe(true);
-        expect(reads(guard, 'SHAPE_REST_PAUSE_2', 'threshold_minutes')).toBe(true);
-        expect(reads(guard, 'SHAPE_REST_PAUSE_2', 'total_duration_minutes')).toBe(true);
-        expect(reads(guard, 'SHAPE_REST_PAUSE_INCREMENT', 'increment_minutes')).toBe(true);
+        expect(reads(guard, 'SHAPE_REST_PAUSES', 'tier1_threshold_minutes')).toBe(true);
+        expect(reads(guard, 'SHAPE_REST_PAUSES', 'tier1_duration_minutes')).toBe(true);
+        expect(reads(guard, 'SHAPE_REST_PAUSES', 'tier2_threshold_minutes')).toBe(true);
+        expect(reads(guard, 'SHAPE_REST_PAUSES', 'tier2_total_minutes')).toBe(true);
+        expect(reads(guard, 'SHAPE_REST_PAUSES', 'increment_minutes')).toBe(true);
     });
 
     it('reads the meal-break threshold, length and increment', () => {
@@ -114,7 +117,7 @@ describe('the backstop stays loose exactly where it cannot see', () => {
         // concession exists for.
         for (const [rule, key] of [
             ['SHAPE_MIN_ENGAGEMENT', 'standard_minutes'], ['SHAPE_MIN_ENGAGEMENT', 'sunday_minutes'],
-            ['SHAPE_MIN_ENGAGEMENT', 'training_minutes'], ['SHAPE_MIN_ENGAGEMENT_PH', 'min_minutes'],
+            ['SHAPE_MIN_ENGAGEMENT', 'training_minutes'], ['SHAPE_MIN_ENGAGEMENT', 'public_holiday_minutes'],
         ]) {
             expect(guard).toMatch(new RegExp(`LEAST\\([\\s\\S]*?'${rule}', '${key}'[\\s\\S]*?\\);`));
         }

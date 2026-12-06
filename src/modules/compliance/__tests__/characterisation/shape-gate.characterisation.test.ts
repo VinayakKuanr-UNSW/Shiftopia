@@ -131,7 +131,7 @@ describe('characterisation: shape gate', () => {
         });
         expect(res.status).toBe('BLOCKING');
         expect(ruleSummary(res.hits)).toEqual({
-            blocking: ['SHAPE_MIN_ENGAGEMENT', 'SHAPE_MIN_ENGAGEMENT_PH'],
+            blocking: ['SHAPE_MIN_ENGAGEMENT'],
             warning: [],
         });
     });

@@ -56,16 +56,9 @@ export const BCEC_AGREEMENT_LAYER: ComplianceRuleLayerInput = Object.freeze<Comp
         SHAPE_MIN_ENGAGEMENT: {
             enabled: true,
             tier: 'BLOCKING',
-            params: { standard_minutes: 180, sunday_minutes: 180, training_minutes: 180 },
+            params: { standard_minutes: 180, sunday_minutes: 180, public_holiday_minutes: 240, training_minutes: 180 },
             citation: 'BCEC UCA 2009 cl 4.2(4) / cl 4.3(4) / cl 4.4(4)',
-            citation_variants: null,
-        },
-        SHAPE_MIN_ENGAGEMENT_PH: {
-            enabled: true,
-            tier: 'BLOCKING',
-            params: { min_minutes: 240 },
-            citation: 'BCEC UCA 2009 cl 5.10(1)',
-            citation_variants: null,
+            citation_variants: { public_holiday: 'BCEC UCA 2009 cl 5.10(1)' },
         },
         SHAPE_BREAK_WINDOW: {
             enabled: true,
@@ -102,24 +95,16 @@ export const BCEC_AGREEMENT_LAYER: ComplianceRuleLayerInput = Object.freeze<Comp
             citation: 'Not in BCEC UCA 2009 (Security MOA (d) provides an unpaid 30-minute meal break)',
             citation_variants: null,
         },
-        SHAPE_REST_PAUSE_INCREMENT: {
+        SHAPE_REST_PAUSES: {
             enabled: true,
             tier: 'BLOCKING',
-            params: { increment_minutes: 10 },
-            citation: 'BCEC UCA 2009 cl 4.7(1)',
-            citation_variants: null,
-        },
-        SHAPE_REST_PAUSE_1: {
-            enabled: true,
-            tier: 'BLOCKING',
-            params: { threshold_minutes: 240, duration_minutes: 10 },
-            citation: 'BCEC UCA 2009 cl 4.7(1)',
-            citation_variants: null,
-        },
-        SHAPE_REST_PAUSE_2: {
-            enabled: true,
-            tier: 'BLOCKING',
-            params: { threshold_minutes: 456, total_duration_minutes: 20 },
+            params: {
+                increment_minutes: 10,
+                tier1_threshold_minutes: 240,
+                tier1_duration_minutes: 10,
+                tier2_threshold_minutes: 456,
+                tier2_total_minutes: 20,
+            },
             citation: 'BCEC UCA 2009 cl 4.7(1)',
             citation_variants: null,
         },
@@ -131,13 +116,6 @@ export const BCEC_AGREEMENT_LAYER: ComplianceRuleLayerInput = Object.freeze<Comp
             citation_variants: null,
         },
         V8_QUALIFICATIONS: {
-            enabled: true,
-            tier: 'BLOCKING',
-            params: {},
-            citation: 'BCEC UCA 2009 cl 2.9 / cl 2.10',
-            citation_variants: null,
-        },
-        V8_QUALIFICATION_EXPIRED: {
             enabled: true,
             tier: 'BLOCKING',
             params: {},

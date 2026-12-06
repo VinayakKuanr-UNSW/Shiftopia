@@ -15,8 +15,10 @@ import { ICC_SEED } from '../../registry/icc-seed';
 
 const MIGRATION = '20261204170000_compliance_front_door.sql';
 const COMPLETION_MIGRATION = '20261205180000_compliance_completion_stage.sql';
+const CONSOLIDATION_MIGRATION = '20261206100000_compliance_rule_consolidation.sql';
 const sql = readMigrationFile(MIGRATION).replace(/--.*$/gm, '');
 const completionSql = readMigrationFile(COMPLETION_MIGRATION).replace(/--.*$/gm, '');
+const consolidationSql = readMigrationFile(CONSOLIDATION_MIGRATION).replace(/--.*$/gm, '');
 
 function functionBody(signature: string, source = sql): string {
     const start = source.indexOf(`FUNCTION ${signature}(`);
@@ -27,7 +29,7 @@ function functionBody(signature: string, source = sql): string {
 
 /** `WHEN '<stage>' THEN '<json>'::jsonb` lines of internal.compliance_stage_policy. */
 function sqlPolicy(): Record<string, unknown> {
-    const body = functionBody('internal.compliance_stage_policy', completionSql);
+    const body = functionBody('internal.compliance_stage_policy', consolidationSql);
     const entries = [...body.matchAll(/WHEN '(\w+)' THEN '(\{.*\})'::jsonb/g)];
     return Object.fromEntries(entries.map(([, stage, json]) => [stage, JSON.parse(json)]));
 }
@@ -69,7 +71,7 @@ describe('the database stage policy', () => {
     });
 
     it('refuses a stage it does not know rather than running everything', () => {
-        expect(functionBody('internal.compliance_stage_policy', completionSql)).toMatch(/IF v_policy IS NULL THEN\s*RAISE EXCEPTION/);
+        expect(functionBody('internal.compliance_stage_policy', consolidationSql)).toMatch(/IF v_policy IS NULL THEN\s*RAISE EXCEPTION/);
     });
 
     it('completion stage covers all rules and downgrades every hit to WARNING (D3)', () => {

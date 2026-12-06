@@ -383,7 +383,7 @@ describe('Shape & V8 Compliance Parity for Standard PT and Event Security PT', (
             targetEmploymentType: 'PT',
             targetRequiresFlexible: false,
         });
-        expect(shape3hPh.hits.some(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT_PH')).toBe(true);
+        expect(shape3hPh.hits.some(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT' && /public holiday/i.test(v.message))).toBe(true);
 
         const shape4hPh = evalShape({
             shiftDate: '2027-06-14',
@@ -394,7 +394,7 @@ describe('Shape & V8 Compliance Parity for Standard PT and Event Security PT', (
             targetEmploymentType: 'PT',
             targetRequiresFlexible: false,
         });
-        expect(shape4hPh.hits.filter(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT_PH')).toHaveLength(0);
+        expect(shape4hPh.hits.filter(v => v.ruleId === 'SHAPE_MIN_ENGAGEMENT')).toHaveLength(0);
     });
 
     it('V8 enforces 152h 4-week cycle cap on both Standard PT and Event Security PT', () => {

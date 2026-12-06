@@ -28,7 +28,6 @@ import {
     type RegisteredRuleId,
 } from '..';
 
-const STEP2A_MIGRATION = 'supabase/migrations/20261205100000_compliance_layers_lifecycle_merge.sql';
 const STEP2B_MIGRATION = 'supabase/migrations/20261205100100_sql_readers_use_layered_resolver.sql';
 
 /** The last migration whose text contains `marker`: the definition the database runs. */
@@ -42,6 +41,8 @@ function latestMigrationWith(marker: string): string {
 
 const LATEST_STRICTNESS_MIGRATION = latestMigrationWith('-- BEGIN GENERATED PARAM_STRICTNESS');
 const LATEST_REGISTERED_RULES_MIGRATION = latestMigrationWith('FUNCTION internal.compliance_registered_rules()');
+const LATEST_INVARIANTS_MIGRATION = latestMigrationWith('FUNCTION internal.compliance_platform_invariant_rules()');
+const LATEST_POLICY_EDITABLE_MIGRATION = latestMigrationWith('FUNCTION internal.compliance_policy_editable_rule(');
 
 describe('Phase 3 Step 2: RULE_PARAM_STRICTNESS completeness', () => {
     const registryIds = Object.keys(RULE_REGISTRY).sort() as RegisteredRuleId[];
@@ -97,16 +98,17 @@ describe('Phase 3 Step 2: SQL strictness & layer parity', () => {
         expect(sqlIds).toEqual(Object.keys(RULE_REGISTRY).sort());
     });
 
-    it('matches PLATFORM_INVARIANT_RULE_IDS and POLICY_EDITABLE_RULE_IDS with 20261205100000', () => {
-        const sql = readFileSync(STEP2A_MIGRATION, 'utf8');
+    it('matches PLATFORM_INVARIANT_RULE_IDS and POLICY_EDITABLE_RULE_IDS with the latest SQL helpers', () => {
+        const invSql = readFileSync(LATEST_INVARIANTS_MIGRATION, 'utf8');
+        const polSql = readFileSync(LATEST_POLICY_EDITABLE_MIGRATION, 'utf8');
 
-        const invMatch = sql.match(/FUNCTION internal\.compliance_platform_invariant_rules\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]::text\[\]/);
-        expect(invMatch).not.toBeNull();
+        const invMatch = invSql.match(/FUNCTION internal\.compliance_platform_invariant_rules\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]::text\[\]/);
+        expect(invMatch, LATEST_INVARIANTS_MIGRATION).not.toBeNull();
         const sqlInv = [...invMatch![1].matchAll(/'([A-Z0-9_]+)'/g)].map(m => m[1]).sort();
         expect(sqlInv).toEqual([...PLATFORM_INVARIANT_RULE_IDS].sort());
 
-        const polMatch = sql.match(/FUNCTION internal\.compliance_policy_editable_rule\([\s\S]*?IN\s*\(([\s\S]*?)\)/);
-        expect(polMatch).not.toBeNull();
+        const polMatch = polSql.match(/FUNCTION internal\.compliance_policy_editable_rule\([\s\S]*?IN\s*\(([\s\S]*?)\)/);
+        expect(polMatch, LATEST_POLICY_EDITABLE_MIGRATION).not.toBeNull();
         const sqlPol = [...polMatch![1].matchAll(/'([A-Z0-9_]+)'/g)].map(m => m[1]).sort();
         expect(sqlPol).toEqual([...POLICY_EDITABLE_RULE_IDS].sort());
     });
