@@ -27,7 +27,7 @@ it: why the code looks the way it does is the point of this file.
 | T4 | Work across organizations (creating one, support) uses the service role, not an in-app level. There is no in-app "create organization". | Assumed (follows T3) | foundation migration drops `organizations_insert` |
 | T5 | A person is a member of an organization if they hold any contract there, in any status, so people keep seeing the organization their past records belong to. | Assumed | `public.is_org_member` |
 | T6 | Reference data (pay rates, allowances, venue catalogue, skills, licences, work rules, cancellation reasons, system config) belongs to one organization. Universal data (public holidays by jurisdiction, the RBAC action list) stays global. | Decided 2026-11-25 | per-table reviews |
-| T7 | Still "Administrator anywhere", fixed when each table gets `organization_id`: `pay_periods`, `system_config`, `work_rules`, `demand_templates`, performance metrics/snapshots, roster template edits, broadcasts and their storage. None can leak while no second organization holds data in them. | Verified 2026-11-25 | foundation migration header |
+| T7 | `pay_periods`, `system_config`, `work_rules`, `demand_templates`, `employee_performance_metrics`, `employee_performance_snapshots`, `roster_templates` (+ child template tables), `broadcasts` (+ child tables and `broadcast-attachments` storage), and `get_employee_shift_window` are now org-scoped (`organization_id` added to the four config/template/pay-period tables; zero remaining RLS policies reference global `is_zeta()`/`is_admin()`/`holds_action()`/`is_broadcast_system_manager()`/`auth_can_manage_templates()`). | Built 2026-12-05 | `20261205190000_tenant_isolation_t7_closeout.sql` |
 
 ## 2. BCEC
 
@@ -294,8 +294,8 @@ Prompted by the question "what if Hong Kong or Vietnam uses it?". Their labour l
 
 **Blocking dependencies before onboarding a live Vietnam or Hong Kong tenant:**
 
-1. **Multi-tenancy (`zeta` global access):** `zeta` access currently spans all organizations globally; tenant isolation must land before a real non-Australian venue shares the database (Phase 4 validates VN/HK in TS fixtures and rolled-back dry-run transactions only, D4).
-2. **Per-venue timezone:** `public.organizations` does not yet store an IANA timezone column, so app wall-clock helpers still default to `Australia/Sydney` (`venueZone()`). Phase 4 adds no new Sydney assumptions (every notice and actual-time helper accepts `timezone` as a parameter), and records per-venue timezone as a blocking dependency (`docs/things-we-flag.md` #60).
+1. **Multi-tenancy (`zeta` global access):** **Resolved 2026-12-05** (`20261205190000_tenant_isolation_t7_closeout.sql`) — T7 closed across all remaining global-admin tables, broadcast storage, and `get_employee_shift_window` (`docs/things-we-flag.md` #60).
+2. **Per-venue timezone:** **Resolved 2026-12-05** — `public.organizations.timezone`, `organization_timezone()`, `trg_01_shift_timezone_from_organization`, and `venueZone()`/`shiftZone()` are live; all remaining hardcoded `'Australia/Sydney'` runtime sites under `src/modules/rosters/` were replaced with `venueZone(...)` and guarded by `no-hardcoded-sydney-tz.test.ts` (`docs/things-we-flag.md` #60).
 3. **Non-AU public holidays and official-text legal sign-off:** `public_holidays` holds AU dates only (`things-we-flag.md` #55), and VN/HK statute numbers whose official hosts were unreachable must be verified before go-live (`things-we-flag.md` #52–#53, [compliance-phase-4-law-sources.md](compliance-phase-4-law-sources.md)).
 
 The workflow-settings catalogue (M7) runs alongside and does not depend on these phases.

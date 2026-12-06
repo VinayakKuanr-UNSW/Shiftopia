@@ -127,7 +127,7 @@ BEGIN
         -- Admin Suite tables
         r := r || ' adm=';
         BEGIN
-            INSERT INTO public.demand_templates (template_code, cluster_key, shifts) VALUES ('probe', '{}'::jsonb, '[]'::jsonb);
+            INSERT INTO public.demand_templates (organization_id, template_code, cluster_key, shifts) VALUES (o, 'probe', '{}'::jsonb, '[]'::jsonb);
             res := 'y';
             RAISE EXCEPTION USING ERRCODE = 'P0099';
         EXCEPTION WHEN SQLSTATE 'P0099' THEN NULL;

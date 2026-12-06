@@ -20,6 +20,7 @@ import {
   Palmtree,
   Radio,
   RefreshCw,
+  Scale,
   Settings,
   ShieldAlert,
   Sun,
@@ -129,11 +130,11 @@ const employerItems: BottomNavItem[] = [
   // Allowlisting a wide payroll table is a design decision, not a nav one.
 ];
 
-/** Admin suite: Demand, Users, Compliance. Zeta only, each on its own key. */
+/** Admin suite: Demand, Users, Compliance Studio. Zeta only, each on its own key. */
 const adminItems: BottomNavItem[] = [
   { label: "Demand", icon: TrendingUp, path: "/labor-demand", requiredPermission: "labor-demand" },
   { label: "Users", icon: Users, path: "/users", requiredPermission: "users" },
-  { label: "Compliance", icon: ShieldAlert, path: "/compliance/rejections", requiredPermission: "compliance" },
+  { label: "Compliance", icon: Scale, path: "/compliance/studio", requiredPermission: "compliance" },
 ];
 
 /**

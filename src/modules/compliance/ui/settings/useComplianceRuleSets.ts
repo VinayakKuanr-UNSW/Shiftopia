@@ -15,9 +15,9 @@ export const COMPLIANCE_RULE_SETS_KEY = 'compliance-rule-sets';
 /** Rule sets change rarely, and every write here invalidates the list. */
 const LIST_STALE_MS = 5 * 60 * 1000;
 
-export function useComplianceRuleSets() {
+export function useComplianceRuleSets(organizationIdOverride?: string | null) {
     const { accessScope } = useAuth();
-    const organizationId = accessScope?.organizationId ?? null;
+    const organizationId = organizationIdOverride ?? accessScope?.organizationId ?? null;
     const queryClient = useQueryClient();
 
     const query = useQuery<OrgRuleSets>({

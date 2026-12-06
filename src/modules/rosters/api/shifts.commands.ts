@@ -1,6 +1,6 @@
 import { supabase } from '@/platform/supabase/client';
 import { parseZonedDateTime } from '@/modules/core/lib/date.utils';
-import { shiftZone } from '@/modules/core/lib/venue';
+import { shiftZone, venueZone } from '@/modules/core/lib/venue';
 import { processInChunks, DEFAULT_CHUNK_CONCURRENCY } from '../domain/bulk-action-engine';
 import { Shift, isValidUuid, safeUuid, calculateMinutesBetweenTimes } from '../domain/shift.entity';
 import { CreateShiftData, UpdateShiftData } from './shifts.dto';
@@ -241,7 +241,7 @@ export const shiftsCommands = {
             break_start: shiftData.break_start || null,
             break_end: shiftData.break_end || null,
             ...(shiftData.unpaid_breaks !== undefined ? { unpaid_breaks: shiftData.unpaid_breaks ?? [] } : {}),
-            timezone: shiftData.timezone || 'Australia/Sydney',
+            timezone: shiftData.timezone || venueZone(shiftData.organization_id),
             start_at: shiftData.start_at || null,
             end_at: shiftData.end_at || null,
             assigned_employee_id: safeUuid(shiftData.assigned_employee_id),
@@ -670,6 +670,7 @@ export const shiftsCommands = {
                 const verdict = await checkCompliance({
                     stage: 'publish',
                     excludeShiftId: id,
+                    proposedAt: new Date().toISOString(),
                     changes: [
                         {
                             employeeId: shift.assigned_employee_id,
@@ -1019,6 +1020,7 @@ export const shiftsCommands = {
                 const verdict = await checkCompliance({
                     stage: 'publish',
                     excludeShiftId: id,
+                    proposedAt: new Date().toISOString(),
                     changes: [
                         {
                             employeeId: shift.assigned_employee_id,

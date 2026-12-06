@@ -98,6 +98,8 @@ interface EventRow {
 // ─── Auto-build logic ─────────────────────────────────────────────────────────
 
 interface TryAutoBuildOptions {
+    /** Owning organization for the upserted demand template (required by multi-tenant RLS). */
+    organizationId: string;
     /** Minimum number of distinct events required before a template is emitted. Default 10. */
     minSampleSize?: number;
     /**
@@ -124,7 +126,7 @@ interface TryAutoBuildOptions {
  */
 export async function tryAutoBuildTemplate(
     clusterKey: ClusterKey,
-    options?: TryAutoBuildOptions,
+    options: TryAutoBuildOptions,
 ): Promise<DemandTemplateRow | null> {
     const minSampleSize = options?.minSampleSize ?? 10;
 
@@ -211,6 +213,7 @@ export async function tryAutoBuildTemplate(
     // 6. Upsert.
     const templateCode = deriveTemplateCode(clusterKey);
     return demandTemplatesQueries.upsert({
+        organization_id:  options.organizationId,
         template_code:    templateCode,
         cluster_key:      clusterKey,
         shifts,

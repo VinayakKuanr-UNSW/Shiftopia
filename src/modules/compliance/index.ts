@@ -118,6 +118,7 @@ export type {
 // ── Context Loader & Cache Seam ───────────────────────────────────────────────
 export {
     clearEmployeeContextCache,
+    computeComplianceHistoryRange,
     loadEmployeeComplianceProfile,
     fetchComplianceRuleSet,
     getCachedComplianceRuleSet,

@@ -55,8 +55,8 @@ const InsightsPage = lazy(() => import('@/modules/insights/pages/InsightsPage.ts
 // numbers. The managerial roll-up is /insights, gated on `insights`.
 const PerformancePage = lazy(() => import('@/modules/insights/pages/PerformancePage.tsx'));
 const AnalysisPage = lazy(() => import('@/modules/insights/pages/AnalysisPage.tsx'));
-const ComplianceRejectionsPage = lazy(() =>
-    import('@/modules/compliance/ui').then(m => ({ default: m.RejectionsPage })),
+const ComplianceStudioPage = lazy(() =>
+    import('@/modules/compliance/ui').then(m => ({ default: m.ComplianceStudioPage })),
 );
 const UsersPage = lazy(() => import('@/modules/users/pages/UsersPage.tsx'));
 
@@ -238,15 +238,13 @@ const AppRouter: React.FC = () => {
                         <Route path="/availibility-manger" element={<Navigate to="/team-availability" replace />} />
                     </Route>
 
-                    {/* ── Compliance audit ──
-                        Manager-grade data: every BLOCKING verdict the orchestrator
-                        recorded, for every employee in scope, with the calculation
-                        that produced it. It sat outside every FeatureGate until
-                        2026-08-19 — readable by any authenticated user — and had no
-                        sidebar entry, so the exposure was invisible from both sides.
-                        Gated with the rest of Management, and surfaced in the nav. */}
+                    {/* ── Compliance Studio ──
+                        Unified Admin workspace for DB-backed rule sets (Statute / Agreement /
+                        Policy draft editor), scoped employee consents, and the live
+                        `compliance_rejections` audit log. */}
                     <Route element={<FeatureGate feature="compliance" />}>
-                        <Route path="/compliance/rejections" element={<ComplianceRejectionsPage />} />
+                        <Route path="/compliance/studio" element={<ComplianceStudioPage />} />
+                        <Route path="/compliance" element={<Navigate to="/compliance/studio" replace />} />
                     </Route>
 
 

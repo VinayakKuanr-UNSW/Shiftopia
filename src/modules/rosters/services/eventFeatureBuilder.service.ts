@@ -13,9 +13,9 @@
  */
 
 import { fromZonedTime } from 'date-fns-tz';
+import { venueZone } from '@/modules/core/lib/venue';
 import type { EventFeatureForRules } from '../domain/ruleEngine.types';
 
-const ICC_TIMEZONE = 'Australia/Sydney';
 const SLICES_PER_DAY = 48;
 const MINUTES_PER_SLICE = 30;
 
@@ -46,6 +46,7 @@ interface VenueopsEventL1Row {
 export function buildEventFeature(
     row: VenueopsEventL1Row,
     onDate: string,
+    timezone: string = venueZone(),
 ): EventFeatureForRules {
     const startMs = new Date(row.start_date_time).getTime();
     const endMs = new Date(row.end_date_time).getTime();
@@ -56,7 +57,7 @@ export function buildEventFeature(
     const effStartMs = startMs - bumpInMin * 60_000;
     const effEndMs = endMs + bumpOutMin * 60_000;
 
-    const dayStartMs = fromZonedTime(`${onDate}T00:00:00`, ICC_TIMEZONE).getTime();
+    const dayStartMs = fromZonedTime(`${onDate}T00:00:00`, timezone).getTime();
     const dayEndMs = dayStartMs + SLICES_PER_DAY * MINUTES_PER_SLICE * 60_000;
 
     // Clip to the calendar date in Sydney-local time.

@@ -6,7 +6,8 @@
  */
 
 export * from './types';
-import { V8_RULE_METADATA } from './metadata';
+import { activeV8RuleMetadata } from './metadata';
+import type { ComplianceRuleSet } from '../registry';
 
 // Transmission Adapters (Bridges)
 import { runV8Compliance } from './adapters/v1-to-v8';
@@ -39,12 +40,12 @@ export type {
 } from './swap-engine/types';
 
 /**
- * UI Compatibility Helper: the V8 rules a panel that cannot see the governing
- * rule set may list. Opt-in kinds are left out: listed, they would read as
- * checked and passing for a set that never enables them.
+ * UI Compatibility Helper: V8 rules active for the governing rule set (flag #59).
+ * When no rule set is supplied, opt-in kinds are left out so they never read as
+ * checked and passing for a set that does not enable them.
  */
-export function getRegisteredRules() {
-    return Object.values(V8_RULE_METADATA).filter(r => !r.optIn);
+export function getRegisteredRules(ruleSet?: ComplianceRuleSet | null) {
+    return activeV8RuleMetadata(ruleSet);
 }
 
 /**

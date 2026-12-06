@@ -10,8 +10,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/platform/supabase/client';
-import { checkCompliance, consentCovers, listConsents, type ComplianceRuleSet, type HardValidationResult, type ShiftTimeRange } from '@/modules/compliance';
-import { format, addDays, subDays } from 'date-fns';
+import { checkCompliance, computeComplianceHistoryRange, consentCovers, listConsents, type ComplianceRuleSet, type HardValidationResult, type ShiftTimeRange } from '@/modules/compliance';
+import { format } from 'date-fns';
 import { getNowInTimezone, todayISO } from '@/modules/core/lib/date.utils';
 import { venueZone } from '@/modules/core/lib/venue';
 import { shiftKeys } from '@/modules/rosters/api/queryKeys';
@@ -81,15 +81,13 @@ export function useHardValidation({
 }: UseHardValidationProps): UseHardValidationReturn {
     const [hardValidation, setHardValidation] = useState<HardValidationResult>({ passed: true, errors: [] });
 
-    // Stable date range strings (memoised so React Query key stays stable)
-    const startDate = useMemo(
-        () => watchShiftDate ? format(subDays(watchShiftDate, 35), 'yyyy-MM-dd') : '',
-        [watchShiftDate],
-    );
-    const endDate = useMemo(
-        () => watchShiftDate ? format(addDays(watchShiftDate, 35), 'yyyy-MM-dd') : '',
-        [watchShiftDate],
-    );
+    // Stable date range strings (memoised so React Query key stays stable).
+    // Widens automatically beyond ±35d when the governing rule set enables a
+    // year-long Phase 4 rule (overtime cap, 52 weekend days, consecutive days).
+    const { startDate, endDate } = useMemo(() => {
+        if (!watchShiftDate) return { startDate: '', endDate: '' };
+        return computeComplianceHistoryRange(format(watchShiftDate, 'yyyy-MM-dd'), 35, ruleSet);
+    }, [watchShiftDate, ruleSet]);
 
     const queryEnabled = !!watchEmployeeId && !!watchShiftDate && !isTemplateMode;
 

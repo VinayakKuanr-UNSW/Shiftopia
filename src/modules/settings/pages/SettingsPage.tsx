@@ -22,7 +22,7 @@ import i18n from '@/platform/i18n';
 import { BiometricToggle } from '@/modules/settings/ui/components/BiometricToggle';
 import { NotificationToggle } from '@/modules/settings/ui/components/NotificationToggle';
 import { GroupsSettings } from '@/modules/shift-groups/ui/GroupsSettings';
-import { ComplianceConsentsSection, ComplianceRuleSetsSettings } from '@/modules/compliance/ui';
+import { useAuth } from '@/platform/auth/useAuth';
 
 
 /* ============================================================
@@ -541,6 +541,7 @@ const NotificationSettings: React.FC = () => (
    ============================================================ */
 const SettingsPage: React.FC = () => {
   const { t } = useTranslation();
+  const { hasPermission } = useAuth();
   const { section = 'appearance' } = useParams<{ section?: string }>();
 
   const navigate = useNavigate();
@@ -551,6 +552,10 @@ const SettingsPage: React.FC = () => {
 
   // Pay rates moved to Gross Pay (money lives there alone, 2026-10-09).
   if (section === 'pay-rates') return <Navigate to="/management/payroll?tab=rates" replace />;
+  // Compliance moved to Compliance Studio (admins) and My Profile (employee consents).
+  if (section === 'compliance') {
+    return <Navigate to={hasPermission('compliance') ? '/compliance/studio' : '/profile'} replace />;
+  }
 
   return (
     <PageLayout>
@@ -590,13 +595,6 @@ const SettingsPage: React.FC = () => {
             </TabsContent>
             <TabsContent value="groups">
               <GroupsSettings />
-            </TabsContent>
-            <TabsContent value="compliance">
-              <div className="space-y-10">
-                <ComplianceConsentsSection />
-                <div className="h-px bg-border/60 w-full" />
-                <ComplianceRuleSetsSettings />
-              </div>
             </TabsContent>
 
             {/* Static placeholders for pending features */}

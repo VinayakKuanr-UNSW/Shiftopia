@@ -29,6 +29,9 @@ export const broadcastGroupCommands = {
         data: CreateBroadcastGroupRequest,
         createdBy: string
     ): Promise<BroadcastGroup> {
+        if (!data.organizationId) {
+            throw new Error('Organization is required to create a broadcast group');
+        }
         const { data: group, error } = await supabase
             .from('broadcast_groups')
             .insert({

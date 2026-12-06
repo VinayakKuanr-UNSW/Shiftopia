@@ -46,7 +46,7 @@ const routeImporters: Record<string, () => Promise<unknown>> = {
   '/performance':        () => import('@/modules/insights/pages/PerformancePage.tsx'),
 
   // ── Other ──
-  '/compliance/rejections': () => import('@/modules/compliance/ui'),
+  '/compliance/studio':  () => import('@/modules/compliance/ui'),
   '/users':              () => import('@/modules/users/pages/UsersPage.tsx'),
   '/settings':           () => import('@/modules/settings/pages/SettingsPage.tsx'),
 };
