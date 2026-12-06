@@ -25,7 +25,7 @@ import {
 export const COMPLIANCE_CONSENTS_KEY = 'compliance-consents';
 
 export interface UseComplianceConsentsOptions {
-    /** Override the organisation ID (e.g. from RejectionsPage scope picker). */
+    /** Override the organisation ID (e.g. from the Compliance Studio scope filter). */
     organizationId?: string | null;
 }
 

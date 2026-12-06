@@ -47,7 +47,7 @@ export const ALLOWED_MOBILE_ROUTES = new Set([
   '/users',
   '/settings',
   '/timesheet',
-  '/compliance/rejections',
+  '/compliance/studio',
   '/rosters',
   '/rosters/shift/new',
 ]);
