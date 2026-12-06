@@ -38,7 +38,7 @@ export interface SwapParty {
     /** The party's active contracts — lets rules find the contract each shift
      *  is worked under (governing-contract.ts). Absent ⇒ person-wide facts. */
     contracts?:                ContractRecordV2[];
-    /** Rich qualification records with expiry dates (V8_QUALIFICATIONS / V8_QUALIFICATION_EXPIRED). */
+    /** Rich qualification records with expiry dates (V8_QUALIFICATIONS). */
     qualifications?:           QualificationV2[];
 }
 
@@ -76,7 +76,7 @@ export interface SwapPartyInput {
     /** The party's active contracts — lets rules find the contract each shift
      *  is worked under (governing-contract.ts). Absent ⇒ person-wide facts. */
     contracts?:                ContractRecordV2[];
-    /** Rich qualification records with expiry dates (V8_QUALIFICATIONS / V8_QUALIFICATION_EXPIRED). */
+    /** Rich qualification records with expiry dates (V8_QUALIFICATIONS). */
     qualifications?:           QualificationV2[];
 }
 

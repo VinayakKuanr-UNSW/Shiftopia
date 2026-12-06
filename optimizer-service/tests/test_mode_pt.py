@@ -18,7 +18,7 @@ Verifies all three layers of the Part-Time Autoscheduler:
           - NO 2.0h training exception (a 2.0h training shift is REJECTED for
             plain PT, matching `requiredMinEngagementMinutes` in `evaluate.ts`)
           - Public Holiday minimum engagement is 4.0h (240m) per `cl 56.2`
-            (`SHAPE_MIN_ENGAGEMENT_PH`), overriding the 3.0h floor
+            (`SHAPE_MIN_ENGAGEMENT`), overriding the 3.0h floor
           - 12.0h (720m) daily ceiling: `12.5h` gross with `30m` unpaid break
             is `720m` net and LAWFUL for Standard PT, whereas `12.5h` gross is
             `750m` paid and REJECTED for Event Security PT (`Sch 3 §5.3(a)`)

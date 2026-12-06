@@ -36,14 +36,13 @@ import {
  * everyone, so a part-time training shift was accepted at two hours where the
  * agreement requires three.
  *
- * The public holiday is deliberately absent here. cl 56.2 grants a four-hour
- * minimum to EVERY Team Member working one, so it is not a tier of this table
- * but an independent floor — see SHAPE_MIN_ENGAGEMENT_PH. Keeping it separate
- * also settles the precedence question this table used to answer wrongly: a
- * training shift on a public holiday owes four hours under cl 56.2, not two.
- *
- * Precedence within the table: training beats the Sunday uplift, so a flexible
- * or casual training shift is two hours whichever day it falls on.
+ * Precedence within the table:
+ *   1. Public holidays (cl 56.2) come FIRST for every non-FT Team Member — a
+ *      training shift or plain part-time shift on a public holiday still owes
+ *      the 4-hour public-holiday minimum.
+ *   2. Plain part-time gets a flat 3h minimum with no Sunday/training
+ *      concessions (cl 12.3(e), cl 35.2(e)).
+ *   3. Training beats the Sunday uplift for flexible part-time and casual.
  */
 export function requiredMinEngagementMinutes(
     input: {
@@ -68,6 +67,11 @@ export function requiredMinEngagementMinutes(
     const phMins  = config.public_holiday_min_engagement_minutes;
     const trMins  = config.min_engagement_training_minutes;
 
+    // Public holiday floor (cl 56.2) applies to every non-FT Team Member and
+    // outranks plain-PT, training, and Sunday tiers.
+    if (input.isPublicHoliday) {
+        return { requiredMins: phMins, reason: 'public holidays' };
+    }
     // Plain part-time: flat minimum, no Sunday/training concessions (cl 12.3(e), cl 35.2(e)).
     if (input.target === 'PT' && !input.isFlexible) {
         return { requiredMins: stdMins, reason: 'part-time engagements (no exceptions apply)' };
@@ -77,10 +81,6 @@ export function requiredMinEngagementMinutes(
     }
     if (input.isSunday) {
         return { requiredMins: sunMins, reason: 'Sundays' };
-    }
-    // cl 56.2 handles public holidays for every type, via its own rule.
-    if (input.isPublicHoliday) {
-        return { requiredMins: phMins, reason: 'public holidays' };
     }
     return { requiredMins: stdMins, reason: 'standard days' };
 }
@@ -446,52 +446,11 @@ export function evaluateShiftShape(
 
     const isSalaried = !!(input.is_salaried || input.pay_basis === 'salary');
 
-    // ── SHAPE_MIN_ENGAGEMENT_PH (cl 56.2) ────────────────────────────────────
-    // "A Team Member working on a public holiday will be rostered to work for a
-    // minimum period of four (4) consecutive hours or receive a minimum payment
-    // of four (4) hours per engagement."
-    //
-    // Its own rule rather than a tier of the table below, for two reasons. It
-    // binds EVERY Team Member — cl 56.2 draws no distinction by employment type,
-    // where cl 12's tiers do. And as an independent floor it settles the
-    // precedence the tier table used to get wrong: a training shift on a public
-    // holiday owes four hours, not the two the training concession would give.
-    // Full-time is exempt only because SHAPE_FT_MIN_DAY already demands 7.6h.
-    if (isEnabled('SHAPE_MIN_ENGAGEMENT_PH') && isPH && input.target_employment_type !== 'FT'
-        && netMinutes < config.public_holiday_min_engagement_minutes) {
-        const req = config.public_holiday_min_engagement_minutes;
-        const end = minutesToTime(startMinutes + req + (mealBreakIsPaid ? 0 : unpaidBreak));
-        const phCitation = resolveRuleCitation(config, 'SHAPE_MIN_ENGAGEMENT_PH');
-        const hit: ShapeHit = {
-            rule_id:   'SHAPE_MIN_ENGAGEMENT_PH',
-            rule_name: 'Public Holiday Minimum Engagement',
-            status:    'BLOCKING',
-            summary:   `Public holiday shift is ${hours(netMinutes)}h — under the ${hours(req)}h minimum`,
-            details:   `A Team Member working on a public holiday must be rostered for at least ${hours(req)} consecutive hours${phCitation ? ` (${phCitation})` : ''}. This shift provides ${hours(netMinutes)}h of net working time.`,
-            blocking:  true,
-            field:     'end_time',
-            fix: { field: 'end_time', value: end, label: `Extend to ${end}` },
-            calculation: {
-                net_minutes: netMinutes,
-                required_minutes: req,
-                is_public_holiday: true,
-                ...(phCitation ? { citation: phCitation } : {}),
-                is_salaried: isSalaried,
-            },
-        };
-        if (isSalaried) {
-            hit.status = 'WARNING';
-            hit.blocking = false;
-            hit.summary = `Advisory: ${hit.summary}`;
-            hit.details += ` Salaried staff are outside ${phCitation || 'the agreement'}; floor is advisory.`;
-        }
-        hits.push(hit);
-    }
-
     // ── Minimum length — which rule applies depends on the employment target ──
     // FT and PT/Casual are mutually exclusive here by design: cl 12's engagement
-    // tiers do not apply to full-timers at all, and cl 35.1(c)'s ordinary-hours
-    // floor does not apply to anyone else. Running both would double-report.
+    // tiers (and cl 56.2's 4h public holiday floor, which is always subsumed by
+    // FT's 7.6h floor) apply to PT/FPT/Casual, while SHAPE_FT_MIN_DAY applies to
+    // FT. Running both would double-report.
     if (input.target_employment_type === 'FT') {
         // ── SHAPE_FT_MIN_DAY (cl 35.1(c)) ────────────────────────────────────
         // Enforced unconditionally. The clause's "may voluntarily agree to work
@@ -536,7 +495,7 @@ export function evaluateShiftShape(
             hits.push(hit);
         }
     } else {
-        // ── SHAPE_MIN_ENGAGEMENT (cl 12.3(e) / 12.4(c) / 12.5(c)) ────────────
+        // ── SHAPE_MIN_ENGAGEMENT (cl 12.3(e) / 12.4(c) / 12.5(c) / cl 56.2) ──
         const { requiredMins, reason } = requiredMinEngagementMinutes({
             target: input.target_employment_type,
             isFlexible,
@@ -546,19 +505,25 @@ export function evaluateShiftShape(
         }, config);
 
         if (isEnabled('SHAPE_MIN_ENGAGEMENT') && netMinutes < requiredMins) {
-            const minEngCitation = resolveRuleCitation(config, 'SHAPE_MIN_ENGAGEMENT');
+            const minEngCitation = resolveRuleCitation(config, 'SHAPE_MIN_ENGAGEMENT', isPH ? 'public_holiday' : null);
+            const end = minutesToTime(startMinutes + requiredMins + (mealBreakIsPaid ? 0 : unpaidBreak));
             const hit: ShapeHit = {
                 rule_id:   'SHAPE_MIN_ENGAGEMENT',
                 rule_name: 'Minimum Engagement',
                 status:    'BLOCKING',
-                summary:   `Shift is ${hours(netMinutes)}h — under the ${hours(requiredMins)}h minimum`,
-                details:   `This shift provides ${hours(netMinutes)}h of net working time. The governing agreement requires a minimum engagement of ${hours(requiredMins)}h for ${reason}${minEngCitation ? ` (${minEngCitation})` : ''}.`,
+                summary:   isPH
+                    ? `Public holiday shift is ${hours(netMinutes)}h — under the ${hours(requiredMins)}h minimum`
+                    : `Shift is ${hours(netMinutes)}h — under the ${hours(requiredMins)}h minimum`,
+                details:   isPH
+                    ? `A Team Member working on a public holiday must be rostered for at least ${hours(requiredMins)} consecutive hours${minEngCitation ? ` (${minEngCitation})` : ''}. This shift provides ${hours(netMinutes)}h of net working time.`
+                    : `This shift provides ${hours(netMinutes)}h of net working time. The governing agreement requires a minimum engagement of ${hours(requiredMins)}h for ${reason}${minEngCitation ? ` (${minEngCitation})` : ''}.`,
+                ...(minEngCitation ? { citation: minEngCitation } : {}),
                 blocking:  true,
                 field:     'end_time',
                 fix: {
                     field: 'end_time',
-                    value: minutesToTime(startMinutes + requiredMins + unpaidBreak),
-                    label: `Extend to ${minutesToTime(startMinutes + requiredMins + unpaidBreak)}`,
+                    value: end,
+                    label: `Extend to ${end}`,
                 },
                 calculation: {
                     net_minutes: netMinutes,
@@ -567,6 +532,7 @@ export function evaluateShiftShape(
                     is_training: isTraining,
                     is_sunday: isSunday,
                     is_public_holiday: isPH,
+                    ...(minEngCitation ? { citation: minEngCitation } : {}),
                     is_salaried: isSalaried,
                 },
             };
@@ -695,73 +661,81 @@ export function evaluateShiftShape(
         }
     }
 
-    // ── SHAPE_REST_PAUSE_INCREMENT / _1 / _2 (cl 37.1, 37.2) ─────────────────
+    // ── SHAPE_REST_PAUSES (cl 37.1, 37.2) ────────────────────────────────────
     // Paid rest pauses do not shorten the shift and do not require punches,
-    // and must be entered in 15-minute increments (cl 37).
-    const restPause2Applies = isEnabled('SHAPE_REST_PAUSE_2') && netMinutes >= config.rest_pause_2_threshold_minutes;
-    const pauseStep = config.rest_pause_increment_minutes;
-    if (isEnabled('SHAPE_REST_PAUSE_INCREMENT') && pauseStep > 0 && (paidBreakForPauses % pauseStep) !== 0) {
-        const minPauseFloor = restPause2Applies
-            ? config.rest_pause_2_total_minutes
-            : netMinutes >= config.rest_pause_1_threshold_minutes
-                ? config.rest_pause_minutes
-                : pauseStep;
-        const rounded = Math.max(Math.ceil(paidBreakForPauses / pauseStep) * pauseStep, minPauseFloor);
-        const rpIncCite = resolveRuleCitation(config, 'SHAPE_REST_PAUSE_INCREMENT');
-        hits.push({
-            rule_id:   'SHAPE_REST_PAUSE_INCREMENT',
-            rule_name: 'Rest Pause Increment',
-            status:    'BLOCKING',
-            summary:   `Paid rest pause (${paidBreakForPauses}m) must be in ${pauseStep}-minute increments`,
-            details:   `Paid rest pauses are ${pauseStep}-minute entitlements${rpIncCite ? ` (${rpIncCite})` : ''} and must be configured in multiples of ${pauseStep} minutes (0m, ${pauseStep}m, ${pauseStep * 2}m, ${pauseStep * 3}m…).`,
-            blocking:  true,
-            field:     'paid_break_minutes',
-            fix: { field: 'paid_break_minutes', value: rounded, label: `Set ${rounded}m` },
-            calculation: { paid_break_minutes: paidBreakForPauses, suggested_minutes: rounded },
-        });
-    }
+    // must be entered in configured increments (cl 37), and step from tier 1
+    // (4h → 15m under ICC EBA) to tier 2 (8h → 30m).
+    if (isEnabled('SHAPE_REST_PAUSES')) {
+        const restPause2Applies = netMinutes >= config.rest_pause_2_threshold_minutes;
+        const pauseStep = config.rest_pause_increment_minutes;
 
-    if (isEnabled('SHAPE_REST_PAUSE_1')
-        && !restPause2Applies
-        && netMinutes >= config.rest_pause_1_threshold_minutes
-        && paidBreakForPauses < config.rest_pause_minutes) {
-        const rp1Cite = resolveRuleCitation(config, 'SHAPE_REST_PAUSE_1');
-        hits.push({
-            rule_id:   'SHAPE_REST_PAUSE_1',
-            rule_name: 'First Rest Pause',
-            status:    'BLOCKING',
-            summary:   `${config.rest_pause_minutes}m paid rest pause required (${paidBreakForPauses}m set)`,
-            details:   `A paid ${config.rest_pause_minutes}-minute rest pause is due after ${hours(config.rest_pause_1_threshold_minutes)} consecutive ordinary hours worked${rp1Cite ? ` (${rp1Cite})` : ''}. Allot it in the paid-break field.`,
-            blocking:  true,
-            field:     'paid_break_minutes',
-            fix: { field: 'paid_break_minutes', value: config.rest_pause_minutes, label: `Set ${config.rest_pause_minutes}m` },
-            calculation: {
-                net_minutes: netMinutes,
-                threshold_minutes: config.rest_pause_1_threshold_minutes,
-                paid_break_minutes: paidBreakForPauses,
-                required_paid_minutes: config.rest_pause_minutes,
-            },
-        });
-    }
+        if (pauseStep > 0 && (paidBreakForPauses % pauseStep) !== 0) {
+            const minPauseFloor = restPause2Applies
+                ? config.rest_pause_2_total_minutes
+                : netMinutes >= config.rest_pause_1_threshold_minutes
+                    ? config.rest_pause_minutes
+                    : pauseStep;
+            const rounded = Math.max(Math.ceil(paidBreakForPauses / pauseStep) * pauseStep, minPauseFloor);
+            const rpIncCite = resolveRuleCitation(config, 'SHAPE_REST_PAUSES');
+            hits.push({
+                rule_id:   'SHAPE_REST_PAUSES',
+                rule_name: 'Paid Rest Pauses',
+                status:    'BLOCKING',
+                summary:   `Paid rest pause (${paidBreakForPauses}m) must be in ${pauseStep}-minute increments`,
+                details:   `Paid rest pauses are ${pauseStep}-minute entitlements${rpIncCite ? ` (${rpIncCite})` : ''} and must be configured in multiples of ${pauseStep} minutes (0m, ${pauseStep}m, ${pauseStep * 2}m, ${pauseStep * 3}m…).`,
+                ...(rpIncCite ? { citation: rpIncCite } : {}),
+                blocking:  true,
+                field:     'paid_break_minutes',
+                fix: { field: 'paid_break_minutes', value: rounded, label: `Set ${rounded}m` },
+                calculation: { reason: 'increment', paid_break_minutes: paidBreakForPauses, suggested_minutes: rounded },
+            });
+        }
 
-    if (isEnabled('SHAPE_REST_PAUSE_2') && restPause2Applies && paidBreakForPauses < config.rest_pause_2_total_minutes) {
-        const rp2Cite = resolveRuleCitation(config, 'SHAPE_REST_PAUSE_2');
-        hits.push({
-            rule_id:   'SHAPE_REST_PAUSE_2',
-            rule_name: 'Second Rest Pause',
-            status:    'BLOCKING',
-            summary:   `${config.rest_pause_2_total_minutes}m paid rest pauses required (${paidBreakForPauses}m set)`,
-            details:   `A SECOND paid ${config.rest_pause_minutes}-minute rest pause is due after ${hours(config.rest_pause_2_threshold_minutes)} consecutive ordinary hours, excluding the meal break${rp2Cite ? ` (${rp2Cite})` : ''}. The two may be combined into one ${config.rest_pause_2_total_minutes}-minute pause by agreement, provided a combined pause does not adjoin the meal break.`,
-            blocking:  true,
-            field:     'paid_break_minutes',
-            fix: { field: 'paid_break_minutes', value: config.rest_pause_2_total_minutes, label: `Set ${config.rest_pause_2_total_minutes}m` },
-            calculation: {
-                net_minutes: netMinutes,
-                threshold_minutes: config.rest_pause_2_threshold_minutes,
-                paid_break_minutes: paidBreakForPauses,
-                required_paid_minutes: config.rest_pause_2_total_minutes,
-            },
-        });
+        if (!restPause2Applies
+            && netMinutes >= config.rest_pause_1_threshold_minutes
+            && paidBreakForPauses < config.rest_pause_minutes) {
+            const rp1Cite = resolveRuleCitation(config, 'SHAPE_REST_PAUSES', 'tier1');
+            hits.push({
+                rule_id:   'SHAPE_REST_PAUSES',
+                rule_name: 'Paid Rest Pauses',
+                status:    'BLOCKING',
+                summary:   `${config.rest_pause_minutes}m paid rest pause required (${paidBreakForPauses}m set)`,
+                details:   `A paid ${config.rest_pause_minutes}-minute rest pause is due after ${hours(config.rest_pause_1_threshold_minutes)} consecutive ordinary hours worked${rp1Cite ? ` (${rp1Cite})` : ''}. Allot it in the paid-break field.`,
+                ...(rp1Cite ? { citation: rp1Cite } : {}),
+                blocking:  true,
+                field:     'paid_break_minutes',
+                fix: { field: 'paid_break_minutes', value: config.rest_pause_minutes, label: `Set ${config.rest_pause_minutes}m` },
+                calculation: {
+                    reason: 'tier1',
+                    net_minutes: netMinutes,
+                    threshold_minutes: config.rest_pause_1_threshold_minutes,
+                    paid_break_minutes: paidBreakForPauses,
+                    required_paid_minutes: config.rest_pause_minutes,
+                },
+            });
+        }
+
+        if (restPause2Applies && paidBreakForPauses < config.rest_pause_2_total_minutes) {
+            const rp2Cite = resolveRuleCitation(config, 'SHAPE_REST_PAUSES', 'tier2');
+            hits.push({
+                rule_id:   'SHAPE_REST_PAUSES',
+                rule_name: 'Paid Rest Pauses',
+                status:    'BLOCKING',
+                summary:   `${config.rest_pause_2_total_minutes}m paid rest pauses required (${paidBreakForPauses}m set)`,
+                details:   `A SECOND paid ${config.rest_pause_minutes}-minute rest pause is due after ${hours(config.rest_pause_2_threshold_minutes)} consecutive ordinary hours, excluding the meal break${rp2Cite ? ` (${rp2Cite})` : ''}. The two may be combined into one ${config.rest_pause_2_total_minutes}-minute pause by agreement, provided a combined pause does not adjoin the meal break.`,
+                ...(rp2Cite ? { citation: rp2Cite } : {}),
+                blocking:  true,
+                field:     'paid_break_minutes',
+                fix: { field: 'paid_break_minutes', value: config.rest_pause_2_total_minutes, label: `Set ${config.rest_pause_2_total_minutes}m` },
+                calculation: {
+                    reason: 'tier2',
+                    net_minutes: netMinutes,
+                    threshold_minutes: config.rest_pause_2_threshold_minutes,
+                    paid_break_minutes: paidBreakForPauses,
+                    required_paid_minutes: config.rest_pause_2_total_minutes,
+                },
+            });
+        }
     }
 
     // ── SHAPE_SECURITY_PAID_BREAK ────────────────────────────────────────────

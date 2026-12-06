@@ -259,7 +259,7 @@ describe('compliance (shift shape & templates)', () => {
 
     const bne = checkShape(EKKA_2026, 'AU-QLD-BNE');
     expect(bne.status).toBe('BLOCKING');
-    expect(bne.hits.some((h) => h.ruleId === 'SHAPE_MIN_ENGAGEMENT_PH')).toBe(true);
+    expect(bne.hits.some((h) => h.ruleId === 'SHAPE_MIN_ENGAGEMENT' && /public holiday/i.test(h.message))).toBe(true);
 
     // Reverse on NSW King's Birthday (2026-06-08)
     const kingsNsw = checkShape(NSW_KINGS_BDAY_2026, 'AU-NSW');

@@ -61,14 +61,14 @@ export const qualificationRule: V8RuleEvaluator = (ctx) => {
 
             if (expired.length > 0) {
                 violations.push({
-                    rule_id:         'V8_QUALIFICATION_EXPIRED',
-                    rule_name:       'Expired Qualification',
+                    rule_id:         'V8_QUALIFICATIONS',
+                    rule_name:       'Qualifications',
                     status:          'BLOCKING',
                     summary:         'Required qualification(s) have expired before the shift date',
                     details:         `${expired.length} qualification(s) required for this shift are held by the employee but expired before ${shiftDate}.`,
                     affected_shifts: [s.id],
                     blocking:        true,
-                    calculation:     { expired, shift_date: shiftDate },
+                    calculation:     { expired, shift_date: shiftDate, reason: 'expired' },
                 });
             }
 
@@ -81,7 +81,7 @@ export const qualificationRule: V8RuleEvaluator = (ctx) => {
                     details:         `Employee is missing ${trulyMissing.length} required qualification(s) for this shift.`,
                     affected_shifts: [s.id],
                     blocking:        true,
-                    calculation:     { missing: trulyMissing },
+                    calculation:     { missing: trulyMissing, reason: 'missing' },
                 });
             }
         } else {

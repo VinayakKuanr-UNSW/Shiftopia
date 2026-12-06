@@ -201,10 +201,8 @@ export function solverCompliancePolicy(ruleSet: ComplianceRuleSet): SolverCompli
         ...(isEnabled('SHAPE_MIN_ENGAGEMENT') ? {
             min_engagement_minutes: shape.min_engagement_minutes,
             min_engagement_sunday_minutes: shape.min_engagement_sunday_minutes,
-            min_engagement_training_minutes: shape.min_engagement_training_minutes,
-        } : {}),
-        ...(isEnabled('SHAPE_MIN_ENGAGEMENT_PH') ? {
             min_engagement_public_holiday_minutes: shape.public_holiday_min_engagement_minutes,
+            min_engagement_training_minutes: shape.min_engagement_training_minutes,
         } : {}),
         ...(isEnabled('V8_20_IN_28') ? {
             max_workdays_in_window: v8.max_workdays_in_window,
@@ -1573,7 +1571,7 @@ async function greedyFallback(
             });
             const casualAboveMax = isCasualMode && candidateScores.every(c => shiftNetMinutes(shift, c.empIsSec) > dailyCapMins(c.empIsSec));
 
-            const phCite = resolveRuleCitation(shapeCfg, 'SHAPE_MIN_ENGAGEMENT_PH');
+            const phCite = resolveRuleCitation(shapeCfg, 'SHAPE_MIN_ENGAGEMENT', 'public_holiday');
             const minEngCite = resolveRuleCitation(shapeCfg, 'SHAPE_MIN_ENGAGEMENT');
             const maxDailyCite = resolveRuleCitation(shapeCfg, 'SHAPE_MAX_DURATION');
             const phMinHours = (shapeCfg.public_holiday_min_engagement_minutes / 60).toFixed(1);

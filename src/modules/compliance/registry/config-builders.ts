@@ -127,18 +127,26 @@ export function shapeConfigFromRuleSet(input: ComplianceRuleSet | null | undefin
     const meal = paramsOrDisabled(ruleSet, 'SHAPE_MEAL_BREAK', { threshold_minutes: 0, min_minutes: 0 });
     const mealCeil = paramsOrDisabled(ruleSet, 'SHAPE_MEAL_BREAK_CEILING', { max_minutes: 0, ft_security_max_minutes: 0 });
     const mealTiming = paramsOrDisabled(ruleSet, 'SHAPE_MEAL_BREAK_TIMING', { latest_minutes: 0 });
-    const minEng = paramsOrDisabled(ruleSet, 'SHAPE_MIN_ENGAGEMENT', { standard_minutes: 0, sunday_minutes: 0, training_minutes: 0 });
-    const minEngPh = paramsOrDisabled(ruleSet, 'SHAPE_MIN_ENGAGEMENT_PH', { min_minutes: 0 });
-    const rpInc = paramsOrDisabled(ruleSet, 'SHAPE_REST_PAUSE_INCREMENT', { increment_minutes: 0 });
-    const rp1 = paramsOrDisabled(ruleSet, 'SHAPE_REST_PAUSE_1', { threshold_minutes: 0, duration_minutes: 0 });
-    const rp2 = paramsOrDisabled(ruleSet, 'SHAPE_REST_PAUSE_2', { threshold_minutes: 0, total_duration_minutes: 0 });
+    const minEng = paramsOrDisabled(ruleSet, 'SHAPE_MIN_ENGAGEMENT', {
+        standard_minutes: 0,
+        sunday_minutes: 0,
+        public_holiday_minutes: 0,
+        training_minutes: 0,
+    });
+    const restPauses = paramsOrDisabled(ruleSet, 'SHAPE_REST_PAUSES', {
+        increment_minutes: 0,
+        tier1_threshold_minutes: 0,
+        tier1_duration_minutes: 0,
+        tier2_threshold_minutes: 0,
+        tier2_total_minutes: 0,
+    });
 
     return {
         ft_min_ordinary_day_minutes: ftMin.min_minutes,
         max_shift_minutes: maxDur.max_minutes,
         security_max_shift_minutes: maxDur.security_max_minutes,
         max_spread_minutes: spread.max_spread_minutes,
-        public_holiday_min_engagement_minutes: minEngPh.min_minutes,
+        public_holiday_min_engagement_minutes: minEng.public_holiday_minutes,
         min_engagement_minutes: minEng.standard_minutes,
         min_engagement_sunday_minutes: minEng.sunday_minutes,
         min_engagement_training_minutes: minEng.training_minutes,
@@ -148,11 +156,11 @@ export function shapeConfigFromRuleSet(input: ComplianceRuleSet | null | undefin
         meal_break_max_minutes: mealCeil.max_minutes,
         ft_security_meal_break_max_minutes: mealCeil.ft_security_max_minutes,
         meal_break_latest_minutes: mealTiming.latest_minutes,
-        rest_pause_increment_minutes: rpInc.increment_minutes,
-        rest_pause_1_threshold_minutes: rp1.threshold_minutes,
-        rest_pause_minutes: rp1.duration_minutes,
-        rest_pause_2_threshold_minutes: rp2.threshold_minutes,
-        rest_pause_2_total_minutes: rp2.total_duration_minutes,
+        rest_pause_increment_minutes: restPauses.increment_minutes,
+        rest_pause_1_threshold_minutes: restPauses.tier1_threshold_minutes,
+        rest_pause_minutes: restPauses.tier1_duration_minutes,
+        rest_pause_2_threshold_minutes: restPauses.tier2_threshold_minutes,
+        rest_pause_2_total_minutes: restPauses.tier2_total_minutes,
         citations: citationsOf(ruleSet),
         citationVariants: citationVariantsOf(ruleSet),
         enabledRules: enabledRulesOf(ruleSet),

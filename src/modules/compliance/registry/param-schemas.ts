@@ -21,7 +21,7 @@ const dayOfWeek = z.number().int().min(0).max(6);
 const minuteOfDay = z.number().int().min(0).max(1439);
 
 export const RULE_PARAM_SCHEMAS = {
-    // ── Layer 1: SHAPE (15 rules) ───────────────────────────────────────────
+    // ── Layer 1: SHAPE (12 rules) ───────────────────────────────────────────
     SHAPE_VALID_RANGE: emptyParams,
     SHAPE_BREAK_EXCEEDS_SHIFT: emptyParams,
     SHAPE_MAX_DURATION: z.object({
@@ -37,10 +37,8 @@ export const RULE_PARAM_SCHEMAS = {
     SHAPE_MIN_ENGAGEMENT: z.object({
         standard_minutes: posInt,
         sunday_minutes: posInt,
+        public_holiday_minutes: posInt,
         training_minutes: posInt,
-    }).strict(),
-    SHAPE_MIN_ENGAGEMENT_PH: z.object({
-        min_minutes: posInt,
     }).strict(),
     SHAPE_BREAK_WINDOW: z.object({
         increment_minutes: posInt,
@@ -57,23 +55,18 @@ export const RULE_PARAM_SCHEMAS = {
         latest_minutes: posInt,
     }).strict(),
     SHAPE_SECURITY_PAID_BREAK: emptyParams,
-    SHAPE_REST_PAUSE_INCREMENT: z.object({
+    SHAPE_REST_PAUSES: z.object({
         increment_minutes: posInt,
-    }).strict(),
-    SHAPE_REST_PAUSE_1: z.object({
-        threshold_minutes: posInt,
-        duration_minutes: posInt,
-    }).strict(),
-    SHAPE_REST_PAUSE_2: z.object({
-        threshold_minutes: posInt,
-        total_duration_minutes: posInt,
+        tier1_threshold_minutes: posInt,
+        tier1_duration_minutes: posInt,
+        tier2_threshold_minutes: posInt,
+        tier2_total_minutes: posInt,
     }).strict(),
 
-    // ── Layer 2: LABOUR (23 rules: 22 V8 + 1 DB-enforced) ───────────────────
+    // ── Layer 2: LABOUR (22 rules: 21 V8 + 1 DB-enforced) ───────────────────
     V8_NO_OVERLAP: emptyParams,
     V8_LEAVE_CONFLICT: emptyParams,
     V8_QUALIFICATIONS: emptyParams,
-    V8_QUALIFICATION_EXPIRED: emptyParams,
     V8_EMPLOYMENT_TARGET: emptyParams,
     V8_MIN_REST_GAP: z.object({
         min_minutes: posInt,
@@ -226,7 +219,7 @@ export interface ParamStrictnessEntry {
  * `internal.compliance_param_strictness`.
  */
 export const RULE_PARAM_STRICTNESS: Readonly<Record<RegisteredRuleId, readonly ParamStrictnessEntry[]>> = Object.freeze({
-    // ── Layer 1: SHAPE (15 rules) ───────────────────────────────────────────
+    // ── Layer 1: SHAPE (12 rules) ───────────────────────────────────────────
     SHAPE_VALID_RANGE: [],
     SHAPE_BREAK_EXCEEDS_SHIFT: [],
     SHAPE_MAX_DURATION: [
@@ -242,10 +235,8 @@ export const RULE_PARAM_STRICTNESS: Readonly<Record<RegisteredRuleId, readonly P
     SHAPE_MIN_ENGAGEMENT: [
         { key: 'standard_minutes', stricter: 'higher' },
         { key: 'sunday_minutes', stricter: 'higher' },
+        { key: 'public_holiday_minutes', stricter: 'higher' },
         { key: 'training_minutes', stricter: 'higher' },
-    ],
-    SHAPE_MIN_ENGAGEMENT_PH: [
-        { key: 'min_minutes', stricter: 'higher' },
     ],
     SHAPE_BREAK_WINDOW: [
         { key: 'increment_minutes', stricter: 'higher' },
@@ -262,23 +253,18 @@ export const RULE_PARAM_STRICTNESS: Readonly<Record<RegisteredRuleId, readonly P
         { key: 'latest_minutes', stricter: 'lower' },
     ],
     SHAPE_SECURITY_PAID_BREAK: [],
-    SHAPE_REST_PAUSE_INCREMENT: [
+    SHAPE_REST_PAUSES: [
         { key: 'increment_minutes', stricter: 'higher' },
-    ],
-    SHAPE_REST_PAUSE_1: [
-        { key: 'threshold_minutes', stricter: 'lower' },
-        { key: 'duration_minutes', stricter: 'higher' },
-    ],
-    SHAPE_REST_PAUSE_2: [
-        { key: 'threshold_minutes', stricter: 'lower' },
-        { key: 'total_duration_minutes', stricter: 'higher' },
+        { key: 'tier1_threshold_minutes', stricter: 'lower' },
+        { key: 'tier1_duration_minutes', stricter: 'higher' },
+        { key: 'tier2_threshold_minutes', stricter: 'lower' },
+        { key: 'tier2_total_minutes', stricter: 'higher' },
     ],
 
-    // ── Layer 2: LABOUR (23 rules) ──────────────────────────────────────────
+    // ── Layer 2: LABOUR (22 rules) ──────────────────────────────────────────
     V8_NO_OVERLAP: [],
     V8_LEAVE_CONFLICT: [],
     V8_QUALIFICATIONS: [],
-    V8_QUALIFICATION_EXPIRED: [],
     V8_EMPLOYMENT_TARGET: [],
     V8_MIN_REST_GAP: [
         { key: 'min_minutes', stricter: 'higher' },
@@ -408,7 +394,6 @@ export const PLATFORM_INVARIANT_RULE_IDS: readonly RegisteredRuleId[] = Object.f
     'V8_NO_OVERLAP',
     'V8_LEAVE_CONFLICT',
     'V8_QUALIFICATIONS',
-    'V8_QUALIFICATION_EXPIRED',
     'V8_EMPLOYMENT_TARGET',
 ]);
 

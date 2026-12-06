@@ -263,11 +263,11 @@ describe('Phase 3 Step 3: BCEC vs ICC real divergence (TS Shape & V8)', () => {
         expect(iccRes.hits.map(h => h.rule_id)).toContain('SHAPE_SECURITY_PAID_BREAK');
     });
 
-    it('keeps ICC_SEED unmodified: all 38 v1 rules enabled, later kinds absent (disabled)', () => {
+    it('keeps ICC_SEED unmodified: all 34 v1 rules enabled, later kinds absent (disabled)', () => {
         const disabledInIcc = Object.entries(ICC_SEED.rules)
             .filter(([id, r]) => ICC_V1_RULE_IDS.includes(id as RegisteredRuleId) && !r.enabled);
         expect(disabledInIcc).toEqual([]);
-        expect(ICC_V1_RULE_IDS).toHaveLength(38);
+        expect(ICC_V1_RULE_IDS).toHaveLength(34);
         const later = Object.keys(ICC_SEED.rules).filter(id => !ICC_V1_RULE_IDS.includes(id as RegisteredRuleId));
         expect(later.every(id => ICC_SEED.rules[id as RegisteredRuleId].enabled === false)).toBe(true);
         expect(Object.keys(BCEC_SEED.rules)).toHaveLength(Object.keys(ICC_SEED.rules).length);

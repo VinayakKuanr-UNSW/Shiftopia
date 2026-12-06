@@ -43,9 +43,10 @@ describe('requiredMinEngagementMinutes', () => {
         expect(requiredMinEngagementMinutes({ isPublicHoliday: true }).requiredMins).toBe(240);
     });
 
-    it('lets the training exemption win over the Sunday/PH uplift', () => {
+    it('lets training win over Sunday, while public holidays always win (cl 56.2)', () => {
         expect(requiredMinEngagementMinutes({ isTraining: true, isSunday: true }).requiredMins).toBe(120);
-        expect(requiredMinEngagementMinutes({ isTraining: true, isPublicHoliday: true }).requiredMins).toBe(120);
+        expect(requiredMinEngagementMinutes({ isTraining: true, isPublicHoliday: true }).requiredMins).toBe(240);
+        expect(requiredMinEngagementMinutes({ target: 'PT', isFlexible: false, isPublicHoliday: true }).requiredMins).toBe(240);
     });
 });
 
@@ -258,46 +259,52 @@ describe('meal break timing (cl 36.2)', () => {
 describe('rest pauses (cl 37)', () => {
     it('flags the first pause at 4h net', () => {
         const r = evaluateShiftShape(shift({ end_time: '13:00' }));
-        expect(has(r, 'SHAPE_REST_PAUSE_1')).toBe(true);
-        expect(has(r, 'SHAPE_REST_PAUSE_2')).toBe(false);
+        const hit = r.hits.find(h => h.rule_id === 'SHAPE_REST_PAUSES');
+        expect(hit).toBeDefined();
+        expect(hit!.calculation?.reason).toBe('tier1');
+        expect(hit!.calculation?.required_paid_minutes).toBe(15);
+        expect(hit!.citation).toBe('ICC EBA cl 37.1');
     });
 
     it('flags the second pause at 8h net', () => {
         const r = evaluateShiftShape(shift({ end_time: '17:00', unpaid_break_minutes: 0, paid_break_minutes: 15 }));
-        expect(has(r, 'SHAPE_REST_PAUSE_1')).toBe(false);
-        expect(has(r, 'SHAPE_REST_PAUSE_2')).toBe(true);
+        const hit = r.hits.find(h => h.rule_id === 'SHAPE_REST_PAUSES');
+        expect(hit).toBeDefined();
+        expect(hit!.calculation?.reason).toBe('tier2');
+        expect(hit!.calculation?.required_paid_minutes).toBe(30);
+        expect(hit!.citation).toBe('ICC EBA cl 37.2');
     });
 
     it('never reports both tiers at once', () => {
         // Past 8h the requirement IS 30m. Raising cl 37.1's "15m required"
         // alongside cl 37.2's "30m required" gave two numbers for one obligation.
         const r = evaluateShiftShape(shift({ end_time: '17:00', paid_break_minutes: 0 }));
-        expect(has(r, 'SHAPE_REST_PAUSE_1')).toBe(false);
-        expect(has(r, 'SHAPE_REST_PAUSE_2')).toBe(true);
-        expect(r.hits.filter(h => h.rule_id.startsWith('SHAPE_REST_PAUSE'))).toHaveLength(1);
+        const pauseHits = r.hits.filter(h => h.rule_id === 'SHAPE_REST_PAUSES');
+        expect(pauseHits).toHaveLength(1);
+        expect(pauseHits[0].calculation?.reason).toBe('tier2');
     });
 
     it('reports only the 15m tier below 8h', () => {
         const r = evaluateShiftShape(shift({ end_time: '13:00', paid_break_minutes: 0 }));
-        expect(has(r, 'SHAPE_REST_PAUSE_1')).toBe(true);
-        expect(has(r, 'SHAPE_REST_PAUSE_2')).toBe(false);
+        const pauseHits = r.hits.filter(h => h.rule_id === 'SHAPE_REST_PAUSES');
+        expect(pauseHits).toHaveLength(1);
+        expect(pauseHits[0].calculation?.reason).toBe('tier1');
     });
 
     it('is silent once both pauses are scheduled', () => {
         const r = evaluateShiftShape(shift({ end_time: '17:00', paid_break_minutes: 30 }));
-        expect(has(r, 'SHAPE_REST_PAUSE_1')).toBe(false);
-        expect(has(r, 'SHAPE_REST_PAUSE_2')).toBe(false);
+        expect(has(r, 'SHAPE_REST_PAUSES')).toBe(false);
     });
 
     it('BLOCKS — shift-shape breaches are not advisory', () => {
         const r = evaluateShiftShape(shift({ end_time: '17:00' }));
-        expect(r.hits.filter(h => h.rule_id.startsWith('SHAPE_REST_PAUSE')).every(h => h.blocking)).toBe(true);
+        expect(r.hits.filter(h => h.rule_id === 'SHAPE_REST_PAUSES').every(h => h.blocking)).toBe(true);
         expect(r.passed).toBe(false);
     });
 
     it('reports the required paid minutes so the form can offer a one-click fix', () => {
         const r = evaluateShiftShape(shift({ end_time: '13:00' }));
-        expect(r.hits.find(h => h.rule_id === 'SHAPE_REST_PAUSE_1')!.calculation?.required_paid_minutes).toBe(15);
+        expect(r.hits.find(h => h.rule_id === 'SHAPE_REST_PAUSES')!.calculation?.required_paid_minutes).toBe(15);
     });
 });
 
@@ -436,7 +443,7 @@ describe('result contract', () => {
         // dismissible nudge. Two breaches, both blocking: the 60m meal break and
         // the 30m rest pause. Only the applicable rest-pause tier is reported.
         const r = evaluateShiftShape(shift({ start_time: '06:00', end_time: '18:00' }));
-        expect(ids(r)).toEqual(['SHAPE_MEAL_BREAK', 'SHAPE_REST_PAUSE_2']);
+        expect(ids(r)).toEqual(['SHAPE_MEAL_BREAK', 'SHAPE_REST_PAUSES']);
         expect(r.passed).toBe(false);
     });
 
@@ -590,8 +597,8 @@ describe('multi-unpaid breaks, overnight day-crossing spans & 15m increments', (
             end_time: '13:00',
             paid_break_minutes: 20,
         }));
-        expect(has(badPaid, 'SHAPE_REST_PAUSE_INCREMENT')).toBe(true);
-        expect(badPaid.hits.find(h => h.rule_id === 'SHAPE_REST_PAUSE_INCREMENT')?.fix).toMatchObject({
+        expect(has(badPaid, 'SHAPE_REST_PAUSES')).toBe(true);
+        expect(badPaid.hits.find(h => h.rule_id === 'SHAPE_REST_PAUSES' && h.calculation?.reason === 'increment')?.fix).toMatchObject({
             field: 'paid_break_minutes',
             value: 30,
         });

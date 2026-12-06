@@ -148,7 +148,7 @@ export interface DatabaseStagePolicyEntry {
 
 /**
  * Mirror of `internal.compliance_stage_policy` (latest migration
- * `20261205180000_compliance_completion_stage.sql`), compared entry by entry by
+ * `20261206100000_compliance_rule_consolidation.sql`), compared entry by entry by
  * `database-stage-policy-parity.test.ts`.
  */
 export const DATABASE_STAGE_POLICY: Readonly<Record<DatabaseStage, DatabaseStagePolicyEntry>> = Object.freeze({
@@ -157,7 +157,7 @@ export const DATABASE_STAGE_POLICY: Readonly<Record<DatabaseStage, DatabaseStage
     // A bid is refused only for what can never become lawful; every other rule
     // is checked when a winner is picked (bid_award).
     bid_place: {
-        rules: ['V8_LEAVE_CONFLICT', 'V8_NO_OVERLAP', 'V8_QUALIFICATIONS', 'V8_QUALIFICATION_EXPIRED', 'V8_EMPLOYMENT_TARGET'],
+        rules: ['V8_LEAVE_CONFLICT', 'V8_NO_OVERLAP', 'V8_QUALIFICATIONS', 'V8_EMPLOYMENT_TARGET'],
         tiers: ['BLOCKING'],
     },
     commit: { rules: 'all', tiers: ['BLOCKING'] },

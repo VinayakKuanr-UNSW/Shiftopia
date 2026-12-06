@@ -96,7 +96,10 @@ describe('the public holiday floor is universal (cl 56.2)', () => {
     it('requires 4h of every non-full-time type', () => {
         for (const target of ['PT', 'Casual'] as const) {
             const r = evaluateShiftShape(shift({ shift_date: PH, target_employment_type: target }));
-            expect(has(r, 'SHAPE_MIN_ENGAGEMENT_PH'), `${target} on a public holiday`).toBe(true);
+            const hit = r.hits.find(h => h.rule_id === 'SHAPE_MIN_ENGAGEMENT');
+            expect(hit, `${target} on a public holiday`).toBeDefined();
+            expect(hit!.citation).toBe('ICC EBA cl 56.2');
+            expect(hit!.calculation?.is_public_holiday).toBe(true);
         }
     });
 
@@ -107,13 +110,16 @@ describe('the public holiday floor is universal (cl 56.2)', () => {
             shift_date: PH, target_employment_type: 'Casual',
             is_training: true, end_time: '11:00',
         }));
-        expect(has(r, 'SHAPE_MIN_ENGAGEMENT_PH')).toBe(true);
+        const hit = r.hits.find(h => h.rule_id === 'SHAPE_MIN_ENGAGEMENT');
+        expect(hit).toBeDefined();
+        expect(hit!.calculation?.required_minutes).toBe(240);
+        expect(hit!.citation).toBe('ICC EBA cl 56.2');
         expect(r.passed).toBe(false);
     });
 
     it('passes a 4h public holiday shift', () => {
         const r = evaluateShiftShape(shift({ shift_date: PH, end_time: '13:00' }));
-        expect(has(r, 'SHAPE_MIN_ENGAGEMENT_PH')).toBe(false);
+        expect(has(r, 'SHAPE_MIN_ENGAGEMENT')).toBe(false);
     });
 
     it('stays silent for full-time, whose 7.6h floor is already higher', () => {
@@ -121,7 +127,7 @@ describe('the public holiday floor is universal (cl 56.2)', () => {
             shift_date: PH, target_employment_type: 'FT',
             start_time: '09:00', end_time: '17:00', unpaid_break_minutes: 24,
         }));
-        expect(has(r, 'SHAPE_MIN_ENGAGEMENT_PH')).toBe(false);
+        expect(has(r, 'SHAPE_MIN_ENGAGEMENT')).toBe(false);
     });
 });
 
@@ -174,12 +180,13 @@ describe('security meal breaks are paid (EBA Schedule 3)', () => {
         const short = evaluateShiftShape(shift({
             start_time: '08:00', end_time: '17:00', ...window, paid_break_minutes: 15, is_security: true,
         }));
-        expect(has(short, 'SHAPE_REST_PAUSE_2')).toBe(true);
+        expect(has(short, 'SHAPE_REST_PAUSES')).toBe(true);
+        expect(short.hits.find(h => h.rule_id === 'SHAPE_REST_PAUSES')?.calculation?.reason).toBe('tier2');
 
         const full = evaluateShiftShape(shift({
             start_time: '08:00', end_time: '17:00', ...window, paid_break_minutes: 30, is_security: true,
         }));
-        expect(has(full, 'SHAPE_REST_PAUSE_2')).toBe(false);
+        expect(has(full, 'SHAPE_REST_PAUSES')).toBe(false);
         expect(has(full, 'SHAPE_MEAL_BREAK')).toBe(false);
     });
 
@@ -188,7 +195,7 @@ describe('security meal breaks are paid (EBA Schedule 3)', () => {
             start_time: '08:00', end_time: '12:00', paid_break_minutes: 15, is_security: true,
         }));
         expect(has(r, 'SHAPE_MEAL_BREAK')).toBe(false);
-        expect(has(r, 'SHAPE_REST_PAUSE_1')).toBe(false);
+        expect(has(r, 'SHAPE_REST_PAUSES')).toBe(false);
         expect(r.passed).toBe(true);
     });
 });

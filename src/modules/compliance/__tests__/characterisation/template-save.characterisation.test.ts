@@ -137,7 +137,6 @@ describe('characterisation: template application (calendar-aware)', () => {
         expect(failures[0].dayType).toBe('public holiday');
         expect(blockingIds(failures[0].hits)).toEqual([
             'SHAPE_MIN_ENGAGEMENT',
-            'SHAPE_MIN_ENGAGEMENT_PH',
         ]);
     });
 
@@ -145,7 +144,7 @@ describe('characterisation: template application (calendar-aware)', () => {
         const bne = validateTemplateApplication(placedAnyDay3h, '2026-08-12', '2026-08-12', 'AU-QLD-BNE');
         const nsw = validateTemplateApplication(placedAnyDay3h, '2026-08-12', '2026-08-12', 'AU-NSW');
         expect(bne).toHaveLength(1);
-        expect(blockingIds(bne[0].hits)).toEqual(['SHAPE_MIN_ENGAGEMENT', 'SHAPE_MIN_ENGAGEMENT_PH']);
+        expect(blockingIds(bne[0].hits)).toEqual(['SHAPE_MIN_ENGAGEMENT']);
         expect(nsw).toHaveLength(0);
     });
 

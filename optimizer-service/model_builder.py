@@ -251,8 +251,8 @@ class CompliancePolicy:
     daily_meal_break_min_minutes: int = 30
     # SHAPE_FT_MIN_DAY — cl 35.1(c): full-time minimum daily ordinary hours.
     ft_min_day_minutes: int = 456
-    # SHAPE_MIN_ENGAGEMENT / SHAPE_MIN_ENGAGEMENT_PH — cl 12.3(e), 12.4(c),
-    # 12.5(c), 56.2. Plain part-time has neither the training nor the Sunday tier.
+    # SHAPE_MIN_ENGAGEMENT — cl 12.3(e), 12.4(c), 12.5(c), 56.2.
+    # Plain part-time has neither the training nor the Sunday tier.
     min_engagement_minutes: int = 180
     min_engagement_sunday_minutes: int = 240
     min_engagement_training_minutes: int = 120

@@ -96,11 +96,10 @@ export function mapEbaRowsToComplianceResult(data: EbaCheckRow | EbaCheckRow[]):
             hitRows.push(row);
             if (
                 row.rule_id === 'V8_QUALIFICATIONS' ||
-                row.rule_id === 'V8_QUALIFICATION_EXPIRED' ||
                 row.payload?.skill_id ||
                 row.payload?.license_id
             ) {
-                const isExpired = row.rule_id === 'V8_QUALIFICATION_EXPIRED' || Boolean(row.payload?.expiration_date);
+                const isExpired = Boolean(row.payload?.expiration_date);
                 const isSkill = Boolean(row.payload?.skill_id);
                 qualificationViolations.push({
                     type: isSkill

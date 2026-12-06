@@ -39,7 +39,7 @@ const raw = readMigrationFile(MIGRATION);
  * Where the predicate now lives: compliance Phase 2 gave it the organization's
  * rule set, so its thresholds are parameters rather than ICC's four hours.
  */
-const PREDICATE_MIGRATION = '20261204160000_shift_shape_guard_reads_rule_set.sql';
+const PREDICATE_MIGRATION = '20261206100000_compliance_rule_consolidation.sql';
 
 /**
  * The migration with `--` comments stripped.
@@ -55,16 +55,16 @@ const sql = strip(raw);
 
 /** Body of the shared predicate function, comments already stripped. */
 const predicate = (() => {
-    const m = /CREATE FUNCTION public\.shift_day_typed_shortfall\(([\s\S]*?)\n\$function\$;/
+    const m = /CREATE (?:OR REPLACE )?FUNCTION public\.shift_day_typed_shortfall\(([\s\S]*?)\n\$function\$;/
         .exec(strip(readMigrationFile(PREDICATE_MIGRATION)));
     expect(m, `shift_day_typed_shortfall is not defined in ${PREDICATE_MIGRATION}`).not.toBeNull();
     return m![1];
 })();
 
 describe('the day-typed backstop carries exactly the rules the CHECK backstop could not', () => {
-    it('names both day-typed rules, and only those', () => {
+    it('names the day-typed rule, and only that', () => {
         expect([...DAY_TYPED_SHAPE_RULES].sort())
-            .toEqual(['SHAPE_MIN_ENGAGEMENT', 'SHAPE_MIN_ENGAGEMENT_PH']);
+            .toEqual(['SHAPE_MIN_ENGAGEMENT']);
     });
 
     it('returns each rule id, so a breach says which clause it broke', () => {
@@ -107,7 +107,7 @@ describe('the day-typed backstop carries exactly the rules the CHECK backstop co
 
 describe('the SQL thresholds are the parameters the application uses', () => {
     it('reads the public-holiday minimum from the set (cl 56.2 in ICC’s)', () => {
-        expect(predicate).toContain("v_ph_min     := internal.compliance_rule_param_int(p_rules, 'SHAPE_MIN_ENGAGEMENT_PH', 'min_minutes')");
+        expect(predicate).toContain("v_ph_min     := internal.compliance_rule_param_int(p_rules, 'SHAPE_MIN_ENGAGEMENT', 'public_holiday_minutes')");
         expect(predicate).toContain('v_is_ph AND v_net < v_ph_min');
     });
 
@@ -130,7 +130,7 @@ describe('the SQL thresholds are the parameters the application uses', () => {
         // Sch 3 §3.2(a)/§5.3(a). Deducting an unpaid break for a security shift
         // would UNDERSTATE its length and refuse a lawful four-hour public
         // holiday engagement — the failure direction that matters most here.
-        expect(predicate).toMatch(/WHEN v_is_security THEN 0/);
+        expect(predicate).toMatch(/WHEN v_sec_paid THEN 0/);
     });
 
     it('does not apply the Sunday tier to plain part-time or to training', () => {
@@ -173,8 +173,9 @@ describe('the TypeScript evaluator produces the verdicts the SQL is pinned to', 
 
     it('blocks a three-hour casual on a public holiday (cl 56.2)', () => {
         const r = evaluateShiftShape({ ...base, shift_date: '2026-12-25' });
-        expect(r.hits.filter(h => h.blocking).map(h => h.rule_id))
-            .toContain('SHAPE_MIN_ENGAGEMENT_PH');
+        const blockingHits = r.hits.filter(h => h.blocking);
+        expect(blockingHits.map(h => h.rule_id)).toContain('SHAPE_MIN_ENGAGEMENT');
+        expect(blockingHits.find(h => h.rule_id === 'SHAPE_MIN_ENGAGEMENT')?.citation).toBe('ICC EBA cl 56.2');
     });
 
     it('blocks a three-hour casual on a Sunday', () => {

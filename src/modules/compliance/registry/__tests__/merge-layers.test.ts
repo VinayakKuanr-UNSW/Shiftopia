@@ -180,8 +180,13 @@ describe('Phase 3 Step 3: TS stricter-wins layer merge', () => {
         expect(bcecMerged.SHAPE_MEAL_BREAK.tier).toBe('WARNING');
         expect(bcecMerged.V8_DAILY_MEAL_BREAK.tier).toBe('WARNING');
 
+        const consolSql = readFileSync('supabase/migrations/20261206100000_compliance_rule_consolidation.sql', 'utf8');
         for (const [id, entry] of Object.entries(BCEC_AGREEMENT_LAYER.rules)) {
             if (!entry) continue;
+            if (id === 'SHAPE_REST_PAUSES') {
+                expect(consolSql).toContain("'SHAPE_REST_PAUSES'");
+                continue;
+            }
             expect(sql, `20261205100000 missing BCEC row for ${id}`).toContain(
                 `'10000000-0000-4000-8000-000000000002'::uuid, '${id}', ${entry.enabled}, '${entry.tier}'`,
             );

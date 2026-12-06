@@ -141,11 +141,9 @@ describe('V8_RULE_METADATA is a faithful projection', () => {
     });
 
     it('routes qualification rules to the SKILL category', () => {
-        // Bucket D is selected by `category === 'SKILL'`. V8_QUALIFICATION_EXPIRED
-        // was missing from the old table, so its lookup returned undefined and the
-        // hit rendered under blockers instead.
+        // Bucket D is selected by `category === 'SKILL'`. Both missing and
+        // expired credentials emit V8_QUALIFICATIONS.
         expect(V8_RULE_METADATA.V8_QUALIFICATIONS.category).toBe('SKILL');
-        expect(V8_RULE_METADATA.V8_QUALIFICATION_EXPIRED.category).toBe('SKILL');
     });
 });
 
@@ -172,8 +170,7 @@ describe('cross-engine coverage is recorded, not assumed', () => {
             'SHAPE_FT_MIN_DAY',
             'SHAPE_MEAL_BREAK',
             'SHAPE_MIN_ENGAGEMENT',
-            'SHAPE_REST_PAUSE_1',
-            'SHAPE_REST_PAUSE_2',
+            'SHAPE_REST_PAUSES',
             'V8_DAILY_MEAL_BREAK',
             'V8_FT_DAYS_OFF',
         ]);

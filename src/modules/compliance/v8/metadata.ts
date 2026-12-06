@@ -15,8 +15,9 @@
  *     the eight real rules missing from the table could never appear as passed.
  *
  *   • Bucket D ("System / Quals") is chosen by `category === 'SKILL'`. With
- *     `V8_QUALIFICATION_EXPIRED` absent, its metadata lookup returned undefined
- *     and an expired-qualification hit fell through to bucket A instead.
+ *     expired-credential checks previously absent from the hand-maintained
+ *     table, their metadata lookup returned undefined and fell through to
+ *     bucket A instead.
  *
  * Deriving fixes both, and `registry/__tests__/registry-parity.test.ts` makes the
  * drift impossible to reintroduce: a rule V8 emits that is not registered fails

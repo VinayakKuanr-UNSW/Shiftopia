@@ -1,7 +1,7 @@
 /**
  * Compliance Rule Registry — the table.
  *
- * 45 rules: 15 shape, 30 labour. See `./types.ts` for why this exists and which
+ * 41 rules: 12 shape, 29 labour. See `./types.ts` for why this exists and which
  * fields are machine-verified.
  *
  * REGISTERED AS IMPLEMENTED, NOT AS PROPOSED. Several rules diverge from the
@@ -124,11 +124,12 @@ export const RULE_REGISTRY: Readonly<Record<string, RuleSpec>> = Object.freeze({
         layer: 'SHAPE',
         category: 'TIME',
         employment: ['PT', 'FPT', 'CASUAL'],
-        authority: eba('cl 12.3(e)', 'cl 12.4(c)', 'cl 12.5(c)', 'cl 35.2(e)'),
+        authority: eba('cl 12.3(e)', 'cl 12.4(c)', 'cl 12.5(c)', 'cl 35.2(e)', 'cl 56.2'),
         engines: { shape: true, v8: false, solver: null },
         description:
-            'Plain part-time is a flat 3h net with no exceptions. Flexible part-time and casual ' +
-            'get 3h, reduced to 2h for training on a non-event day and raised to 4h on a Sunday.',
+            'Minimum net engagement by day type and basis: 4h on a public holiday for all non-FT ' +
+            'staff (cl 56.2); otherwise 3h flat for plain part-time, and 3h standard / 2h ' +
+            'non-event training / 4h Sunday for flexible part-time and casual.',
         knownGap:
             'Two tiers of cl 12 are unreachable. cl 12.4(c)(b)/12.5(c)(b) put NO minimum on ' +
             'online training done at home or off site ("the time it would reasonably take"), and ' +
@@ -136,20 +137,6 @@ export const RULE_REGISTRY: Readonly<Record<string, RuleSpec>> = Object.freeze({
             'applied to both — strict in the Team Member\'s favour. cl 13.1(e) gives multi-hire ' +
             'its own 3h/2h pair, keyed on starting within an hour of the usual rostered finish; ' +
             '`shift_type` carries MULTI_HIRE as far as the rest-gap rules but not to here.',
-    },
-
-    SHAPE_MIN_ENGAGEMENT_PH: {
-        id: 'SHAPE_MIN_ENGAGEMENT_PH',
-        name: 'Public Holiday Minimum Engagement',
-        tier: 'BLOCKING',
-        layer: 'SHAPE',
-        category: 'TIME',
-        employment: ['PT', 'FPT', 'CASUAL'],
-        authority: eba('cl 56.2'),
-        engines: { shape: true, v8: false, solver: null },
-        description:
-            'A shift on a public holiday must be at least 4 net hours. Full-time is exempt only ' +
-            'because SHAPE_FT_MIN_DAY already requires 7.6h.',
     },
 
     SHAPE_BREAK_WINDOW: {
@@ -228,50 +215,24 @@ export const RULE_REGISTRY: Readonly<Record<string, RuleSpec>> = Object.freeze({
             'the basis the member stays available to respond.',
     },
 
-    SHAPE_REST_PAUSE_INCREMENT: {
-        id: 'SHAPE_REST_PAUSE_INCREMENT',
-        name: 'Rest Pause Increment',
+    SHAPE_REST_PAUSES: {
+        id: 'SHAPE_REST_PAUSES',
+        name: 'Paid Rest Pauses',
         tier: 'BLOCKING',
         layer: 'SHAPE',
         category: 'TIME',
         employment: 'ALL',
-        authority: eba('cl 37.1', 'cl 37.2'),
+        authority: eba('cl 37.1', 'cl 37.2', 'cl 37.3'),
         engines: { shape: true, v8: false, solver: null },
         description:
-            'Paid rest pauses must be allotted in 15-minute increments (0m, 15m, 30m, 45m…); ' +
-            'paid pauses do not require attendance punches and do not shorten net shift hours.',
-    },
-
-    SHAPE_REST_PAUSE_1: {
-        id: 'SHAPE_REST_PAUSE_1',
-        name: 'First Rest Pause',
-        tier: 'BLOCKING',
-        layer: 'SHAPE',
-        category: 'TIME',
-        employment: 'ALL',
-        authority: eba('cl 37.1'),
-        engines: { shape: true, v8: false, solver: null },
-        description: 'A paid 15-minute rest pause is due after 4 consecutive ordinary hours.',
+            'Paid rest pauses must be allotted in configured increments (15m under ICC EBA), ' +
+            'with a first pause due after 4 consecutive ordinary hours and a second (30m total) ' +
+            'after 8 consecutive ordinary hours.',
         knownGap:
-            'Raised as BLOCKING. cl 37.1 creates a paid entitlement taken "at times to suit the ' +
-            'convenience of the Employer" (cl 37.4), which is weaker ground for refusing to save a ' +
-            'shift than cl 36.1 gives the meal break. Recorded as implemented; retiering is a ' +
-            'deliberate decision, not a cleanup.',
-    },
-
-    SHAPE_REST_PAUSE_2: {
-        id: 'SHAPE_REST_PAUSE_2',
-        name: 'Second Rest Pause',
-        tier: 'BLOCKING',
-        layer: 'SHAPE',
-        category: 'TIME',
-        employment: 'ALL',
-        authority: eba('cl 37.2', 'cl 37.3'),
-        engines: { shape: true, v8: false, solver: null },
-        description:
-            'A second paid 15-minute rest pause is due after 8 consecutive ordinary hours, ' +
-            'excluding the meal break.',
-        knownGap: 'Raised as BLOCKING — same reasoning as SHAPE_REST_PAUSE_1.',
+            'Raised as BLOCKING. cl 37.1/37.2 create paid entitlements taken "at times to suit ' +
+            'the convenience of the Employer" (cl 37.4), which is weaker ground for refusing to ' +
+            'save a shift than cl 36.1 gives the meal break. Recorded as implemented; retiering ' +
+            'is a deliberate decision, not a cleanup.',
     },
 
     // =========================================================================
@@ -312,19 +273,9 @@ export const RULE_REGISTRY: Readonly<Record<string, RuleSpec>> = Object.freeze({
         employment: 'ALL',
         authority: eba('cl 66', 'cl 67'),
         engines: { shape: false, v8: true, solver: 'HC-5' },
-        description: 'The employee must hold every qualification the shift requires.',
-    },
-
-    V8_QUALIFICATION_EXPIRED: {
-        id: 'V8_QUALIFICATION_EXPIRED',
-        name: 'Expired Qualification',
-        tier: 'BLOCKING',
-        layer: 'LABOUR',
-        category: 'SKILL',
-        employment: 'ALL',
-        authority: eba('cl 66', 'cl 67'),
-        engines: { shape: false, v8: true, solver: 'HC-5' },
-        description: 'A required qualification must not have expired by the shift date.',
+        description:
+            'The employee must hold every qualification the shift requires, and each required ' +
+            'qualification must remain unexpired on the shift date.',
     },
 
     V8_EMPLOYMENT_TARGET: {

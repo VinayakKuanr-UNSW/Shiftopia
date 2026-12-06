@@ -25,16 +25,17 @@ import {
 import { ICC_SEED, ICC_RULE_SET_META, ICC_ORG_MAPPINGS, ICC_V1_RULE_IDS, makeSyntheticRuleSet } from '../icc-seed';
 
 const STEP1_MIGRATION = 'supabase/migrations/20261204140000_compliance_rule_sets.sql';
+const CONSOLIDATION_MIGRATION = 'supabase/migrations/20261206100000_compliance_rule_consolidation.sql';
 
 describe('Step 1: seed ↔ registry parity (both directions)', () => {
     const registryIds = Object.keys(RULE_REGISTRY).sort();
     const schemaIds = Object.keys(RULE_PARAM_SCHEMAS).sort();
     const seedIds = Object.keys(ICC_SEED.rules).sort();
 
-    it('registers 45 rules (15 shape + 29 V8 labour + 1 DB-enforced FT rule); ICC v1 holds rows for 38', () => {
-        expect(registryIds).toHaveLength(45);
+    it('registers 41 rules (12 shape + 28 V8 labour + 1 DB-enforced FT rule); ICC v1 holds rows for 34', () => {
+        expect(registryIds).toHaveLength(41);
         expect(registryIds).toContain('FT_ONE_SHIFT_PER_DAY');
-        expect(ICC_V1_RULE_IDS).toHaveLength(38);
+        expect(ICC_V1_RULE_IDS).toHaveLength(34);
     });
 
     it('matches RULE_REGISTRY ↔ RULE_PARAM_SCHEMAS in both directions', () => {
@@ -109,23 +110,36 @@ describe('Step 1: strict validation fails loudly on missing rules or keys', () =
     });
 });
 
-describe('Step 1: migration SQL seed stays byte-identical to ICC_SEED', () => {
-    it('contains every ICC_SEED rule row with matching tier, params, and citation', () => {
+describe('Step 1: migration SQL seed stays aligned with ICC_SEED', () => {
+    it('contains every ICC_SEED rule row across initial seed + consolidation migration', () => {
         const sql = readFileSync(STEP1_MIGRATION, 'utf8');
+        const consolSql = readFileSync(CONSOLIDATION_MIGRATION, 'utf8');
         expect(sql).toContain('-- BEGIN GENERATED ICC_SEED');
         expect(sql).toContain('-- END GENERATED ICC_SEED');
 
         for (const id of ICC_V1_RULE_IDS) {
             const entry = ICC_SEED.rules[id];
+            if (id === 'SHAPE_REST_PAUSES') {
+                expect(consolSql).toContain("'SHAPE_REST_PAUSES'");
+                continue;
+            }
             expect(sql, `migration missing rule row for ${id}`).toContain(`'${id}', ${entry.enabled}, '${entry.tier}'`);
             const escapedCitation = entry.citation.replace(/'/g, "''");
             expect(sql, `migration citation mismatch for ${id}`).toContain(`'${escapedCitation}')`);
         }
 
-        // Verify no unknown rule_ids were hand-inserted into the migration seed
-        const insertedIds = [...sql.matchAll(/'10000000-0000-4000-8000-000000000001'::uuid,\s*'([A-Z0-9_]+)'/g)].map(
-            m => m[1],
-        );
-        expect(insertedIds.sort()).toEqual([...ICC_V1_RULE_IDS].sort());
+        // Consolidation migration retires the 5 superseded IDs and populates the merged fields
+        for (const retired of [
+            'SHAPE_MIN_ENGAGEMENT_PH',
+            'SHAPE_REST_PAUSE_INCREMENT',
+            'SHAPE_REST_PAUSE_1',
+            'SHAPE_REST_PAUSE_2',
+            'V8_QUALIFICATION_EXPIRED',
+        ]) {
+            expect(consolSql).toContain(`'${retired}'`);
+        }
+        expect(consolSql).toContain("'public_holiday_minutes'");
+        expect(consolSql).toContain("'tier1_threshold_minutes'");
+        expect(consolSql).toContain("'tier2_total_minutes'");
     });
 });

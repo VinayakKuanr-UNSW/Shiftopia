@@ -67,11 +67,11 @@ function ruleTier(id: RegisteredRuleId) {
 }
 
 /**
- * The 38 ICC Sydney EA 2025 rules, constructed from the Phase 1 constants.
+ * The 34 ICC Sydney EA 2025 rules, constructed from the Phase 1 constants.
  * Validated immediately at module load against `RULE_PARAM_SCHEMAS`.
  */
 const ICC_V1_ROWS = {
-    // ── Layer 1: SHAPE (15 rules) ───────────────────────────────────────────
+    // ── Layer 1: SHAPE (12 rules) ───────────────────────────────────────────
     SHAPE_VALID_RANGE: {
         enabled: true,
         tier: ruleTier('SHAPE_VALID_RANGE'),
@@ -115,17 +115,10 @@ const ICC_V1_ROWS = {
         params: {
             standard_minutes: 180,
             sunday_minutes: 240,
+            public_holiday_minutes: 240,
             training_minutes: 120,
         },
         citation: 'ICC EBA cl 12.4(c)/12.5(c)',
-    },
-    SHAPE_MIN_ENGAGEMENT_PH: {
-        enabled: true,
-        tier: ruleTier('SHAPE_MIN_ENGAGEMENT_PH'),
-        params: {
-            min_minutes: 240,
-        },
-        citation: 'ICC EBA cl 56.2',
     },
     SHAPE_BREAK_WINDOW: {
         enabled: true,
@@ -167,34 +160,20 @@ const ICC_V1_ROWS = {
         params: {},
         citation: 'ICC EBA Sch 3 §3.2(a) / §5.3(a)',
     },
-    SHAPE_REST_PAUSE_INCREMENT: {
+    SHAPE_REST_PAUSES: {
         enabled: true,
-        tier: ruleTier('SHAPE_REST_PAUSE_INCREMENT'),
+        tier: ruleTier('SHAPE_REST_PAUSES'),
         params: {
             increment_minutes: 15,
+            tier1_threshold_minutes: 240,
+            tier1_duration_minutes: 15,
+            tier2_threshold_minutes: 480,
+            tier2_total_minutes: 30,
         },
         citation: 'ICC EBA cl 37.1 / cl 37.2',
     },
-    SHAPE_REST_PAUSE_1: {
-        enabled: true,
-        tier: ruleTier('SHAPE_REST_PAUSE_1'),
-        params: {
-            threshold_minutes: 240,
-            duration_minutes: 15,
-        },
-        citation: 'ICC EBA cl 37.1',
-    },
-    SHAPE_REST_PAUSE_2: {
-        enabled: true,
-        tier: ruleTier('SHAPE_REST_PAUSE_2'),
-        params: {
-            threshold_minutes: 480,
-            total_duration_minutes: 30,
-        },
-        citation: 'ICC EBA cl 37.2',
-    },
 
-    // ── Layer 2: LABOUR (23 rules) ──────────────────────────────────────────
+    // ── Layer 2: LABOUR (22 rules) ──────────────────────────────────────────
     V8_NO_OVERLAP: {
         enabled: true,
         tier: ruleTier('V8_NO_OVERLAP'),
@@ -210,12 +189,6 @@ const ICC_V1_ROWS = {
     V8_QUALIFICATIONS: {
         enabled: true,
         tier: ruleTier('V8_QUALIFICATIONS'),
-        params: {},
-        citation: 'ICC EBA cl 66 / cl 67',
-    },
-    V8_QUALIFICATION_EXPIRED: {
-        enabled: true,
-        tier: ruleTier('V8_QUALIFICATION_EXPIRED'),
         params: {},
         citation: 'ICC EBA cl 66 / cl 67',
     },
@@ -399,9 +372,11 @@ const iccRules: ComplianceRuleSetRules = validateRuleSetRules({
 
 const ICC_CITATION_VARIANTS: Partial<Record<RegisteredRuleId, Readonly<Record<string, string>>>> = {
     V8_ORD_HOURS_AVG: { security: 'ICC EBA Sch 3 §3.1(d)' },
+    SHAPE_MIN_ENGAGEMENT: { public_holiday: 'ICC EBA cl 56.2' },
     SHAPE_MEAL_BREAK: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
     SHAPE_MEAL_BREAK_CEILING: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
     SHAPE_MEAL_BREAK_TIMING: { ft_security: 'ICC EBA Sch 3 §3.2(b)', security: 'ICC EBA Sch 3 §5.3(b)' },
+    SHAPE_REST_PAUSES: { tier1: 'ICC EBA cl 37.1', tier2: 'ICC EBA cl 37.2' },
     V8_DAILY_MEAL_BREAK: { ft_security: 'ICC EBA Sch 3 §3.2(a)', security: 'ICC EBA Sch 3 §5.3(a)' },
     V8_MIN_REST_GAP: { agreement: 'ICC EBA cl 40.2', multi_hire: 'ICC EBA cl 40.3 / cl 13.1(f)' },
     V8_SPLIT_SHIFT_SPREAD: { salaried: 'EBA cl 39' },
