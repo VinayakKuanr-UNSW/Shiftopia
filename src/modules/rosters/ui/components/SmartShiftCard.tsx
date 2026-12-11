@@ -3,45 +3,22 @@
  *
  * A "Smart Card" with two rendering modes:
  * - Compact: Minimal footprint for grid views (replaces ShiftCardCompact in dense layouts)
- * - Detailed: Full info card with compliance warnings, skills, and actions
+ * - Comfortable: the drill-down list card, rendered through SharedShiftCard
  */
 
 import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useMemo, useCallback } from 'react';
-import {
-    Clock,
-    User,
-    AlertTriangle,
-    Edit,
-    XCircle,
-    CheckCircle,
-    Hourglass,
-    GripVertical,
-    MoreHorizontal,
-    MoreVertical,
-    CopyPlus,
-    Sparkles,
-    Gavel,
-    Briefcase,
-} from 'lucide-react';
-import { Badge } from '@/modules/core/ui/primitives/badge';
-import { Avatar, AvatarFallback } from '@/modules/core/ui/primitives/avatar';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/modules/core/ui/primitives/tooltip';
+import { MoreVertical } from 'lucide-react';
 import { cn } from '@/modules/core/lib/utils';
 import type { Shift } from '../../domain/shift.entity';
 import { 
     getShiftUIContext, 
     getLockState, 
-    getShiftStatusIcons,
 } from '../../domain/shift-ui';
 import { EditingPresenceBadge } from './EditingPresenceBadge';
 import { useShiftPresence } from '../presence/ShiftEditingPresenceProvider';
 import type { ShiftEditor } from '../hooks/useShiftEditingPresence';
-import { describeKickoffCancel, getShiftStateDisplay } from '../../domain/shift-fsm';
+import { describeKickoffCancel } from '../../domain/shift-fsm';
 import { ShiftStateCircleBadge } from './ShiftStateCircleBadge';
 import { SharedShiftCard, type ShiftIdentityField } from '@/modules/planning/ui/components/SharedShiftCard';
 import {
@@ -61,7 +38,7 @@ import { resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/st
 // TYPES & HELPERS
 // ============================================================================
 
-type ShiftCardVariant = 'compact' | 'detailed' | 'comfortable';
+type ShiftCardVariant = 'compact' | 'comfortable';
 export interface ComplianceInfo {
     status: 'compliant' | 'warning' | 'violation';
     violations: string[];
@@ -108,8 +85,6 @@ interface SmartShiftCardProps {
     isPeopleMode?: boolean;
 }
 
-/** Full-card accents in the shift's group colour (variables set on the card root). */
-const CARD_TONE = { header: 'bg-[rgb(var(--gc))]', text: 'text-white', badge: 'bg-white/20 dark:bg-white/10' } as const;
 
 
 /**
@@ -139,19 +114,7 @@ function formatTime(time: string | null): string {
     return formatClockTime(time, 'HH:mm', '--:--') ?? '--:--';
 }
 
-function getInitials(name: string): string {
-    return name.split(' ').map((n) => n[0]).join('').toUpperCase().substring(0, 2);
-}
 
-function getLifecycleIcon(status: string) {
-    const s = (status || 'draft').toLowerCase();
-    if (s === 'draft') return <Edit className="h-3.5 w-3.5 text-slate-400" />;
-    if (s === 'published') return null;
-    if (s === 'inprogress' || s === 'on_going') return <Hourglass className="h-3.5 w-3.5 text-slate-400" />;
-    if (s === 'completed') return <CheckCircle className="h-3.5 w-3.5 text-slate-400" />;
-    if (s === 'cancelled') return <XCircle className="h-3.5 w-3.5 text-slate-400" />;
-    return <Edit className="h-3.5 w-3.5 text-slate-400" />;
-}
 
 /**
  * Normalizes shift lifecycle status for inconsistent API responses.
@@ -360,351 +323,6 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
 };
 
 // ============================================================================
-// DETAILED VARIANT
-// ============================================================================
-
-const DetailedCard: React.FC<SmartShiftCardProps> = ({
-    shift,
-    compliance,
-    onClick,
-    isSelected,
-    isDragging,
-    isDragOver,
-    isLocked,
-    isPast,
-    isDnDActive,
-    headerAction,
-    groupColor,
-    className,
-    showStatusIcons,
-    isPeopleMode = false,
-}) => {
-    const groupIndex = useShiftGroupIndex();
-    const toneStyle = useMemo(
-        () => groupToneStyle(resolveGroupColor(groupColor, shift, groupIndex)),
-        [groupColor, shift, groupIndex],
-    );
-    const colors = CARD_TONE;
-    const employeeName = shift.assigned_employee_id ? (shift as any).assigned_profiles ? `${(shift as any).assigned_profiles.first_name} ${(shift as any).assigned_profiles.last_name}` : 'Assigned' : null;
-    const roleName = shift.roles?.name || 'No Role';
-    const hasComplianceIssue = compliance && compliance.status !== 'compliant';
-    const totalHours = shift.net_length_minutes ? (shift.net_length_minutes / 60).toFixed(1) : null;
-    
-    const statusStr = getNormalizedStatus(shift);
-    const ctx = useMemo(() => getShiftUIContext({
-        lifecycle_status:   shift.lifecycle_status  ?? 'Draft',
-        assignment_status:  shift.assignment_status ?? 'unassigned',
-        assignment_outcome: shift.assignment_outcome ?? null,
-        trading_status:     shift.trading_status    ?? null,
-        is_cancelled:       shift.is_cancelled      ?? false,
-        start_at:           shift.start_at          ?? null,
-        end_at:             shift.end_at            ?? null,
-        actual_start:       shift.actual_start      ?? null,
-    }), [shift.lifecycle_status, shift.is_cancelled, shift.assignment_status, shift.assignment_outcome, shift.trading_status, shift.start_at, shift.end_at, shift.actual_start]);
-
-    const isBiddingActive = !!(shift.bidding_status && shift.bidding_status !== 'not_on_bidding');
-
-    const fsmLock = getLockState(ctx.state);
-    const isFullyLocked = isLocked || fsmLock.fullyLocked;
-    
-    // Centralized protection logic
-    const isDraft = statusStr === 'draft';
-    const isPublished = statusStr === 'published';
-
-    const statusIcons = useMemo(() => 
-        showStatusIcons ? getShiftStatusIcons(shift) : [], 
-    [shift, showStatusIcons]);
-
-    const stateDisplay = useMemo(
-        () => getShiftStateDisplay(ctx.state),
-        [ctx.state],
-    );
-
-    const headerBgAndText = useMemo(() => {
-        if (isPast) {
-            return isDraft
-                ? 'bg-black text-white dark:bg-black'
-                : 'bg-slate-500 text-white dark:bg-slate-600';
-        }
-        return cn(
-            isDraft ? 'bg-[rgb(var(--gc)/0.4)] backdrop-blur-[2px]' : colors.header,
-            colors.text,
-        );
-    }, [isPast, isDraft, colors.header, colors.text]);
-
-    if (isPeopleMode) {
-        return (
-            <CardShell
-                style={toneStyle}
-                className={cn(
-                    'relative group/card cursor-pointer rounded-xl overflow-hidden border border-border bg-card',
-                    'transition-[border-color,box-shadow,transform,background-color] duration-300',
-                    // CSS containment: scope style + paint so opening a popover/dropdown
-                    // in a sibling card doesn't trigger a grid-wide recalc.
-                    '[contain:layout_paint_style]',
-                    onClick && !isFullyLocked && 'cursor-pointer hover:shadow-lg hover:border-slate-400 dark:hover:border-white/20',
-                    isSelected && 'ring-2 ring-primary ring-offset-2 ring-offset-background bg-primary/5 dark:bg-primary/20',
-                    isDragging && 'opacity-50 scale-95',
-                    isDragOver && 'ring-2 ring-blue-400 ring-offset-2',
-                    isPast && (isDraft ? 'opacity-70' : 'opacity-85'),
-                    className
-                )}
-                onClick={isFullyLocked || isPast ? undefined : onClick}
-            >
-                {/* Left accent bar */}
-                <div className={cn("absolute left-0 top-0 bottom-0 w-1.5", colors.header)} />
-
-                {/* Content container */}
-                <div className="flex-1 flex flex-col min-h-0 pl-4 pr-3.5 py-3">
-                    {/* Header */}
-                    <div className="flex justify-between items-center mb-3 z-[20]">
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                            <GripVertical className={cn("h-4 w-4 shrink-0 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-40 transition-opacity", isFullyLocked ? "cursor-not-allowed" : "cursor-grab")} />
-                            <span className={cn("text-[11px] font-mono font-bold px-1 py-0.5 rounded text-white bg-white/20 dark:bg-white/10")}>
-                                {stateDisplay.id}
-                            </span>
-                            {shift.is_from_template && <Badge variant="outline" className="text-[11px] bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300 h-4 px-1 gap-1"><CopyPlus className="h-2.5 w-2.5" />Template</Badge>}
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                            {getLifecycleIcon(statusStr)}
-                            <div onClick={(e) => e.stopPropagation()} className="relative z-30 flex items-center">
-                                {headerAction || (!isFullyLocked && (
-                                    <button className="h-9 w-9 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 rounded-lg transition-colors -mr-1">
-                                        <MoreHorizontal className="h-4 w-4 opacity-60" />
-                                    </button>
-                                ))}
-                            </div>
-
-                            {showStatusIcons && statusIcons.length > 0 && (
-                                <div className="flex items-center gap-1.5 ml-1">
-                                    {statusIcons.map((si, i) => (
-                                        <span key={i} title={si.tooltip} className="inline-flex items-center">
-                                            <si.icon
-                                                className={cn("h-3.5 w-3.5", si.color)}
-                                                aria-label={si.tooltip}
-                                            />
-                                        </span>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Body */}
-                    <div className="space-y-3">
-                        <div className="flex items-center gap-3">
-                            <Avatar className="h-9 w-9 border border-border">
-                                <AvatarFallback className={cn('text-[11px] font-bold bg-primary/20 text-primary')}>
-                                    <Briefcase className="h-4 w-4" />
-                                </AvatarFallback>
-                            </Avatar>
-                            <div className="flex-1 min-w-0">
-                                <p className="text-[13px] font-bold text-foreground truncate">{roleName}</p>
-                                <p className="text-[11px] text-muted-foreground truncate">
-                                    {shift.shift_subgroup?.name || shift.sub_group_name || 'Shift'}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-2 border-t border-dashed border-border/30">
-                            <div className="bg-muted/50 rounded-lg px-3 py-1.5 flex items-center gap-2">
-                                <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                                <span className="text-[11px] font-mono font-bold text-foreground">{formatTime(shift.start_time)} - {formatWindowEnd(formatTime(shift.end_time))}</span>
-                            </div>
-                            <div className="flex flex-col items-end gap-1">
-                                {totalHours && <Badge variant="secondary" className="text-[11px]">{totalHours}h net</Badge>}
-                            </div>
-                        </div>
-
-                        {hasComplianceIssue && (
-                            <div className={cn('rounded-lg p-2.5 text-[11px] border', compliance?.status === 'violation' ? 'bg-red-500/10 border-red-500/20 text-red-700 dark:text-red-300' : 'bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-300')}>
-                                <div className="flex items-center gap-1.5 font-semibold mb-1"><AlertTriangle className="h-3.5 w-3.5" />{compliance?.status === 'violation' ? 'Compliance Violation' : 'Compliance Warning'}</div>
-                                <ul className="space-y-0.5 pl-5 list-disc">
-                                    {compliance?.violations.map((v, i) => <li key={`v-${i}`}>{v}</li>)}
-                                    {compliance?.warnings.map((w, i) => <li key={`w-${i}`}>{w}</li>)}
-                                </ul>
-                            </div>
-                        )}
-
-                        {shift.notes?.startsWith('Generated') ? (
-                            <div className="bg-indigo-500/10 border border-indigo-500/20 rounded-lg p-2.5 flex items-start gap-2 text-indigo-700 dark:text-indigo-300">
-                                <Sparkles className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                                <p className="text-[11px] leading-relaxed font-medium">{shift.notes}</p>
-                            </div>
-                        ) : shift.notes ? (
-                            <p className="text-[11px] text-muted-foreground italic truncate">{shift.notes}</p>
-                        ) : null}
-                    </div>
-                </div>
-
-                {isBiddingActive && (
-                    <div className="absolute bottom-2 right-2 z-30">
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <div className={cn(
-                                    "p-1.5 rounded-lg border flex items-center justify-center shadow-sm cursor-help hover:scale-105 transition-all duration-300",
-                                    "bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-400"
-                                )}>
-                                    <Gavel className="h-4.5 w-4.5" />
-                                </div>
-                            </TooltipTrigger>
-                            <TooltipContent className="bg-slate-900 text-white border-none py-1.5 px-3 text-[11px] font-bold">
-                                Bidding Active
-                            </TooltipContent>
-                        </Tooltip>
-                    </div>
-                )}
-
-                {/* DnD Blocking Overlay (highest layer) */}
-                {isDnDActive && isLocked && isPublished && (
-                    <div
-                        className="absolute inset-0 bg-stripe-red pointer-events-none rounded-inherit z-[100] border-2 border-red-500/50"
-                        aria-hidden="true"
-                    />
-                )}
-            </CardShell>
-        );
-    }
-
-    return (
-        <CardShell
-            style={toneStyle}
-            className={cn(
-                'relative group/card cursor-pointer rounded-xl overflow-hidden bg-card',
-                'transition-[border-color,box-shadow,transform,background-color] duration-300',
-                // CSS containment: scope style + paint so opening a popover/dropdown
-                // in a sibling card doesn't trigger a grid-wide recalc.
-                '[contain:layout_paint_style]',
-                onClick && !isFullyLocked && 'cursor-pointer hover:shadow-lg',
-                isSelected && 'ring-2 ring-primary ring-offset-2 ring-offset-background bg-primary/5 dark:bg-primary/20',
-                isDragging && 'opacity-50 scale-95',
-                isDragOver && 'ring-2 ring-blue-400 ring-offset-2',
-                isPast && (isDraft ? 'opacity-70' : 'opacity-85'),
-                className
-            )}
-            onClick={isFullyLocked || isPast ? undefined : onClick}
-        >
-            {/* Content container — body greyscales on past, header (dot) stays crisp */}
-            <div className="flex-1 flex flex-col min-h-0">
-                {/* Header */}
-                <div className={cn('px-4 py-2.5 flex justify-between items-center transition-[background-color,color] duration-300 relative z-[20]',
-                    headerBgAndText)}>
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                        <GripVertical className={cn("h-4 w-4 shrink-0 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-40 transition-opacity", isFullyLocked ? "cursor-not-allowed" : "cursor-grab")} />
-                        <span className={cn("text-[11px] font-mono font-bold px-1 py-0.5 rounded",
-                            isFullyLocked ? "bg-black/20 dark:bg-black/50 opacity-70" : colors.badge)}>
-                            {stateDisplay.id}
-                        </span>
-                        <span className="text-[11px] font-bold uppercase tracking-widest truncate opacity-80">
-                            {shift.shift_subgroup?.name || shift.sub_group_name || 'Shift'}
-                        </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                        {shift.is_from_template && <Badge variant="outline" className="text-[11px] bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300 h-4 px-1 gap-1"><CopyPlus className="h-2.5 w-2.5" />Template</Badge>}
-
-                        {getLifecycleIcon(statusStr)}
-                        <div onClick={(e) => e.stopPropagation()} className="relative z-30 flex items-center">
-                            {headerAction || (!isFullyLocked && (
-                                <button className="h-9 w-9 flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 rounded-lg transition-colors -mr-1">
-                                    <MoreHorizontal className="h-4 w-4 opacity-60" />
-                                </button>
-                            ))}
-                        </div>
-
-                        {showStatusIcons && statusIcons.length > 0 && (
-                            <div className="flex items-center gap-1.5 ml-1">
-                                {/* Native title — see CompactCard comment */}
-                                {statusIcons.map((si, i) => (
-                                    <span key={i} title={si.tooltip} className="inline-flex items-center">
-                                        <si.icon
-                                            className={cn("h-3.5 w-3.5", si.color)}
-                                            aria-label={si.tooltip}
-                                        />
-                                    </span>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                {/* Body */}
-                <div className={cn("p-4 space-y-3 relative z-[20]")}>
-                    <div className="flex items-center gap-3">
-                        <Avatar className="h-9 w-9 border border-border">
-                            <AvatarFallback className={cn('text-[11px] font-bold bg-primary/20 text-primary')}>
-                                {isPeopleMode ? <Briefcase className="h-4 w-4" /> : (employeeName ? getInitials(employeeName) : <User className="h-4 w-4" />)}
-                            </AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1 min-w-0">
-                            <p className="text-[13px] font-bold text-foreground truncate">{isPeopleMode ? roleName : (employeeName || 'Unassigned')}</p>
-                            <p className="text-[11px] text-muted-foreground truncate">
-                                {isPeopleMode ? (shift.shift_subgroup?.name || shift.sub_group_name || 'Shift') : roleName}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                        <div className="bg-muted/50 rounded-lg px-3 py-1.5 flex items-center gap-2">
-                            <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="text-[11px] font-mono font-bold text-foreground">{formatTime(shift.start_time)} - {formatWindowEnd(formatTime(shift.end_time))}</span>
-                        </div>
-                        <div className="flex flex-col items-end gap-1">
-                            {totalHours && <Badge variant="secondary" className="text-[11px]">{totalHours}h net</Badge>}
-                        </div>
-                    </div>
-
-                    {hasComplianceIssue && (
-                        <div className={cn('rounded-lg p-2.5 text-[11px] border', compliance?.status === 'violation' ? 'bg-red-500/10 border-red-500/20 text-red-700 dark:text-red-300' : 'bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-300')}>
-                            <div className="flex items-center gap-1.5 font-semibold mb-1"><AlertTriangle className="h-3.5 w-3.5" />{compliance?.status === 'violation' ? 'Compliance Violation' : 'Compliance Warning'}</div>
-                            <ul className="space-y-0.5 pl-5 list-disc">
-                                {compliance?.violations.map((v, i) => <li key={`v-${i}`}>{v}</li>)}
-                                {compliance?.warnings.map((w, i) => <li key={`w-${i}`}>{w}</li>)}
-                            </ul>
-                        </div>
-                    )}
-
-                    {shift.notes?.startsWith('Generated') ? (
-                        <div className="bg-indigo-500/10 border border-indigo-500/20 rounded-lg p-2.5 flex items-start gap-2 text-indigo-700 dark:text-indigo-300">
-                            <Sparkles className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                            <p className="text-[11px] leading-relaxed font-medium">{shift.notes}</p>
-                        </div>
-                    ) : shift.notes ? (
-                        <p className="text-[11px] text-muted-foreground italic truncate">{shift.notes}</p>
-                    ) : null}
-
-                    {/* Bidding Icon */}
-                    {isBiddingActive && (
-                        <div className="absolute bottom-2 right-2 z-30">
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <div className={cn(
-                                        "p-1.5 rounded-lg border flex items-center justify-center shadow-sm cursor-help hover:scale-105 transition-all duration-300",
-                                        "bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-400"
-                                    )}>
-                                        <Gavel className="h-4.5 w-4.5" />
-                                    </div>
-                                </TooltipTrigger>
-                                <TooltipContent className="bg-slate-900 text-white border-none py-1.5 px-3 text-[11px] font-bold">
-                                    Bidding Active
-                                </TooltipContent>
-                            </Tooltip>
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {/* DnD Blocking Overlay (highest layer) */}
-            {isDnDActive && isLocked && isPublished && (
-                <div
-                    className="absolute inset-0 bg-stripe-red pointer-events-none rounded-inherit z-[100] border-2 border-red-500/50"
-                    aria-hidden="true"
-                />
-            )}
-        </CardShell>
-    );
-};
-
-// ============================================================================
 // COMFORTABLE VARIANT — job-listing aesthetic
 // ============================================================================
 
@@ -853,7 +471,6 @@ const SmartShiftCardImpl: React.FC<SmartShiftCardProps> = (props) => {
     );
 
     return variant === 'comfortable' ? <ComfortableCard {...props} onClick={handleClick} />
-         : variant === 'detailed'    ? <DetailedCard {...props} onClick={handleClick} />
          : <CompactCard {...props} onClick={handleClick} editors={editors} />;
 };
 

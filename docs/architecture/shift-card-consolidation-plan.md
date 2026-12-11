@@ -76,7 +76,7 @@ and Detail lays itself out by width (`stack` narrow, `columns` wide; already bui
 | [SwapDetailDrawer](../../src/modules/planning/swapping/ui/components/employee-swaps/SwapDetailDrawer.tsx), [UnifiedSwapModal](../../src/modules/planning/swapping/ui/components/UnifiedSwapModal.tsx) | /my-swaps | timecard | swap shift | Detail |
 | [SwapComparison](../../src/modules/planning/swapping/ui/components/manager-swaps/SwapComparison.tsx) | /management/swaps | timecard | `SwapRequestManagement` | Detail |
 | [TemplateEditor](../../src/modules/templates/ui/components/TemplateEditor.tsx) | /templates | [templates ShiftCard](../../src/modules/templates/ui/components/ShiftCard.tsx) | `TemplateShift` (no date) | Summary |
-| — | — | SmartShiftCard `detailed` | — | **Delete** (unreachable: no caller passes `cardVariant="detailed"`) |
+| — | — | SmartShiftCard `detailed` | — | **Deleted** in Phase 0 (unreachable: no caller passed `cardVariant="detailed"`) |
 
 Not cards; out of scope: the desktop timesheet table, the bids table view
 (`BidOpportunityListItem`), and the shift rows inside leave dialogs, the payroll
@@ -136,6 +136,93 @@ signed off) or a mistake.
    `cardVariant` prop chain in `PeopleModeGrid`. The dumps must be identical.
 
 **Exit:** baseline dumps committed; perf numbers recorded.
+
+#### Phase 0 results (2026-12-11)
+
+**Dumps.** [`src/test/shift-card-dom/`](../../src/test/shift-card-dom/)
+writes 418 `.html` dumps for 36 surface variants under `__dumps__/`, covering
+every row of §2. A plain `npx vitest run` fails on any DOM change; refresh with
+`npx vitest run src/test/shift-card-dom -u` and review the diff.
+[`harness.tsx`](../../src/test/shift-card-dom/harness.tsx) explains the method.
+
+- **Fixtures** ([`fixtures.ts`](../../src/test/shift-card-dom/fixtures.ts)): ten
+  cases, one per fixture listed in step 1. The template case is the TemplateEditor's dateless
+  shifts.
+- **Determinism:** the process zone is pinned to UTC, so a viewer-zone leak
+  shows as a wrong time. The dumps are byte-identical with the machine zone set
+  to Sydney and to New York.
+- **Real mappers** wherever a test can reach them: `useManagerBidShifts`,
+  `mapToUIModel`, `projectPeople`, and `getMyOffers` / `getEmployeeShifts` /
+  swaps.api over a fake Supabase client.
+- **Frozen copies** where the mapping is module-private or inline in a page:
+  - the swaps.api mappers;
+  - RostersPlannerPage's unfilled adapter;
+  - EmployeeBids' `availableShifts`;
+  - TimesheetPage's row map;
+  - useRosterProjections' re-hydration.
+
+  A Phase 1 swap of these shows up as a dump diff, which is the point.
+- **Not covered:**
+  - `getShiftsForTimesheet`'s API mapping;
+  - MyOffersModal's Accepted / Declined tabs (`getMyOfferHistory`); the same
+    item renders them.
+
+**Perf baseline.** [`planner-perf.bench.test.tsx`](../../src/test/shift-card-dom/planner-perf.bench.test.tsx)
+is opt-in:
+
+```
+SHIFT_CARD_PERF=1 npx vitest run src/test/shift-card-dom/planner-perf.bench.test.tsx
+```
+
+Setup:
+- one week at `INTERACTIVE_ROW_CAP` (8,000 shifts) over 800 people, 10 roles,
+  20 sub-groups and 40 events;
+- card renders are counted inside the card's `React.memo`, so a bail-out is not
+  counted;
+- People mode is virtualised and jsdom has no layout, so the bench renders a
+  fixed 10-row window.
+
+Runs on an Apple M4 Pro with Node 24.13 and jsdom. Mount times varied by under
+5% across three runs; the render counts are exact.
+
+| Surface | Shifts | Mount | Commits | Cards at mount | Same data again | One shift changed |
+|---|---:|---:|---:|---:|---:|---:|
+| Planner, Group | 8,000 | 7.2 s | 6 | 8,000 | 8,000 | 8,000 |
+| Planner, Roles | 8,000 | 7.2 s | 4 | 8,000 | 8,000 | 8,000 |
+| Planner, Events | 8,000 | 0.42 s | 6 | 480 | 480 | 480 |
+| Planner, People (10 rows) | 8,000 | 0.19 s | 5 | 100 | 100 | 100 |
+| My Roster, week | 28 | 17 ms | 1 | 28 | 0 | 1 |
+| My Roster, week: open a shift | 28 | — | — | — | 0 | — |
+
+How to read the table:
+- **Planner:** every card renders again whenever its mode re-renders, even when
+  the data has not changed. `SmartShiftCard`'s `memo` never holds, so a refetch
+  of an unchanged week at the cap re-renders all 8,000 cards.
+- **My Roster:** its memo does hold; this row also shows that the counter can
+  read zero.
+- **Phase 5 gate:** mount no slower, and "same data again" / "one shift
+  changed" for the planner modes falling towards 0 / 1.
+
+**Dead code removed; all 418 dumps identical afterwards.**
+- `SmartShiftCard`'s `DetailedCard`, the `'detailed'` variant and the imports
+  and helpers only it used: 861 → 478 lines.
+- `PeopleModeGrid`'s `cardVariant` chain.
+- `ShiftRuleHeader`'s `'detailed'` variant: its one caller passed `'compact'`.
+
+**What the dumps show.** Rows 68–72 in
+[things-we-flag.md](../things-we-flag.md). Phases 1–2 must fix these
+deliberately; each fix is an expected dump diff.
+- **#68:** scheduled times show seconds in the drill-down timecard and the
+  unfilled panel.
+- **#69:** "Topped Up to Min" sits beside a payroll Net that is not topped up.
+- **#70:** the unfilled panel measures wall-clock minutes; there is no duration
+  for a midnight-ending or overnight shift, and the DST day is wrong.
+- **#71:** the bid cards' Net is also wall-clock on the DST day.
+- **#72:** the templates `ShiftCard` subscribes to skills and licences and
+  discards them.
+
+My Roster's mobile-month card shows the *scheduled* Net (2h) for a topped-up
+shift. That is a choice for the Phase 3 design gate, not a bug.
 
 ### Phase 1 — One model (M) — no visual change
 

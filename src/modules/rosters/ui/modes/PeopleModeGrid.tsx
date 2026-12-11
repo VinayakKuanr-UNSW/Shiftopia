@@ -87,8 +87,6 @@ interface PeopleModeGridProps {
   onViewShift?: (shift: PeopleModeShift) => void;
   /** Compliance data map: shiftId -> ComplianceInfo */
   complianceMap?: Record<string, ComplianceInfo>;
-  /** Card variant: compact (default) or detailed */
-  cardVariant?: 'compact' | 'detailed';
   onUnpublishShift?: (shiftId: string) => void;
 
   /** Called when an unfilled shift is drag-dropped onto an employee date cell */
@@ -216,7 +214,6 @@ const PeopleModeGrid: React.FC<PeopleModeGridProps> = ({
   onAddShift,
   onViewShift,
   complianceMap,
-  cardVariant = 'compact',
   onUnpublishShift,
 
   onAssignShift,
@@ -487,7 +484,6 @@ const PeopleModeGrid: React.FC<PeopleModeGridProps> = ({
                           canEdit={canEdit}
                           isBulkMode={isBulkMode}
                           showFatigueHeatmap={showFatigueHeatmap}
-                          cardVariant={cardVariant}
                           complianceMap={complianceMap}
                           currentSelectedShifts={currentSelectedShiftsSet}
                           isDnDModeActive={isDnDModeActive}
@@ -533,7 +529,6 @@ interface EmployeeRowProps {
   canEdit: boolean;
   isBulkMode: boolean;
   showFatigueHeatmap: boolean;
-  cardVariant: 'compact' | 'detailed';
   complianceMap?: Record<string, ComplianceInfo>;
   currentSelectedShifts: Set<string>;
   isDnDModeActive: boolean;
@@ -563,7 +558,6 @@ const EmployeeRowImpl = React.forwardRef<HTMLDivElement, EmployeeRowProps>(({
   canEdit,
   isBulkMode,
   showFatigueHeatmap,
-  cardVariant,
   complianceMap,
   currentSelectedShifts,
   isDnDModeActive,
@@ -667,7 +661,6 @@ const EmployeeRowImpl = React.forwardRef<HTMLDivElement, EmployeeRowProps>(({
           isLastCol={dateIdx === dates.length - 1}
           canEdit={canEdit}
           isBulkMode={isBulkMode}
-          cardVariant={cardVariant}
           complianceMap={complianceMap}
           currentSelectedShifts={currentSelectedShifts}
           isDnDModeActive={isDnDModeActive}
@@ -700,7 +693,6 @@ interface EmployeeDateCellProps {
   isLastCol: boolean;
   canEdit: boolean;
   isBulkMode: boolean;
-  cardVariant: 'compact' | 'detailed';
   complianceMap?: Record<string, ComplianceInfo>;
   currentSelectedShifts: Set<string>;
   isDnDModeActive: boolean;
@@ -722,7 +714,6 @@ const EmployeeDateCellImpl: React.FC<EmployeeDateCellProps> = ({
   isLastCol,
   canEdit,
   isBulkMode,
-  cardVariant,
   complianceMap,
   currentSelectedShifts,
   isDnDModeActive,
@@ -805,7 +796,7 @@ const EmployeeDateCellImpl: React.FC<EmployeeDateCellProps> = ({
                       ) : undefined
                     }
                     shift={rawShift}
-                    variant={cardVariant}
+                    variant="compact"
                     compliance={complianceMap?.[shift.id]}
                     isSelected={currentSelectedShifts.has(shift.id)}
                     isLocked={isLocked}

@@ -1020,7 +1020,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                 </div>
 
                 {shiftData && (
-                    <ShiftRuleHeader shift={shiftData} variant="compact" className="mb-2" showPayrollRules={showPayrollRules} />
+                    <ShiftRuleHeader shift={shiftData} className="mb-2" showPayrollRules={showPayrollRules} />
                 )}
 
                 {/* TIMING BOXES */}

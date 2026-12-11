@@ -13,8 +13,6 @@ import type { ShiftStateDisplay } from '../../domain/shift-fsm';
 interface ShiftRuleHeaderProps {
     /** Minimal schedule + attendance fields needed to derive both rules. */
     shift: ShiftDotInput;
-    /** `compact` (dense grids) tightens type/padding; `detailed` is roomier. */
-    variant?: 'compact' | 'detailed';
     className?: string;
     /**
      * State descriptor for the leading "State" row. When provided, the card
@@ -37,18 +35,8 @@ interface ShiftRuleHeaderProps {
     showPayrollRules?: boolean;
 }
 
-/** A single labelled row, styled per variant — shared by State / Time / Live. */
-const RuleRow: React.FC<{ label: string; variant: 'compact' | 'detailed'; children?: React.ReactNode }> = ({ label, variant, children }) => {
-    if (variant === 'detailed') {
-        return (
-            <div className="flex items-center justify-between gap-2 py-1.5 border-b border-foreground/[0.04] last:border-0">
-                <span className="text-[11px] font-black text-muted-foreground/40 uppercase tracking-widest shrink-0">
-                    {label}
-                </span>
-                {children}
-            </div>
-        );
-    }
+/** A single labelled row — shared by State / Time / Live. */
+const RuleRow: React.FC<{ label: string; children?: React.ReactNode }> = ({ label, children }) => {
     return (
         <div className="flex items-center justify-between gap-2 text-[11px] leading-none">
             <span className="font-black text-muted-foreground/40 uppercase tracking-widest shrink-0">
@@ -60,12 +48,10 @@ const RuleRow: React.FC<{ label: string; variant: 'compact' | 'detailed'; childr
 };
 
 /** Render the arrival + departure halves of the Live Rules model side by side. */
-const LiveBadges: React.FC<{ badges: { arrival: ShiftRuleBadge | null; departure: ShiftRuleBadge | null }; size: 'compact' | 'detailed' }> = ({ badges, size }) => {
+const LiveBadges: React.FC<{ badges: { arrival: ShiftRuleBadge | null; departure: ShiftRuleBadge | null } }> = ({ badges }) => {
     const { arrival, departure } = badges;
     if (!arrival && !departure) return null;
-    const textCls = size === 'detailed'
-        ? 'tabular-nums tracking-tight font-black font-mono text-[12px] uppercase'
-        : 'font-black font-mono tracking-tight text-[11px] uppercase leading-none';
+    const textCls = 'font-black font-mono tracking-tight text-[11px] uppercase leading-none';
     return (
         <div className="flex items-center gap-1.5 justify-end flex-wrap">
             {arrival && <span className={textCls} style={{ color: arrival.color }}>{arrival.label}</span>}
@@ -75,7 +61,7 @@ const LiveBadges: React.FC<{ badges: { arrival: ShiftRuleBadge | null; departure
     );
 };
 
-const ShiftRuleHeaderImpl: React.FC<ShiftRuleHeaderProps> = ({ shift, variant = 'compact', className, state, assigned, band, liveRulesUnassigned = 'hide', showPayrollRules }) => {
+const ShiftRuleHeaderImpl: React.FC<ShiftRuleHeaderProps> = ({ shift, className, state, assigned, band, liveRulesUnassigned = 'hide', showPayrollRules }) => {
     const time = useMemo(() => getTimeRule(shift), [
         shift.start_at, shift.end_at, shift.start_time, shift.end_time, shift.shift_date,
     ]);
@@ -103,9 +89,8 @@ const ShiftRuleHeaderImpl: React.FC<ShiftRuleHeaderProps> = ({ shift, variant = 
 
     const showLive = isDraft || (isAssigned && !!(live.arrival || live.departure));
 
-    // Band mode is a self-contained tinted footer block. It ignores compact/
-    // detailed variant styling and renders the State / Time Rules / Live Rules
-    // rows as a quiet job-card style band.
+    // Band mode is a self-contained tinted footer block. It renders the
+    // State / Time Rules / Live Rules rows as a quiet job-card style band.
     if (band) {
         // Unassigned shifts: 'hide' omits the Live Rules row entirely, 'na'
         // keeps the row but shows a muted "N/A" with no status dot.
@@ -186,37 +171,34 @@ const ShiftRuleHeaderImpl: React.FC<ShiftRuleHeaderProps> = ({ shift, variant = 
 
     if (!state && !time && !showLive) return null;
 
-    const isDetailed = variant === 'detailed';
-    const valueCls = isDetailed
-        ? 'tabular-nums tracking-tight font-black font-mono text-[12px] uppercase text-right truncate min-w-0'
-        : 'font-black font-mono tracking-tight text-[11px] uppercase text-right leading-none truncate min-w-0';
+    const valueCls = 'font-black font-mono tracking-tight text-[11px] uppercase text-right leading-none truncate min-w-0';
 
     return (
-        <div className={cn(isDetailed ? 'flex flex-col w-full' : 'flex flex-col gap-1.5 w-full', className)}>
+        <div className={cn('flex flex-col gap-1.5 w-full', className)}>
             {state && (
-                <RuleRow label="State" variant={variant}>
+                <RuleRow label="State">
                     <span className={valueCls} style={{ color: state.color }}>
                         {state.id} · {state.label}
                     </span>
                 </RuleRow>
             )}
-            <RuleRow label="Time Rules" variant={variant}>
+            <RuleRow label="Time Rules">
                 {time && <span className={valueCls} style={{ color: time.color }}>{time.label}</span>}
             </RuleRow>
             {showLive && (
-                <RuleRow label="Live Rules" variant={variant}>
+                <RuleRow label="Live Rules">
                     {isDraft ? (
-                        <span className={cn("font-semibold uppercase text-slate-400 dark:text-slate-500", isDetailed ? "text-[11px]" : "text-[11px]")}>
+                        <span className={cn("font-semibold uppercase text-slate-400 dark:text-slate-500", "text-[11px]")}>
                             N/A
                         </span>
                     ) : (
-                        <LiveBadges badges={live} size={isDetailed ? 'detailed' : 'compact'} />
+                        <LiveBadges badges={live} />
                     )}
                 </RuleRow>
             )}
             {showPayroll && (
-                <RuleRow label="Payroll Rules" variant={variant}>
-                    <LiveBadges badges={payroll} size={isDetailed ? 'detailed' : 'compact'} />
+                <RuleRow label="Payroll Rules">
+                    <LiveBadges badges={payroll} />
                 </RuleRow>
             )}
         </div>
