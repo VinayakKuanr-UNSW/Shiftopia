@@ -422,7 +422,7 @@ const NewRostersPage: React.FC = () => {
   // Derive unfilled shifts from cached query data
   const unfilledShifts: UnfilledShift[] = useMemo(() => {
     return shifts
-      .filter((s: Shift) => !s.assigned_employee_id && !s.is_cancelled && (s.is_draft ?? true))
+      .filter((s: Shift) => !s.assigned_employee_id && !s.is_cancelled && s.lifecycle_status === 'Draft')
       .map((s: Shift) => ({
         id: s.id,
         title: s.sub_group_name || 'Shift',
@@ -432,8 +432,8 @@ const NewRostersPage: React.FC = () => {
         start: s.start_time,
         end: s.end_time,
         // DnD fields — used by DroppableDateCell to validate before calling onAssign
-        isDraft: s.is_draft ?? true,
-        isPublished: s.is_published ?? false,
+        isDraft: s.lifecycle_status === 'Draft',
+        isPublished: s.lifecycle_status === 'Published',
       }));
   }, [shifts]);
 
