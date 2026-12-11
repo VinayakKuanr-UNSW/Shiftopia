@@ -265,7 +265,6 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
                                     key={String(shift.id)}
                                     shift={shift}
                                     isReadOnly={isReadOnly}
-                                    groupColor={getGroupColor(grp)}
                                     onEdit={() =>
                                       openEditShiftModal(grp, subGroup, shift)
                                     }

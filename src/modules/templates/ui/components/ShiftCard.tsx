@@ -24,14 +24,12 @@ import {
   TARGET_EMPLOYMENT_TYPE_LABELS,
   toTargetEmploymentType,
 } from '@/modules/core/model/employment.types';
-import { useSkills, useLicenses } from '@/modules/rosters/state/useRosterShifts';
 import { ShiftStateCircleBadge } from '@/modules/rosters/ui/components/ShiftStateCircleBadge';
 import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 interface ShiftCardProps {
   shift: TemplateShift;
   isReadOnly: boolean;
-  groupColor: string;
   onEdit: () => void;
   onDelete: () => void;
   onClone?: () => void;
@@ -44,9 +42,6 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
   onDelete,
   onClone,
 }) => {
-  useSkills();
-  useLicenses();
-
   const roleLabel = shift.roleName || shift.name || 'Unnamed Shift';
   const remunerationLabel =
     shift.remunerationLevelName ||

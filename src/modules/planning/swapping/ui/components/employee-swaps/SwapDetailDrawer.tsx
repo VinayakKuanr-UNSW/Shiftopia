@@ -125,6 +125,7 @@ export const SwapDetailDrawer: React.FC<{
                                     timerText={isExpired ? 'Swap Closed' : `Closes in ${timerStr}`}
                                     isExpired={isExpired}
                                     lifecycleStatus={swap.status}
+                                    groupRef={shift}
                                     footerActions={footerActions}
                                     isFlat={false}
                                     className="shadow-2xl border-white/10"

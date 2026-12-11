@@ -6,11 +6,9 @@ import userEvent from '@testing-library/user-event';
 import ShiftCard from '../ShiftCard';
 import { TemplateShift } from '@/modules/templates/model/templates.types';
 
-// Mock skills and licenses hooks
-vi.mock('@/modules/rosters/state/useRosterShifts', () => ({
-  useSkills: () => ({ data: [] }),
-  useLicenses: () => ({ data: [] }),
-}));
+// No QueryClientProvider on purpose: the card used to call useSkills() and
+// useLicenses() and throw the results away, subscribing every card to two
+// queries. Rendering bare proves it no longer touches React Query.
 
 describe('ShiftCard', () => {
   const mockShift: TemplateShift = {
@@ -44,7 +42,6 @@ describe('ShiftCard', () => {
       <ShiftCard
         shift={mockShift}
         isReadOnly={false}
-        groupColor="blue"
         onEdit={onEdit}
         onDelete={vi.fn()}
         onClone={vi.fn()}
@@ -77,7 +74,6 @@ describe('ShiftCard', () => {
       <ShiftCard
         shift={mockShift}
         isReadOnly={false}
-        groupColor="blue"
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />
@@ -92,7 +88,6 @@ describe('ShiftCard', () => {
       <ShiftCard
         shift={mockShift}
         isReadOnly={false}
-        groupColor="blue"
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />
@@ -107,7 +102,6 @@ describe('ShiftCard', () => {
       <ShiftCard
         shift={mockShift}
         isReadOnly={false}
-        groupColor="blue"
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />
@@ -122,7 +116,6 @@ describe('ShiftCard', () => {
       <ShiftCard
         shift={mockShift}
         isReadOnly={false}
-        groupColor="blue"
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />
@@ -142,7 +135,6 @@ describe('ShiftCard', () => {
       <ShiftCard
         shift={ptShift}
         isReadOnly={false}
-        groupColor="blue"
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />
@@ -156,7 +148,6 @@ describe('ShiftCard', () => {
       <ShiftCard
         shift={{ ...mockShift, targetEmploymentType: 'Casual' }}
         isReadOnly={false}
-        groupColor="blue"
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />
@@ -175,7 +166,6 @@ describe('ShiftCard', () => {
       <ShiftCard
         shift={{ ...mockShift, targetEmploymentType: null }}
         isReadOnly={false}
-        groupColor="blue"
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />

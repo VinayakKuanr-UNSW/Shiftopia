@@ -216,7 +216,6 @@ const MonthView: React.FC<MonthViewProps> = ({
               <MyRosterShift
                 data={shiftData}
                 dateKey={toDateKey(ctx.date)}
-                compact
                 onSelect={handleSelect}
               />
             </div>

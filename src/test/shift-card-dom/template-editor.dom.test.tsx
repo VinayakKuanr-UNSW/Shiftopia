@@ -14,11 +14,6 @@ import { DEPT_ID, GROUPS, ORG_ID, SUBDEPT_ID, caseByKey } from './fixtures';
 import { expectDumps, setupDumpEnv } from './harness';
 
 vi.mock('@/modules/core/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }));
-// The card calls these and discards the result (a query per card for nothing).
-vi.mock('@/modules/rosters/state/useRosterShifts', () => ({
-    useSkills: () => ({ data: [], isLoading: false }),
-    useLicenses: () => ({ data: [], isLoading: false }),
-}));
 
 setupDumpEnv();
 

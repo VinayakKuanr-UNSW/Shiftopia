@@ -21,10 +21,6 @@ const renderSpy = vi.fn();
 vi.mock('../ShiftPill', () => ({
   default: (props: Record<string, unknown>) => { renderSpy(props); return <div data-testid="pill" />; },
 }));
-vi.mock('@/modules/planning/ui/components/SharedShiftCard', () => ({
-  SharedShiftCard: (props: Record<string, unknown>) => { renderSpy(props); return <div data-testid="card" />; },
-}));
-vi.mock('@/platform/auth/useAuth', () => ({ useAuth: () => ({ user: { id: 'u1', fullName: 'Test User' } }) }));
 
 const MyRosterShift = (await import('../MyRosterShift')).default;
 import type { ShiftWithDetails } from '@/modules/rosters';
@@ -53,7 +49,7 @@ describe('MyRosterShift memoisation', () => {
     const onSelect = vi.fn();
     const Parent = ({ tick }: { tick: number }) => (
       <div data-tick={tick}>
-        <MyRosterShift data={data} dateKey="2026-09-17" compact onSelect={onSelect} />
+        <MyRosterShift data={data} dateKey="2026-09-17" onSelect={onSelect} />
       </div>
     );
 
@@ -69,12 +65,12 @@ describe('MyRosterShift memoisation', () => {
   it('DOES re-render when the shift data actually changes', () => {
     const onSelect = vi.fn();
     const { rerender } = render(
-      <MyRosterShift data={data} dateKey="2026-09-17" compact onSelect={onSelect} />,
+      <MyRosterShift data={data} dateKey="2026-09-17" onSelect={onSelect} />,
     );
     const afterFirst = renderSpy.mock.calls.length;
 
     const moved = { ...data, shift: { ...data.shift, start_time: '10:00:00' } } as ShiftWithDetails;
-    rerender(<MyRosterShift data={moved} dateKey="2026-09-17" compact onSelect={onSelect} />);
+    rerender(<MyRosterShift data={moved} dateKey="2026-09-17" onSelect={onSelect} />);
 
     expect(renderSpy.mock.calls.length).toBeGreaterThan(afterFirst);
   });
@@ -103,7 +99,7 @@ describe('MyRosterShift memoisation', () => {
     // Load bearing for the 3-day view, which asks for continuations: an overnight
     // shift also renders under the FOLLOWING day and the dialog must open there.
     const onSelect = vi.fn();
-    render(<MyRosterShift data={data} dateKey="2026-09-18" compact onSelect={onSelect} />);
+    render(<MyRosterShift data={data} dateKey="2026-09-18" onSelect={onSelect} />);
 
     const pillProps = renderSpy.mock.calls.at(-1)![0] as { onClick: () => void };
     pillProps.onClick();

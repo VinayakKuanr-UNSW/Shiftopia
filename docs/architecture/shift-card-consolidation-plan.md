@@ -65,7 +65,7 @@ and Detail lays itself out by width (`stack` narrow, `columns` wide; already bui
 | [UnfilledShiftsPanel](../../src/modules/rosters/ui/modes/UnfilledShiftsPanel.tsx) | /rosters | own `ShiftCard` (line 136) | `UnfilledShift` | Summary |
 | [ShiftExpandDialog](../../src/modules/rosters/ui/dialogs/ShiftExpandDialog.tsx) | /rosters | timecard (`columns`) | `Shift` | Detail |
 | [MyRosterShift](../../src/modules/rosters/ui/my-roster/MyRosterShift.tsx) — grids, desktop month | /my-roster | ShiftPill | `ShiftWithDetails` | Tile |
-| [MyRosterShift](../../src/modules/rosters/ui/my-roster/MyRosterShift.tsx) — mobile month | /my-roster | SharedShiftCard `nested` | `ShiftWithDetails` | Summary |
+| ~~MyRosterShift — mobile month~~ | — | SharedShiftCard `nested` | — | **Deleted** in Phase 1 prep: unreachable (the mobile month renders dots and a MobileShiftCard drawer; every other caller passes `height` or is desktop-only). |
 | [MobileRosterAgendaView](../../src/modules/rosters/ui/my-roster/MobileRosterAgendaView.tsx), [MonthView](../../src/modules/rosters/ui/my-roster/MonthView.tsx) list | /my-roster | MobileShiftCard | `Shift` | Summary |
 | [DropShiftDrawer](../../src/modules/rosters/ui/my-roster/DropShiftDrawer.tsx), [CreateSwapRequestModal](../../src/modules/rosters/ui/my-roster/CreateSwapRequestModal.tsx) | /my-roster | MobileShiftCard (on desktop too) | `Shift` | Summary |
 | [ShiftDetailsDialog](../../src/modules/rosters/ui/my-roster/ShiftDetailsDialog.tsx), [MyOffersModal](../../src/modules/rosters/ui/my-roster/MyOffersModal.tsx) | /my-roster | timecard | `ShiftWithDetails`, `OfferData` | Detail |

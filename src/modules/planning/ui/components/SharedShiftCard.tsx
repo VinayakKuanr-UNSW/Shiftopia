@@ -65,7 +65,7 @@ interface SharedShiftCardProps {
     topContent?: React.ReactNode;
     className?: string;
     onClick?: () => void;
-    variant?: 'default' | 'nested' | 'timecard';
+    variant?: 'default' | 'timecard';
     /** Standardised shift for status dot derivation */
     shiftData?: any;
     /** Removes outer border, shadow and background for seamless embedding */
@@ -347,7 +347,6 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
     const shiftGroup = useShiftGroupOf(groupRef ?? shiftData);
     const toneStyle = groupToneStyle(shiftGroup?.color);
 
-    const isNested = variant === 'nested';
     const isTimecard = variant === 'timecard';
 
     /**
@@ -1000,7 +999,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
             )}
 
             {/* COMPACT BODY (px-4 py-3) */}
-            <div className={cn("px-4 py-3 flex flex-col flex-1", isNested && "px-0 py-0")}>
+            <div className="px-4 py-3 flex flex-col flex-1">
                 {/* BREADCRUMB */}
                 {breadcrumbs}
 
@@ -1094,18 +1093,6 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
             )}
         </>
     );
-
-    if (isNested) {
-        return (
-            <div 
-                ref={ref}
-                className={cn("flex flex-col h-full", className)} 
-                onClick={onClick}
-            >
-                {content}
-            </div>
-        );
-    }
 
     return (
         <div
