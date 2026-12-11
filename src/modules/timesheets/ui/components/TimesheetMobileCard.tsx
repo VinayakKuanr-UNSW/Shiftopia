@@ -26,6 +26,7 @@ import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
 import { resolvePaymentMinEngagementMinutes } from '@/modules/rosters/domain/projections/utils/cost/min-engagement-floor';
 import { formatClockTime } from '@/modules/core/lib/date.utils';
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 interface TimesheetMobileCardProps {
     entry: TimesheetRow;
@@ -51,7 +52,7 @@ interface TimesheetMobileCardProps {
  * kind of bug no local dev ever sees.
  */
 function formatTime(t: string | null | undefined): string {
-    return formatClockTime(t, 'h:mm a', '—') ?? '—';
+    return formatClockTime(t, 'HH:mm', '—') ?? '—';
 }
 
 
@@ -250,7 +251,7 @@ export const TimesheetMobileCard = forwardRef<HTMLDivElement, TimesheetMobileCar
             role={entry.role}
             shiftDate={String(entry.date)}
             startTime={formatTime(entry.scheduledStart)}
-            endTime={formatTime(entry.scheduledEnd)}
+            endTime={formatWindowEnd(formatTime(entry.scheduledEnd))}
             netLength={(() => {
                 if (!entry.netLength) return 0;
                 const parts = entry.netLength.split(':').map(Number);

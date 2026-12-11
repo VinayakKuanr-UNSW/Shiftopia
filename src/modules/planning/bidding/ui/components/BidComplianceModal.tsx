@@ -5,6 +5,7 @@
  * Reuses the visual ComplianceTabContent for consistent UI/UX with EnhancedAddShiftModal.
  */
 
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { PageState } from '@/modules/core/ui/components/PageState';
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { ResponsiveDialog } from '@/modules/core/ui/components/ResponsiveDialog';
@@ -348,7 +349,7 @@ export function BidComplianceModal({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
                         <span className="font-semibold text-foreground/80">{shift.date}</span>
                         <span className="opacity-30">•</span>
-                        <span>{shift.startTime} - {shift.endTime}</span>
+                        <span>{shift.startTime} - {formatWindowEnd(shift.endTime)}</span>
                         <span className="opacity-30">•</span>
                         <span className="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded text-[11px] font-bold">
                             {(() => {

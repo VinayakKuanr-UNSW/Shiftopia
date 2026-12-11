@@ -92,7 +92,7 @@ describe('ContractBasisBanner', () => {
                 ordinaryDays: [1, 2, 3, 4, 5],
             }),
         });
-        expect(screen.getByText(/6am–6pm, Mon–Fri/)).toBeInTheDocument();
+        expect(screen.getByText(/06:00–18:00, Mon–Fri/)).toBeInTheDocument();
     });
 
     it('renders non-contiguous days as a list', () => {
@@ -103,7 +103,7 @@ describe('ContractBasisBanner', () => {
                 ordinaryDays: [1, 3, 5],
             }),
         });
-        expect(screen.getByText(/8:30am–2pm, Mon, Wed, Fri/)).toBeInTheDocument();
+        expect(screen.getByText(/08:30–14:00, Mon, Wed, Fri/)).toBeInTheDocument();
     });
 
     it('treats all seven days as "any day" rather than listing them', () => {
@@ -114,7 +114,7 @@ describe('ContractBasisBanner', () => {
                 ordinaryDays: [1, 2, 3, 4, 5, 6, 7],
             }),
         });
-        expect(screen.getByText(/6am–10pm, any day/)).toBeInTheDocument();
+        expect(screen.getByText(/06:00–22:00, any day/)).toBeInTheDocument();
     });
 
     it('falls back to the casual message when no contract could be read', () => {

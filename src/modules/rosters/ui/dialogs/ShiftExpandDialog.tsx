@@ -24,6 +24,7 @@ import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCar
 import type { Shift } from '@/modules/rosters/domain/shift.entity';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/modules/core/ui/primitives/dialog';
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 interface ShiftExpandDialogProps {
     /** The raw shift row. Null keeps the dialog closed. */
@@ -58,9 +59,9 @@ const SplitShiftBadge: React.FC<{ alsoOnThisDay: readonly Shift[] }> = ({ alsoOn
                 <ul className="mt-1.5 space-y-0.5">
                     {alsoOnThisDay.map(s => (
                         <li key={s.id} className="tabular-nums">
-                            {formatClockTime(s.start_time, 'h:mm a', s.start_time)}
+                            {formatClockTime(s.start_time, 'HH:mm', s.start_time)}
                             {' – '}
-                            {formatClockTime(s.end_time, 'h:mm a', s.end_time)}
+                            {formatWindowEnd(formatClockTime(s.end_time, 'HH:mm', s.end_time))}
                         </li>
                     ))}
                 </ul>
@@ -75,8 +76,8 @@ export const ShiftExpandDialog: React.FC<ShiftExpandDialogProps> = ({ shift, als
 
     if (!shift) return null;
 
-    const start = formatClockTime(row.start_time, 'h:mm a', row.start_time) ?? '--:--';
-    const end = formatClockTime(row.end_time, 'h:mm a', row.end_time) ?? '--:--';
+    const start = formatClockTime(row.start_time, 'HH:mm', row.start_time) ?? '--:--';
+    const end = formatWindowEnd(formatClockTime(row.end_time, 'HH:mm', row.end_time)) ?? '--:--';
     const unpaid = Number(row.unpaid_break_minutes ?? 0);
     // The SCHEDULED net. `netLength` is documented on the card as the BILLABLE
     // (post-floor) net, which for a shift nobody has clocked yet is the same

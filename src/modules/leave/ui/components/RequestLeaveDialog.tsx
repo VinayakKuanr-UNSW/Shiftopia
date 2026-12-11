@@ -57,6 +57,7 @@ import { CardDialogClose, LeaveCardDialog, cardDivide, cardField, cardSection } 
 import type { ToilPosition } from '@/modules/toil/model/toil.types';
 import { fmtToil, isPartialDayToil, rosteredSpanMinutes, toilRequestCheck } from '@/modules/toil/domain/toil-rules';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 /** Weekdays in a range — the certificate threshold counts working days. */
 function weekdaysBetween(start: string, end: string): number {
@@ -373,7 +374,7 @@ export const RequestLeaveDialog: React.FC<RequestLeaveDialogProps> = ({
                                         {shifts.map(sh => (
                                             <li key={sh.shiftId} className="flex items-center gap-1.5 tabular-nums">
                                                 <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                                {format(parseISO(sh.shiftDate), 'EEE d MMM')} · {formatClockTime(sh.startTime, 'h:mm a', sh.startTime ?? '')}–{formatClockTime(sh.endTime, 'h:mm a', sh.endTime ?? '')}
+                                                {format(parseISO(sh.shiftDate), 'EEE d MMM')} · {formatClockTime(sh.startTime, 'HH:mm', sh.startTime ?? '')}–{formatWindowEnd(formatClockTime(sh.endTime, 'HH:mm', sh.endTime ?? ''))}
                                             </li>
                                         ))}
                                     </ul>

@@ -98,7 +98,7 @@ describe('ShiftCard', () => {
       />
     );
 
-    expect(screen.getByText(/5:30 AM - 4:30 PM/i)).toBeInTheDocument();
+    expect(screen.getByText(/05:30 - 16:30/)).toBeInTheDocument();
     expect(screen.getByText('10.5h net')).toBeInTheDocument();
   });
 

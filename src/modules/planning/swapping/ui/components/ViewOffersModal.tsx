@@ -55,6 +55,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 import { GROUP_TONE_BOX, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
+import { formatWindowEnd, formatWindowStart } from '@/modules/core/lib/time-window';
 
 interface ViewOffersModalProps {
     isOpen: boolean;
@@ -66,14 +67,6 @@ interface ViewOffersModalProps {
     isDeclining: boolean;
 }
 
-
-const formatTime = (time: string): string => {
-    if (!time) return '';
-    const [h, m] = time.split(':').map(Number);
-    const period = h >= 12 ? 'PM' : 'AM';
-    const display = h % 12 || 12;
-    return `${display}:${m?.toString().padStart(2, '0') || '00'} ${period}`;
-};
 
 const getInitials = (name: string): string => {
     const parts = name.split(' ');
@@ -225,7 +218,7 @@ export const ViewOffersModal: React.FC<ViewOffersModalProps> = ({
                                                     {offer.offered_shift ? formatCalendarDate(offer.offered_shift.shiftDate, 'EEE, MMM d') : 'N/A'}
                                                 </div>
                                                 <div className="text-[11px] font-bold opacity-70">
-                                                    {offer.offered_shift ? `${formatTime(offer.offered_shift.startTime)} – ${formatTime(offer.offered_shift.endTime)}` : 'N/A'}
+                                                    {offer.offered_shift ? `${formatWindowStart(offer.offered_shift.startTime)} – ${formatWindowEnd(offer.offered_shift.endTime)}` : 'N/A'}
                                                 </div>
                                             </div>
                                             <div className="h-8 w-8 rounded-full bg-muted border border-border flex items-center justify-center flex-shrink-0">
@@ -237,7 +230,7 @@ export const ViewOffersModal: React.FC<ViewOffersModalProps> = ({
                                                     {myShift ? formatCalendarDate(myShift.shiftDate, 'EEE, MMM d') : 'N/A'}
                                                 </div>
                                                 <div className="text-[11px] font-bold opacity-70">
-                                                    {myShift ? `${formatTime(myShift.startTime)} – ${formatTime(myShift.endTime)}` : 'N/A'}
+                                                    {myShift ? `${formatWindowStart(myShift.startTime)} – ${formatWindowEnd(myShift.endTime)}` : 'N/A'}
                                                 </div>
                                             </div>
                                         </div>
@@ -457,7 +450,7 @@ export const ViewOffersModal: React.FC<ViewOffersModalProps> = ({
                                                             {selectedOffer.offered_shift ? formatCalendarDate(selectedOffer.offered_shift.shiftDate, 'EEE, MMM d') : 'N/A'}
                                                         </div>
                                                         <div className="text-[11px] font-bold opacity-80">
-                                                            {selectedOffer.offered_shift ? `${formatTime(selectedOffer.offered_shift.startTime)} - ${formatTime(selectedOffer.offered_shift.endTime)}` : 'N/A'}
+                                                            {selectedOffer.offered_shift ? `${formatWindowStart(selectedOffer.offered_shift.startTime)} - ${formatWindowEnd(selectedOffer.offered_shift.endTime)}` : 'N/A'}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -477,7 +470,7 @@ export const ViewOffersModal: React.FC<ViewOffersModalProps> = ({
                                                             {myShift ? formatCalendarDate(myShift.shiftDate, 'EEE, MMM d') : 'N/A'}
                                                         </div>
                                                         <div className="text-[11px] font-bold opacity-80">
-                                                            {myShift ? `${formatTime(myShift.startTime)} - ${formatTime(myShift.endTime)}` : 'N/A'}
+                                                            {myShift ? `${formatWindowStart(myShift.startTime)} - ${formatWindowEnd(myShift.endTime)}` : 'N/A'}
                                                         </div>
                                                     </div>
                                                 </div>

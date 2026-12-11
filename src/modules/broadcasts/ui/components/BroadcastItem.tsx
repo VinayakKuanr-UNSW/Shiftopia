@@ -167,7 +167,7 @@ export const BroadcastItem: React.FC<BroadcastItemProps> = ({
                             <p className="text-[11px] text-muted-foreground">
                                 {format(
                                     new Date(broadcast.createdAt),
-                                    "MMM d, yyyy 'at' h:mm a"
+                                    "MMM d, yyyy 'at' HH:mm"
                                 )}
                             </p>
                         </div>

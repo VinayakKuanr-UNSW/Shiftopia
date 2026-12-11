@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { PageState } from '@/modules/core/ui/components/PageState';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useShiftFormNav } from '@/modules/rosters/hooks/useShiftFormNav';
@@ -627,7 +628,7 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
                           onClick={() => setShiftToCancel({
                             id: shift.id,
                             version: shift.version,
-                            label: `${shift.roles?.name ?? 'Shift'} · ${shift.shift_date} ${shift.start_time?.slice(0, 5)}–${shift.end_time?.slice(0, 5)}`,
+                            label: `${shift.roles?.name ?? 'Shift'} · ${shift.shift_date} ${shift.start_time?.slice(0, 5)}–${formatWindowEnd(shift.end_time?.slice(0, 5))}`,
                           })}
                           className={cn(iconBtn, 'hover:text-rose-400')}
                         >

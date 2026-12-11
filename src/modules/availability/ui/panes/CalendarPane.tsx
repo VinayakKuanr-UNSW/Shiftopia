@@ -32,6 +32,8 @@ import { cn } from '@/modules/core/lib/utils';
 import { MonthGrid, type MonthGridDayContext } from '@/modules/core/ui/calendar';
 import { AvailabilitySlot } from '../../model/availability.types';
 import { AssignedShiftInterval } from '../../api/availability-view.api';
+import { normaliseInterval } from '../../domain/team-coverage';
+import { formatTimeWindow } from '@/modules/core/lib/time-window';
 import { Skeleton } from '@/modules/core/ui/primitives/skeleton';
 import { itemVariants } from '@/modules/core/ui/motion/presets';
 
@@ -82,8 +84,8 @@ const isFullDayCovered = (
   let coveredUntil = workdayStart;
 
   for (const slot of sorted) {
-    const slotStart = timeToMinutes(slot.start_time);
-    const slotEnd = timeToMinutes(slot.end_time);
+    // Half-open; an end of 00:00 is the closing midnight (1440), not minute 0.
+    const { from: slotStart, to: slotEnd } = normaliseInterval(slot.start_time, slot.end_time);
 
     // Gap in coverage
     if (slotStart > coveredUntil) {
@@ -148,7 +150,7 @@ const buildDayLabel = (
     case 'partial':
       parts.push(`partially available, ${daySlots.length} slot${daySlots.length === 1 ? '' : 's'}`);
       for (const slot of daySlots) {
-        parts.push(`${formatTimeForDisplay(slot.start_time)} to ${formatTimeForDisplay(slot.end_time)}`);
+        parts.push(formatTimeWindow(slot.start_time, slot.end_time, ' to '));
       }
       break;
     case 'unset':
@@ -277,7 +279,7 @@ export function CalendarPane({
                   key={slot.id || index}
                   className="truncate rounded bg-background/70 px-1 py-0.5 text-[11px] text-foreground dark:bg-muted/30"
                 >
-                  {formatTimeForDisplay(slot.start_time)}-{formatTimeForDisplay(slot.end_time)}
+                  {formatTimeWindow(slot.start_time, slot.end_time, '-')}
                 </div>
               ))}
               {daySlots.length > 3 && (

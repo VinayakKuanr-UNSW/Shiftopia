@@ -53,7 +53,7 @@ describe('ShiftExpandDialog', () => {
 
     it('is a titled, described dialog holding the full card in its columns layout', () => {
         wrap(<ShiftExpandDialog shift={shift} onOpenChange={() => {}} />);
-        const dialog = screen.getByRole('dialog', { name: 'Mon 5 Oct · 8:00 AM – 4:06 PM' });
+        const dialog = screen.getByRole('dialog', { name: 'Mon 5 Oct · 08:00 – 16:06' });
         // Names the employee — on the roster one cell holds several people.
         expect(dialog).toHaveAccessibleDescription('James Smith · Shift · Net 7h 36m · Unpaid break 30m');
         expect(within(dialog).getByTestId('full-card')).toHaveAttribute('data-layout', 'columns');

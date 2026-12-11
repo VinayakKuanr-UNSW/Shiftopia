@@ -96,7 +96,7 @@ export const ManagerSwapCards: React.FC<ManagerSwapListProps> = ({
                                             {/* Meta */}
                                             <div className="lg:flex-1 flex flex-col items-start lg:items-end gap-1.5 w-full">
                                                 <span className="text-[11px] font-mono text-muted-foreground/50 uppercase tracking-widest font-black">
-                                                    {formatInTimezone(parseISO(request.requestedAt), venueZone(), 'MMM d, h:mm a')}
+                                                    {formatInTimezone(parseISO(request.requestedAt), venueZone(), 'MMM d, HH:mm')}
                                                 </span>
                                                 {request.reason && (
                                                     <p className="text-[11px] text-foreground/50 line-clamp-2 lg:text-right leading-relaxed max-w-[160px] italic font-medium">

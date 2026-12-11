@@ -17,6 +17,7 @@
  * Each rule short-circuits on the first blocking failure for performance.
  */
 
+import { formatTimeWindow } from '@/modules/core/lib/time-window';
 import type { CandidateShift, EmployeeInfo, ShiftViolation, SimulatedRoster } from '../types';
 import { shiftEndMinutes, shiftStartMinutes } from './shift-sorter';
 import { parseZonedDateTime, SYDNEY_TZ } from '@/modules/core/lib/date.utils';
@@ -108,7 +109,7 @@ function checkOverlap(
                     start_time: existing.start_time,
                     end_time: existing.end_time,
                 },
-                description: `Time overlap with shift on ${existing.shift_date} (${existing.start_time}–${existing.end_time}).`,
+                description: `Time overlap with shift on ${existing.shift_date} (${formatTimeWindow(existing.start_time, existing.end_time)}).`,
                 blocking: true,
             };
         }

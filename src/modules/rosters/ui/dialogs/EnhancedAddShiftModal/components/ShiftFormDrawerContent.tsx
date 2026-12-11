@@ -11,6 +11,7 @@
  *   5. Compliance & Review — Full ICC Sydney EBA Audit & Shift Overview
  */
 
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
 import {
@@ -387,7 +388,7 @@ export const ShiftFormDrawerContent: React.FC<ShiftFormDrawerContentProps> = ({
             ? [selectedRoleName, watchTargetType && TARGET_EMPLOYMENT_TYPE_LABELS[watchTargetType]].filter(Boolean).join(' · ')
             : null,
         [STEP.requirements]: null,
-        [STEP.timings]: watchStart && watchEnd ? `${watchStart} – ${watchEnd}` : null,
+        [STEP.timings]: watchStart && watchEnd ? `${watchStart} – ${formatWindowEnd(watchEnd)}` : null,
         [STEP.assignment]: isTemplateMode ? null : selectedEmployee ? displayNameOf(selectedEmployee) : 'Unassigned',
         [STEP.compliance]: compliancePanel.result ? (blockers > 0 ? `${blockers} blocker${blockers === 1 ? '' : 's'}` : 'No blockers') : null,
     };
@@ -1200,7 +1201,7 @@ export const ShiftFormDrawerContent: React.FC<ShiftFormDrawerContentProps> = ({
                                 </div>
                                 <div>
                                     <p className="text-[11px] font-semibold uppercase text-muted-foreground/70">Time</p>
-                                    <p className="font-bold text-foreground font-mono">{watchStart || '—'} – {watchEnd || '—'}</p>
+                                    <p className="font-bold text-foreground font-mono">{watchStart || '—'} – {formatWindowEnd(watchEnd) || '—'}</p>
                                 </div>
                                 <div>
                                     <p className="text-[11px] font-semibold uppercase text-muted-foreground/70">Assignee</p>

@@ -37,6 +37,7 @@ import {
   AlertDialogTitle,
 } from '@/modules/core/ui/primitives/alert-dialog';
 import { AvailabilityRule } from '../../model/availability.types';
+import { formatTimeWindow } from '@/modules/core/lib/time-window';
 
 // ============================================================================
 // TYPES
@@ -84,13 +85,6 @@ const formatRepeatType = (rule: AvailabilityRule): string => {
   }
 
   return 'Unknown repeat';
-};
-
-/**
- * Format time for display (remove seconds if present)
- */
-const formatTime = (time: string): string => {
-  return time.substring(0, 5); // HH:mm
 };
 
 /**
@@ -155,7 +149,7 @@ function RuleItem({ rule, onEdit, onDelete }: RuleItemProps) {
             <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
               <Clock className="h-4 w-4 flex-shrink-0" />
               <span>
-                {formatTime(rule.start_time)} - {formatTime(rule.end_time)}
+                {formatTimeWindow(rule.start_time, rule.end_time, ' - ')}
               </span>
             </div>
 

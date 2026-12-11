@@ -62,7 +62,7 @@ export async function exportUsersPDF(rows: readonly ExportRow[], scopeLabel: str
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(100);
-    doc.text(`${scopeLabel} · ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} · exported ${formatInTimezone(new Date(), venueZone(), 'd MMM yyyy, h:mm aaa')}`, 14, 25);
+    doc.text(`${scopeLabel} · ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} · exported ${formatInTimezone(new Date(), venueZone(), 'd MMM yyyy, HH:mm')}`, 14, 25);
     doc.setTextColor(0);
 
     autoTable(doc, {

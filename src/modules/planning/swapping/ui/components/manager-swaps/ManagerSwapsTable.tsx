@@ -200,7 +200,7 @@ export const ManagerSwapsTable: React.FC<ManagerSwapListProps> = ({
                                                 </TableCell>
                                                 <TableCell className="text-right">
                                                     <span className="text-[11px] font-mono text-muted-foreground/60 uppercase tracking-wider font-black block">
-                                                        {formatInTimezone(parseISO(request.requestedAt), venueZone(), 'MMM d, h:mm a')}
+                                                        {formatInTimezone(parseISO(request.requestedAt), venueZone(), 'MMM d, HH:mm')}
                                                     </span>
                                                     {request.reason && (
                                                         <span className="text-[11px] text-foreground/40 italic font-medium max-w-[140px] truncate block ml-auto mt-0.5" title={request.reason}>

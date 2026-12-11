@@ -25,6 +25,7 @@
  * The Auditor is intentionally a class so callers can inject a fake
  * optimizer client in tests. The exported singleton uses the real one.
  */
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import type {
     AvailabilitySlotRef,
     OptimizerConstraints,
@@ -313,7 +314,7 @@ export class Auditor {
                     status = 'FAIL';
                     violations.push({
                         type: 'CAPACITY_CONFLICT',
-                        description: `Employee assigned to another shift at this time (${overlapProposal.startTime}–${overlapProposal.endTime}).`,
+                        description: `Employee assigned to another shift at this time (${overlapProposal.startTime}–${formatWindowEnd(overlapProposal.endTime)}).`,
                     });
                     summary['CAPACITY_CONFLICT'] = (summary['CAPACITY_CONFLICT'] ?? 0) + 1;
                     allEmployeesPass = false;

@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { useState, useMemo, Fragment } from 'react';
 import {
     Dialog,
@@ -874,7 +875,7 @@ export function AutoSchedulerModal({
                                                                                                                 {format(parseISO(prop.shiftDate), 'EEE, dd MMM yyyy')}
                                                                                                             </td>
                                                                                                             <td className="py-2 px-3.5 font-mono text-muted-foreground">
-                                                                                                                {prop.startTime.slice(0, 5)} – {prop.endTime.slice(0, 5)}
+                                                                                                                {prop.startTime.slice(0, 5)} – {formatWindowEnd(prop.endTime)}
                                                                                                             </td>
                                                                                                             <td className="py-2 px-3.5 font-mono text-muted-foreground">
                                                                                                                 {shiftHours} hrs

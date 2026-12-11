@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useState, useEffect, useMemo } from 'react';
 import { formatCalendarDate, getShiftInstant } from '@/modules/core/lib/date.utils';
 import {
@@ -977,7 +978,7 @@ export const MyOffersModal: React.FC<MyOffersModalProps> = ({
                                                             </TableCell>
                                                             <TableCell className="font-bold text-primary">{item.role}</TableCell>
                                                             <TableCell>{formatCalendarDate(item.date, 'EEE d MMM')}</TableCell>
-                                                            <TableCell className="tabular-nums font-mono">{item.startTime}–{item.endTime}</TableCell>
+                                                            <TableCell className="tabular-nums font-mono">{item.startTime}–{formatWindowEnd(item.endTime)}</TableCell>
                                                             <TableCell className="font-mono text-muted-foreground">
                                                                 {(() => {
                                                                     const h = Math.floor(item.netLength / 60);

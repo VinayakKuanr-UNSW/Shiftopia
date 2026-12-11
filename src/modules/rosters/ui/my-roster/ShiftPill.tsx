@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React from 'react';
 import { cn } from '@/modules/core/lib/utils';
 import { Shift } from '@/modules/rosters';
@@ -78,7 +79,7 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
         <div className="flex flex-col h-full min-w-0 w-full">
           <div className="flex items-center justify-between gap-1 mb-1">
             <span className={cn("text-[11px] font-bold font-mono tabular-nums shrink-0", theme.time)}>
-              {startTime} - {endTime}
+              {startTime} - {formatWindowEnd(endTime)}
             </span>
             {tradeLabel && (
               <ArrowLeftRight className={cn("h-3 w-3 shrink-0", theme.text)} aria-label={tradeLabel} role="img" />

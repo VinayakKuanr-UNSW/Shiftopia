@@ -16,6 +16,7 @@ import { useAuth } from '@/platform/auth/useAuth';
 import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { findShiftGroup, resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { tradeChipLabel } from '@/modules/rosters/domain/shift-action-lock';
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 interface MobileShiftCardProps {
   shiftData: {
@@ -170,7 +171,7 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
         <Clock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         <span className="text-[13px] tabular-nums text-foreground/80">
           {formatTimeDisplay(startTime.slice(0, 5))} -{' '}
-          {formatTimeDisplay(endTime.slice(0, 5))}
+          {formatWindowEnd(formatTimeDisplay(endTime.slice(0, 5)))}
         </span>
         <Badge
           variant="outline"

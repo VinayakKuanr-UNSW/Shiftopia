@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React from 'react';
 import { format, parse } from 'date-fns';
 import { ArrowLeftRight, Eye, X, Clock, XCircle, Ban, CheckCircle } from 'lucide-react';
@@ -26,7 +27,7 @@ const ShiftCells: React.FC<{ shift: ShiftSwapRelations['requester_shift'] }> = (
         </TableCell>
         <TableCell className="font-bold text-[#7b61ff]">{shift?.roles?.name || 'Shift'}</TableCell>
         <TableCell>{shift?.shift_date ? format(parse(shift.shift_date, 'yyyy-MM-dd', new Date()), 'EEE d MMM') : '—'}</TableCell>
-        <TableCell className="font-mono">{shift?.start_time ? shift.start_time.slice(0, 5) : '00:00'}–{shift?.end_time ? shift.end_time.slice(0, 5) : '00:00'}</TableCell>
+        <TableCell className="font-mono">{shift?.start_time ? shift.start_time.slice(0, 5) : '00:00'}–{shift?.end_time ? formatWindowEnd(shift.end_time) : '00:00'}</TableCell>
         <TableCell className="font-mono text-muted-foreground">
             {(() => {
                 const net = shift?.net_length_minutes || 0;

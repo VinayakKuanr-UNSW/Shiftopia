@@ -11,6 +11,7 @@
  * with a dark: counterpart.
  */
 
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, ShieldAlert } from 'lucide-react';
 import { format } from 'date-fns';
@@ -321,7 +322,7 @@ export const ShiftPayLedgerView: React.FC<ShiftPayLedgerViewProps> = ({
                         </td>
                         <td className={cn(tableTokens.cell, 'whitespace-nowrap font-semibold text-foreground')}>{formatDate(row.shiftDate)}</td>
                         <td className={cn(tableTokens.cell, 'whitespace-nowrap text-muted-foreground')}>
-                          {row.startTime && row.endTime ? `${row.startTime}–${row.endTime}` : '—'}
+                          {row.startTime && row.endTime ? `${row.startTime}–${formatWindowEnd(row.endTime)}` : '—'}
                         </td>
                         <td className={cn(tableTokens.cell, 'max-w-[160px] truncate text-muted-foreground')} title={group}>{group}</td>
                         <td className={cn(tableTokens.cell, 'max-w-[140px] truncate text-muted-foreground')} title={row.roleName}>{row.roleName ?? '—'}</td>

@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useState, useMemo } from 'react';
 import { Calendar, Users, AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
 import { ScrollArea } from '@/modules/core/ui/primitives/scroll-area';
@@ -377,7 +378,7 @@ export const EventsModeView: React.FC<EventsModeViewProps> = ({
                           <Calendar className="h-3 w-3" />
                           {format(group.eventDate, 'MMM d, yyyy')}
                           {group.startTime && (
-                            <span className="tabular-nums">· {group.startTime}–{group.endTime}</span>
+                            <span className="tabular-nums">· {group.startTime}–{formatWindowEnd(group.endTime)}</span>
                           )}
                           <span>· {group.location}</span>
                         </div>

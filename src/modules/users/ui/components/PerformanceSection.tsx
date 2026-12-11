@@ -245,7 +245,7 @@ const PerformanceSection: React.FC<PerformanceSectionProps> = ({ employeeId, qua
                 )}
 
                 <p className="text-[11px] text-muted-foreground mt-2 text-right">
-                    Last refreshed: {formatClockTime(m.calculated_at, 'h:mm:ss a', 'Never')}
+                    Last refreshed: {formatClockTime(m.calculated_at, 'HH:mm:ss', 'Never')}
                 </p>
             </CardContent>
         </Card>

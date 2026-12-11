@@ -36,7 +36,7 @@ describe('MobileShiftCard — compacted layout matching template_shifts', () => 
     expect(screen.getByText('Level 3')).toBeInTheDocument();
 
     // Row 2: Timing & Net hours badge
-    expect(screen.getByText(/4:30 PM - 9:30 PM/)).toBeInTheDocument();
+    expect(screen.getByText(/16:30 - 21:30/)).toBeInTheDocument();
     expect(screen.getByText('5h net')).toBeInTheDocument();
 
     // Row 3: Paid break

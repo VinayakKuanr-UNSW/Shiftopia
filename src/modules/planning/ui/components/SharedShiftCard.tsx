@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { cardTokens } from '@/modules/core/ui/primitives/card';
 import React, { forwardRef } from 'react';
 import { cn } from '@/modules/core/lib/utils';
@@ -711,7 +712,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                         {sectionsOpen.scheduled && (
                             <div id={`${sectionIdBase}-scheduled`} role="region" className="p-4 pt-3 space-y-1.5 border-t border-border/40">
                                 <div className="text-[13px] font-bold text-foreground/90">
-                                    Timings: {startTime} – {endTime}
+                                    Timings: {startTime} – {formatWindowEnd(endTime)}
                                 </div>
                                 <div className="text-[11px] font-mono font-bold text-muted-foreground">
                                     Breaks: Paid {paidBreak}m · Unpaid {unpaidBreak}m{rosteredBreakStart && rosteredBreakEnd ? ` (${rosteredBreakStart}–${rosteredBreakEnd})` : ''}
@@ -1033,7 +1034,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                     {/* Time */}
                     <div className="flex items-center gap-1.5 bg-muted/30 px-2 py-1 rounded-lg border border-border/50">
                         <Clock className="h-3 w-3 text-primary/60" />
-                        <span className="text-[11px] font-semibold font-mono tracking-tight leading-none uppercase">{startTime} – {endTime}</span>
+                        <span className="text-[11px] font-semibold font-mono tracking-tight leading-none uppercase">{startTime} – {formatWindowEnd(endTime)}</span>
                     </div>
 
                     {/* Clock In/Out compact */}

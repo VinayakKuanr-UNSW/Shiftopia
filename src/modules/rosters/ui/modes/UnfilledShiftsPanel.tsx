@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useState, useMemo } from 'react';
 import { useDrag } from 'react-dnd';
 import { ScrollArea } from '@/modules/core/ui/primitives/scroll-area';
@@ -184,7 +185,7 @@ const ShiftCard: React.FC<{ shift: UnfilledShift; onClick: () => void }> = ({ sh
         <div className="flex items-center gap-1.5 mt-1.5">
           <Clock className="h-3 w-3 text-slate-400 dark:text-white/30 flex-shrink-0" />
           <span className="text-[11px] text-slate-500 dark:text-white/60">
-            {shift.start} – {shift.end}
+            {shift.start} – {formatWindowEnd(shift.end)}
             {hoursLabel && (
               <span className="ml-1.5 text-slate-400 dark:text-white/40">{hoursLabel}</span>
             )}

@@ -26,6 +26,7 @@ import {
 } from '@/modules/core/model/employment.types';
 import { useSkills, useLicenses } from '@/modules/rosters/state/useRosterShifts';
 import { ShiftStateCircleBadge } from '@/modules/rosters/ui/components/ShiftStateCircleBadge';
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 interface ShiftCardProps {
   shift: TemplateShift;
@@ -107,10 +108,10 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
       {/* 2. Timings */}
       <div
         className="flex items-center gap-1.5 shrink-0 font-medium text-slate-300 dark:text-slate-300 text-[11px] sm:text-[13px] tabular-nums"
-        title={`${formatTimeDisplay(shift.startTime)} – ${formatTimeDisplay(shift.endTime)} (${netHours}h net)`}
+        title={`${formatTimeDisplay(shift.startTime)} – ${formatWindowEnd(formatTimeDisplay(shift.endTime))} (${netHours}h net)`}
       >
         <span>
-          {formatTimeDisplay(shift.startTime)} - {formatTimeDisplay(shift.endTime)}
+          {formatTimeDisplay(shift.startTime)} - {formatWindowEnd(formatTimeDisplay(shift.endTime))}
         </span>
         <span className="sr-only">
           {netHours}h net

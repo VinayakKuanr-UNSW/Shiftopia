@@ -197,7 +197,7 @@ export const formatShiftTime = (
  */
 export const formatClockTime = (
     value: string | null | undefined,
-    fmt: string = 'h:mm a',
+    fmt: string = 'HH:mm',
     fallback: string | null = null,
     timezone: string = venueZone(),
 ): string | null => {

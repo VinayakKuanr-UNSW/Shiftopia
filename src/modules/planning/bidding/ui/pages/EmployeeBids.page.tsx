@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { PageState } from '@/modules/core/ui/components/PageState';
 import React, { useState } from 'react';
 import { useAuth } from '@/platform/auth/useAuth';
@@ -880,7 +881,7 @@ const EmployeeBidsPage: React.FC = () => {
                                                         </TableCell>
                                                         <TableCell className="font-bold text-primary">{opp.role}</TableCell>
                                                         <TableCell>{format(parseISO(opp.date), 'EEE d MMM')}</TableCell>
-                                                        <TableCell className="tabular-nums font-mono">{opp.startTime}–{opp.endTime}</TableCell>
+                                                        <TableCell className="tabular-nums font-mono">{opp.startTime}–{formatWindowEnd(opp.endTime)}</TableCell>
                                                         <TableCell className="font-mono text-muted-foreground">
                                                             {(() => {
                                                                 const h = Math.floor(opp.netLength / 60);

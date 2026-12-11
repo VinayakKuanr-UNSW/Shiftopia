@@ -51,6 +51,7 @@ import { getSwapTimer } from '../swap-timing';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
 import { GROUP_TONE_BOX, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
+import { formatWindowEnd, formatWindowStart } from '@/modules/core/lib/time-window';
 
 // =============================================================================
 // TYPES
@@ -74,11 +75,6 @@ interface EligibilityResult {
 // =============================================================================
 // HELPERS
 // =============================================================================
-
-const fmtTime = (t: string) => {
-    const [h, m] = (t || '00:00').split(':').map(Number);
-    return `${h % 12 || 12}:${String(m || 0).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
-};
 
 const getInitials = (name: string) => {
     const p = name.trim().split(' ');
@@ -370,8 +366,8 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                                 subDepartment={s.sub_departments?.name || ''}
                                                 role={s.roles?.name || 'Shift'}
                                                 shiftDate={format(parse(s.shift_date, 'yyyy-MM-dd', new Date()), 'EEE, MMM d')}
-                                                startTime={fmtTime(s.start_time)}
-                                                endTime={fmtTime(s.end_time)}
+                                                startTime={formatWindowStart(s.start_time)}
+                                                endTime={formatWindowEnd(s.end_time)}
                                                 netLength={calcNetMinutes(s)}
                                                 paidBreak={0}
                                                 unpaidBreak={s.unpaid_break_minutes || 0}
@@ -453,7 +449,7 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                         {selectedShift ? (
                                             <div className="text-center">
                                                 <div className="text-[13px] font-black text-white">{format(parse(selectedShift.shift_date, 'yyyy-MM-dd', new Date()), 'EEE, MMM d')}</div>
-                                                <div className="text-[11px] font-bold opacity-80">{fmtTime(selectedShift.start_time)} – {fmtTime(selectedShift.end_time)}</div>
+                                                <div className="text-[11px] font-bold opacity-80">{formatWindowStart(selectedShift.start_time)} – {formatWindowEnd(selectedShift.end_time)}</div>
                                             </div>
                                         ) : (
                                             <div className="h-10 flex items-center justify-center">
@@ -472,7 +468,7 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                                 {theirShift?.shift_date ? format(parse(theirShift.shift_date, 'yyyy-MM-dd', new Date()), 'EEE, MMM d') : 'N/A'}
                                             </div>
                                             <div className="text-[11px] font-bold opacity-80">
-                                                {theirShift ? `${fmtTime(theirShift.start_time)} – ${fmtTime(theirShift.end_time)}` : 'N/A'}
+                                                {theirShift ? `${formatWindowStart(theirShift.start_time)} – ${formatWindowEnd(theirShift.end_time)}` : 'N/A'}
                                             </div>
                                         </div>
                                     </div>

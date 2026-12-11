@@ -30,6 +30,7 @@ import { useCompliancePanel, CompliancePanel } from '@/modules/compliance/ui';
 import type { CheckRequest } from '@/modules/compliance';
 import { getAvailabilitySlots } from '@/modules/availability/api/availability.api';
 import { supabase } from '@/platform/supabase/client';
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 // =============================================================================
 // PROPS
@@ -275,7 +276,7 @@ export const DndAssignModal: React.FC<DndAssignModalProps> = ({
             <div>
               <p className="text-[11px] font-black uppercase tracking-widest text-muted-foreground/50">Time</p>
               <p className="text-[13px] font-bold text-foreground">
-                {formatClockTime(shiftStartTime, 'h:mm a', '--:--')} – {formatClockTime(shiftEndTime, 'h:mm a', '--:--')}
+                {formatClockTime(shiftStartTime, 'HH:mm', '--:--')} – {formatWindowEnd(formatClockTime(shiftEndTime, 'HH:mm', '--:--'))}
               </p>
             </div>
           </div>

@@ -6,6 +6,7 @@
  * - Detailed: Full info card with compliance warnings, skills, and actions
  */
 
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useMemo, useCallback } from 'react';
 import {
     Clock,
@@ -308,9 +309,9 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
                 {/* 2. Timings */}
                 <span
                     className={cn('font-medium text-[11px] sm:text-[13px] tabular-nums text-center truncate', tone.secondary)}
-                    title={`${formatTime(shift.start_time)} – ${formatTime(shift.end_time)}`}
+                    title={`${formatTime(shift.start_time)} – ${formatWindowEnd(formatTime(shift.end_time))}`}
                 >
-                    {formatTime(shift.start_time)} – {formatTime(shift.end_time)}
+                    {formatTime(shift.start_time)} – {formatWindowEnd(formatTime(shift.end_time))}
                 </span>
 
                 {/* Divider */}
@@ -508,7 +509,7 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
                         <div className="flex items-center justify-between pt-2 border-t border-dashed border-border/30">
                             <div className="bg-muted/50 rounded-lg px-3 py-1.5 flex items-center gap-2">
                                 <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                                <span className="text-[11px] font-mono font-bold text-foreground">{formatTime(shift.start_time)} - {formatTime(shift.end_time)}</span>
+                                <span className="text-[11px] font-mono font-bold text-foreground">{formatTime(shift.start_time)} - {formatWindowEnd(formatTime(shift.end_time))}</span>
                             </div>
                             <div className="flex flex-col items-end gap-1">
                                 {totalHours && <Badge variant="secondary" className="text-[11px]">{totalHours}h net</Badge>}
@@ -645,7 +646,7 @@ const DetailedCard: React.FC<SmartShiftCardProps> = ({
                     <div className="flex items-center justify-between">
                         <div className="bg-muted/50 rounded-lg px-3 py-1.5 flex items-center gap-2">
                             <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                            <span className="text-[11px] font-mono font-bold text-foreground">{formatTime(shift.start_time)} - {formatTime(shift.end_time)}</span>
+                            <span className="text-[11px] font-mono font-bold text-foreground">{formatTime(shift.start_time)} - {formatWindowEnd(formatTime(shift.end_time))}</span>
                         </div>
                         <div className="flex flex-col items-end gap-1">
                             {totalHours && <Badge variant="secondary" className="text-[11px]">{totalHours}h net</Badge>}

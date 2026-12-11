@@ -6,6 +6,7 @@ import { text } from '@/modules/core/ui/typography';
 import { formatClockTime, todayISO } from '@/modules/core/lib/date.utils';
 import { shiftsQueries, type CancelledShiftNotice } from '@/modules/rosters/api/shifts.queries';
 import { shiftKeys } from '@/modules/rosters/api/queryKeys';
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 type Props = { employeeId: string };
 
@@ -41,7 +42,7 @@ export function CancelledShiftsNotice({ employeeId }: Props) {
 }
 
 function CancelledRow({ shift }: { shift: CancelledShiftNotice }) {
-  const when = `${format(parseISO(shift.shiftDate), 'EEE d MMM')}, ${formatClockTime(shift.startTime) ?? shift.startTime.slice(0, 5)}–${formatClockTime(shift.endTime) ?? shift.endTime.slice(0, 5)}`;
+  const when = `${format(parseISO(shift.shiftDate), 'EEE d MMM')}, ${formatClockTime(shift.startTime) ?? shift.startTime.slice(0, 5)}–${formatWindowEnd(formatClockTime(shift.endTime) ?? shift.endTime.slice(0, 5))}`;
   return (
     <li className={text.body}>
       <span className="line-through decoration-red-500/60">{when}</span>

@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useState, useEffect, useMemo, useRef, useCallback, startTransition } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { isPastInTimezone, hasStartedInTimezone, parseZonedDateTime } from '@/modules/core/lib/date.utils';
@@ -1652,8 +1653,8 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   };
 
   const getShiftStatus = (shift: Shift): ShiftDisplay['status'] => {
-    if (shift.is_published) return 'Published';
-    if (shift.is_draft) return 'Draft';
+    if (shift.lifecycle_status === 'Published') return 'Published';
+    if (shift.lifecycle_status === 'Draft') return 'Draft';
     if (shift.assigned_employee_id) return 'Assigned';
     return 'Open';
   };
@@ -1972,7 +1973,7 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
         onCancel={() => setShiftToCancel({
           id: shift.rawShift.id,
           version: shift.rawShift.version,
-          label: `${shift.role} · ${shift.rawShift.shift_date} ${shift.startTime}–${shift.endTime}`,
+          label: `${shift.role} · ${shift.rawShift.shift_date} ${shift.startTime}–${formatWindowEnd(shift.endTime)}`,
         })}
       />
     );

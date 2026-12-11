@@ -3,6 +3,7 @@
 
 import type { TargetEmploymentType } from '@/modules/core/model/employment.types';
 import { parseScheduledBreaks } from '@/modules/rosters/domain/break-items';
+import { formatWindowStart } from '@/modules/core/lib/time-window';
 
 /* ============================================================
    BASE TYPES
@@ -450,14 +451,7 @@ export { sanitizeString, sanitizeTemplateName } from '../utils/template-sanitize
 
 export function formatTimeDisplay(time: string): string {
   if (!time) return '--:--';
-  if (time.includes('AM') || time.includes('PM')) return time;
-
-  const [hours, minutes] = time.split(':').map(Number);
-  if (isNaN(hours) || isNaN(minutes)) return time;
-
-  const period = hours >= 12 ? 'PM' : 'AM';
-  const displayHours = hours % 12 || 12;
-  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+  return formatWindowStart(time);
 }
 
 export function calculateNetHours(

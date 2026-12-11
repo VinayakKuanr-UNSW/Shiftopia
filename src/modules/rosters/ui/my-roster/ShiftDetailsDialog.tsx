@@ -38,6 +38,7 @@ import {
     applyMinEngagementFloor,
     isShiftFinished as isShiftFinishedForBillable,
 } from '@/modules/timesheets/domain/billable-time';
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 // Sydney-tz-safe "h:mm a" formatter for the raw actual-clock / resolved-billable
 // wall-clock values ('HH:MM' or ISO) — mirrors the Timesheets card's own
@@ -302,7 +303,7 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
               role={shift.roles?.name || 'Shift'}
               shiftDate={format(shiftDate, 'EEE, MMM d, yyyy')}
               startTime={formatWallClock(shift.start_time) ?? shift.start_time?.slice(0, 5) ?? '--:--'}
-              endTime={formatWallClock(shift.end_time) ?? shift.end_time?.slice(0, 5) ?? '--:--'}
+              endTime={formatWindowEnd(formatWallClock(shift.end_time) ?? shift.end_time?.slice(0, 5)) ?? '--:--'}
               // The BILLABLE (post-floor) net, which is what this prop means —
               // it feeds the Payroll section. This passed the SCHEDULED net, so
               // a shift topped up to the EBA minimum read one net here and a

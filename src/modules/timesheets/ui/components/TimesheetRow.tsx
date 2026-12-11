@@ -2,6 +2,7 @@
    TimesheetRow.tsx - Migrated to new module
 ------------------------------------------------------------------- */
 
+import { formatWindowEnd, formatWindowStart } from '@/modules/core/lib/time-window';
 import { tableTokens } from '@/modules/core/ui/primitives/table';
 import React, { useState, useMemo } from "react";
 import {
@@ -511,8 +512,8 @@ export const TimesheetRow: React.FC<TimesheetRowProps> = ({
                 </td>
 
                 {/* Scheduled — always first to match header order */}
-                <td className={cellClass}>{entry.scheduledStart}</td>
-                <td className={`${cellClass} border-r border-border/30`}>{entry.scheduledEnd}</td>
+                <td className={cellClass}>{formatWindowStart(entry.scheduledStart)}</td>
+                <td className={`${cellClass} border-r border-border/30`}>{formatWindowEnd(entry.scheduledEnd)}</td>
 
                 {/* Clock (Actual) */}
                 <td className={cellClass}>
