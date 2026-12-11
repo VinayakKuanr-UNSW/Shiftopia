@@ -503,7 +503,7 @@ export async function getLeaveGrossPayInputs(bounds: LeaveFetchBounds, rateCardC
   const { data: leaves, error } = await (supabase as any)
     .from('leave_requests')
     .select('id, employee_id, leave_type, start_date, end_date, status, election_mode, requested_hours')
-    .lte('start_date', `${bounds.periodEnd}T23:59:59`)
+    .lte('start_date', bounds.periodEnd)
     .gte('end_date', bounds.periodStart);
   if (error) {
     console.error('[leaveGrossPay] leave_requests query error:', error);

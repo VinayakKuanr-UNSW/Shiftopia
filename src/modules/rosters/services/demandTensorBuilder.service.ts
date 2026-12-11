@@ -15,9 +15,9 @@
  */
 
 import { supabase } from '@/platform/supabase/client';
-import { fromZonedTime } from 'date-fns-tz';
 import type { Shift } from '../domain/shift.entity';
 import { venueZone } from '@/modules/core/lib/venue';
+import { venueDayBounds } from '@/modules/core/lib/date.utils';
 import {
   DemandSlot,
   DemandTensor,
@@ -209,15 +209,16 @@ async function fetchBaselineShifts(
 }
 
 async function fetchEventsForDate(date: string, timezone: string = venueZone()): Promise<VenueopsEventRow[]> {
-  const dayStart = fromZonedTime(`${date}T00:00:00`, timezone).toISOString();
-  const dayEnd   = fromZonedTime(`${date}T23:59:59.999`, timezone).toISOString();
+  // Half-open venue day: an event overlaps it iff it starts before the next
+  // midnight and ends after this one.
+  const { start, endExclusive } = venueDayBounds(date, timezone);
   const { data, error } = await supabase
     .from('venueops_events')
     .select(
       'event_id, name, start_date_time, end_date_time, estimated_total_attendance, event_type_name, venue_names, service_type, alcohol, bump_in_min, bump_out_min, layout_complexity',
     )
-    .lte('start_date_time', dayEnd)
-    .gte('end_date_time', dayStart)
+    .lt('start_date_time', endExclusive)
+    .gt('end_date_time', start)
     .eq('is_canceled', false);
   if (error) {
     log.error(
@@ -479,7 +480,7 @@ export async function buildScopeDemand(
     predictionRoleCount: knownRoles.length,
   });
 
-  const events = await fetchEventsForDate(params.date);
+  const events = await fetchEventsForDate(params.date, venueZone(params.organizationId));
 
   // ── Rule-engine path (L3 → L7) ────────────────────────────────────────
   // Runs when engineMode is 'rules_shadow' or 'rules_primary'.

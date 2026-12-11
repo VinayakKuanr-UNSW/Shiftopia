@@ -113,7 +113,7 @@ export async function fetchV8EmployeeContext(
             .select('start_date, end_date, status')
             .eq('employee_id', employeeId)
             .eq('status', 'approved')
-            .lte('start_date', `${leaveTo}T23:59:59`)
+            .lte('start_date', leaveTo)
             .gte('end_date', leaveFrom),
     ]);
 

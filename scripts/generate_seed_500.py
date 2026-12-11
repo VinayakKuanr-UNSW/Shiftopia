@@ -366,16 +366,19 @@ def get_licenses_for_user(u):
 
     return u_lics
 
-# Availability rules patterns for Casual / PT
+# Availability rules patterns for Casual / PT.
+# A window is half-open [start, end); an END of 00:00 is the midnight that
+# closes the day (00:00-00:00 = all day). Never 23:59:59 -- that leaves the last
+# second uncovered and fails a shift ending at 00:00.
 avail_patterns = [
     # 1: Open 7-days
-    ('00:00:00', '23:59:59', [1, 2, 3, 4, 5, 6, 7]),
+    ('00:00:00', '00:00:00', [1, 2, 3, 4, 5, 6, 7]),
     # 2: Weekday standard
     ('07:00:00', '19:00:00', [1, 2, 3, 4, 5]),
     # 3: Weekend special
-    ('08:00:00', '23:59:59', [6, 7]),
+    ('08:00:00', '00:00:00', [6, 7]),
     # 4: Evening / Night shifts
-    ('16:00:00', '23:59:59', [3, 4, 5, 6]),
+    ('16:00:00', '00:00:00', [3, 4, 5, 6]),
     # 5: Morning shifts
     ('06:00:00', '15:00:00', [1, 2, 3, 4, 5]),
 ]

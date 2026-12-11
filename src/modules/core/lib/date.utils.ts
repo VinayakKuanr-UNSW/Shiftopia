@@ -65,6 +65,40 @@ export const parseZonedDateTime = (dateStr: string, timeStr: string, timezone: s
     return toDate(dateTimeStr, { timeZone: timezone });
 };
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** One venue day as UTC ISO instants: `start` inclusive, `endExclusive` exclusive. */
+export interface VenueDayBounds {
+    start: string;
+    endExclusive: string;
+}
+
+/**
+ * THE definition of a day: the half-open interval [local midnight, next local
+ * midnight) in the venue's zone. Query a timestamptz with
+ * `.gte(col, start).lt(col, endExclusive)` — never a closed `T23:59:59` end,
+ * which drops the day's last instants and ignores DST (a changeover day is 23
+ * or 25 hours, and this returns exactly that). Date columns (and leave_requests,
+ * whose dates are stored as UTC midnight) are compared as plain `YYYY-MM-DD`.
+ *
+ * The zone is required: pass the venue the rows belong to (`venueZone(orgId)`,
+ * `shiftZone(shift)`), not the viewer's.
+ */
+export const venueDayBounds = (date: string, timezone: string): VenueDayBounds => {
+    const utcMidnight = Date.parse(`${date}T00:00:00Z`);
+    // Round-trip check: JS silently rolls 2026-02-30 over to 03-02.
+    if (!ISO_DATE.test(date) || Number.isNaN(utcMidnight) || new Date(utcMidnight).toISOString().slice(0, 10) !== date) {
+        throw new Error(`venueDayBounds: expected a real YYYY-MM-DD date, got "${date}"`);
+    }
+    // Next CALENDAR date (UTC has no DST, so +24h is exact there), then its local midnight.
+    const nextDate = new Date(utcMidnight + MS_PER_DAY).toISOString().slice(0, 10);
+    return {
+        start: toDate(`${date}T00:00:00`, { timeZone: timezone }).toISOString(),
+        endExclusive: toDate(`${nextDate}T00:00:00`, { timeZone: timezone }).toISOString(),
+    };
+};
+
 /**
  * Formats a Date object into a string using the target timezone.
  * @param date The date to format
