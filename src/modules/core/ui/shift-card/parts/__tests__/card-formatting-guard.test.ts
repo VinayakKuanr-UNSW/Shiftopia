@@ -51,7 +51,7 @@ const read = (file: string) => stripComments(readFileSync(join(ROOT, file), 'utf
 
 describe('shift cards are parts plus layout', () => {
     it.each(CARD_FILES)('%s takes its parts (or a shared card) from core/ui/shift-card', (file) => {
-        expect(read(file)).toMatch(/from '@\/modules\/core\/ui\/shift-card\/(parts|ShiftSummary|ShiftTile|ShiftDetail)'/);
+        expect(read(file)).toMatch(/from '@\/modules\/core\/ui\/shift-card(\/(parts|ShiftSummary|ShiftTile|ShiftDetail))?'/);
     });
 
     it.each(CARD_FILES)('%s formats no time itself', (file) => {

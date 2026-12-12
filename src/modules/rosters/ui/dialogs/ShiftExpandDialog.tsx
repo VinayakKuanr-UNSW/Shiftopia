@@ -18,10 +18,7 @@ import React from 'react';
 import { format, parseISO } from 'date-fns';
 import { AlertTriangle, Layers, X } from 'lucide-react';
 
-import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { shiftTimes, toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
-import { formatMins, timeRangeText } from '@/modules/core/ui/shift-card/parts';
-import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
+import { useShiftCardModel, shiftTimes, toShiftDetailProps, formatMins, timeRangeText, ShiftDetail } from '@/modules/core/ui/shift-card';
 import type { Shift } from '@/modules/rosters/domain/shift.entity';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/modules/core/ui/primitives/dialog';

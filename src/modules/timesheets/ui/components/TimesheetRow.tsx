@@ -49,7 +49,7 @@ import { getShiftDayType } from "@/modules/core/lib/holidays";
 import { useJurisdiction } from "@/modules/core/hooks/useJurisdiction";
 import { resolvePaymentMinEngagementMinutes } from '@/modules/rosters/domain/projections/utils/cost/min-engagement-floor';
 import { fmtToil } from '@/modules/toil/domain/toil-rules';
-import { toppedUpText } from '@/modules/core/ui/shift-card/parts';
+import { toppedUpText } from '@/modules/core/ui/shift-card';
 
 /* Billable-time provenance icons (F16) — explicit iconography, not a bare `*`. */
 type BillableSource = 'manual' | 'snapped' | 'auto' | null | undefined;

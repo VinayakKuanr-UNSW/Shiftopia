@@ -204,8 +204,8 @@ export interface ShiftDotInput {
     lifecycle_status?:  string | null;
     is_cancelled?:      boolean | null;
     /**
-     * Assignment signals — used by ComplianceBadges to suppress the Live Rules
-     * (attendance) row for unassigned shifts, which can never accrue attendance.
+     * Assignment signals: `isShiftAssigned` reads them so the live and payroll
+     * rule badges stay empty for unassigned shifts, which never accrue attendance.
      */
     assignment_status?:    string | null;
     assigned_employee_id?: string | null;

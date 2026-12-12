@@ -18,8 +18,7 @@ import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/modules/core/ui/primitives/select';
 import type { TimesheetRow } from '../../model/timesheet.types';
-import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
-import { fromTimesheetRow, toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
+import { ShiftDetail, fromTimesheetRow, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import { isShiftFinished, isEntryReviewable } from './TimesheetTable.utils';
 import { ARRIVAL_VARIANCE_REASONS, DEPARTURE_VARIANCE_REASONS, VARIANCE_GRACE_MIN } from '../../domain/variance-reasons';
 import { validateBillableEdit, parseHHMM } from '../../domain/billable-edit';

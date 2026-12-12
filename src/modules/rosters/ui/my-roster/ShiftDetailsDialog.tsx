@@ -24,12 +24,10 @@ import { CreateSwapRequestModal } from './CreateSwapRequestModal';
 import { DropShiftDrawer } from './DropShiftDrawer';
 import { AddToCalendar } from './AddToCalendar';
 import { useOnlineStatus } from '@/modules/core/hooks/useOnlineStatus';
-import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import { useAuth } from '@/platform/auth/useAuth';
 import { useClockValue, isShiftPast, type ClockSnapshot } from '@/modules/core/hooks/useClock';
 import { resolveActionLockReason } from '@/modules/rosters/domain/shift-action-lock';
-import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 
 interface ShiftDetailsDialogProps {
   isOpen: boolean;

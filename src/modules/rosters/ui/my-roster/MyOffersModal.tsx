@@ -40,9 +40,7 @@ import {
 import { isShiftLocked } from '@/modules/rosters/domain/shift-locking.utils';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { groupColorClasses, isShiftGroupColor, NEUTRAL_COLOR_CLASSES } from '@/modules/shift-groups/domain/palette';
-import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
-import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import {
     Dialog,
     DialogClose,

@@ -98,7 +98,7 @@ type DragItem = ShiftDragItem;
 // DRAGGABLE SHIFT CARD WRAPPER
 // ============================================================================
 
-interface DraggableShiftCardProps {
+interface DraggableShiftTileProps {
   shift: ShiftDisplay;
   groupId: string;
   subGroupId: string;
@@ -110,7 +110,7 @@ interface DraggableShiftCardProps {
   active?: boolean;
 }
 
-const DraggableShiftCardActive: React.FC<DraggableShiftCardProps> = React.memo(({
+const DraggableShiftCardActive: React.FC<DraggableShiftTileProps> = React.memo(({
   shift,
   groupId,
   subGroupId,
@@ -155,7 +155,7 @@ DraggableShiftCardActive.displayName = 'DraggableShiftCardActive';
 
 // Gate: only register useDrag when `active` (DnD mode on). Otherwise render the
 // card inert in a plain div, so populated grids don't mount a useDrag per card.
-const DraggableShiftCard: React.FC<DraggableShiftCardProps> = ({ active = true, ...props }) => {
+const DraggableShiftTile: React.FC<DraggableShiftTileProps> = ({ active = true, ...props }) => {
   if (!active) {
     return <div>{props.children}</div>;
   }
@@ -216,7 +216,7 @@ const DroppableCellActive: React.FC<DroppableCellProps> = ({
     [date],
   );
 
-  // canDrop reads isDnDModeActive imperatively — see DraggableShiftCard.
+  // canDrop reads isDnDModeActive imperatively — see DraggableShiftTile.
   const [{ isOver, canDrop }, drop] = useDrop(() => ({
     accept: DND_SHIFT_TYPE,
     drop: (item: DragItem) => {
@@ -942,7 +942,7 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                                 style={{ '--i': shiftIdx, animationDelay: `calc(${shiftIdx} * 40ms)` } as React.CSSProperties}
                                 className="animate-[slideUpFade_0.25s_ease_forwards]"
                               >
-                                <DraggableShiftCard
+                                <DraggableShiftTile
                                   active={isDnDModeActive}
                                   shift={shift}
                                   groupId={group.id}
@@ -969,7 +969,7 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                                   ) : (
                                     renderShiftCard(shift, group, subGroup, date)
                                   )}
-                                </DraggableShiftCard>
+                                </DraggableShiftTile>
                               </div>
                               )}
                             />

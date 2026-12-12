@@ -48,12 +48,11 @@ import { swapsApi } from '../../api/swaps.api';
 import { shiftsApi } from '@/modules/rosters';
 import { checkCompliance, type QualificationViolation } from '@/modules/compliance';
 import { getSwapTimer } from '../swap-timing';
-import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
+import { ShiftDetail, fromShift, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import { GROUP_TONE_BOX, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { formatWindowEnd, formatWindowStart } from '@/modules/core/lib/time-window';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
-import { fromShift, toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 
 // =============================================================================
 // TYPES

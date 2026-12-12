@@ -1,7 +1,6 @@
 import React from 'react';
 import type { Shift } from '@/modules/rosters';
-import { ShiftSummary } from '@/modules/core/ui/shift-card/ShiftSummary';
-import { summaryFromShift } from '@/modules/core/ui/shift-card/summary';
+import { ShiftSummary, summaryFromShift } from '@/modules/core/ui/shift-card';
 import { useAuth } from '@/platform/auth/useAuth';
 import { findShiftGroup, resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 

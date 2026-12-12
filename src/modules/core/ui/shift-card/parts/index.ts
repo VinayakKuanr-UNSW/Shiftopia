@@ -14,4 +14,4 @@ export { GroupAccent } from './GroupAccent';
 export { LifecycleBadge } from './LifecycleBadge';
 export { TradeLabel } from './TradeLabel';
 export { EmploymentBadge } from './EmploymentBadge';
-export { ComplianceBadges, RulePill } from './ComplianceBadges';
+export { RulePill } from './RulePill';

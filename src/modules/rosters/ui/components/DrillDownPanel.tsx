@@ -21,9 +21,7 @@ import { shiftZone } from '@/modules/core/lib/venue';
 import { cn } from '@/modules/core/lib/utils';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { Checkbox } from '@/modules/core/ui/primitives/checkbox';
-import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
-import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import { useToast } from '@/modules/core/hooks/use-toast';
 import { Shift } from '@/modules/rosters/domain/shift.entity';
 import {
@@ -41,7 +39,7 @@ import {
  * One shift in the drill-down: the timecard. The panel states the org to
  * sub-group scope once in its header, so the card carries only role and employee.
  */
-const DrillDownShiftCard: React.FC<{
+const DrillDownShiftDetail: React.FC<{
   shift: Shift;
   groupName?: string;
   isPast: boolean;
@@ -682,7 +680,7 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
                   const isSelected = selectedV8ShiftIds.has(shift.id);
                   return (
                     <li key={shift.id} className="min-w-0 animate-in fade-in slide-in-from-bottom-2" style={{ animationDelay: `${idx * 30}ms` }}>
-                      <DrillDownShiftCard
+                      <DrillDownShiftDetail
                         shift={shift}
                         groupName={groupName}
                         isPast={isPast}

@@ -15,8 +15,7 @@ import {
   TooltipTrigger,
 } from '@/modules/core/ui/primitives/tooltip';
 import type { TemplateShift } from '@/modules/templates/model/templates.types';
-import { ShiftSummary } from '@/modules/core/ui/shift-card/ShiftSummary';
-import { summaryFromTemplateShift } from '@/modules/core/ui/shift-card/summary';
+import { ShiftSummary, summaryFromTemplateShift } from '@/modules/core/ui/shift-card';
 
 interface TemplateShiftSummaryProps {
   shift: TemplateShift;

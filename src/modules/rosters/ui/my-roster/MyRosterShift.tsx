@@ -1,7 +1,6 @@
 import React from 'react';
 import { ShiftWithDetails } from '@/modules/rosters';
-import { ShiftTile } from '@/modules/core/ui/shift-card/ShiftTile';
-import { shiftTimes } from '@/modules/core/ui/shift-card/model';
+import { ShiftTile, shiftTimes } from '@/modules/core/ui/shift-card';
 import { findShiftGroup, resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
 /**

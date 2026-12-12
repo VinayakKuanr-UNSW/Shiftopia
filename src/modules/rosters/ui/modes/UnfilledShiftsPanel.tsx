@@ -2,9 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useDrag } from 'react-dnd';
 import { ScrollArea } from '@/modules/core/ui/primitives/scroll-area';
 import { cn } from '@/modules/core/lib/utils';
-import { type ShiftRowLike } from '@/modules/core/ui/shift-card/model';
-import { ShiftSummary } from '@/modules/core/ui/shift-card/ShiftSummary';
-import { summaryFromShift } from '@/modules/core/ui/shift-card/summary';
+import { type ShiftRowLike, ShiftSummary, summaryFromShift } from '@/modules/core/ui/shift-card';
 import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 import {
   Search,

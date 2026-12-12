@@ -2,7 +2,7 @@
  * The roster planner's tile: the shared `ShiftTile` (one row, `fixed`) plus the
  * planner's manager extras: lifecycle badge, assignee, overflow menu, advisory
  * editing presence, lock and drag states. Group, People, Roles and Events modes
- * render it; drag stays in their `Draggable*ShiftCard` wrappers.
+ * render it; drag stays in their `DraggableShiftTile` wrappers.
  *
  * Presence is mounted here, so only the planner subscribes to it: My Roster's
  * tiles render `ShiftTile` without it.
@@ -15,9 +15,7 @@ import { getShiftUIContext, getLockState } from '../../domain/shift-ui';
 import { describeKickoffCancel } from '../../domain/shift-fsm';
 import { EditingPresenceBadge } from './EditingPresenceBadge';
 import { useShiftPresence } from '../presence/ShiftEditingPresenceProvider';
-import { ShiftTile } from '@/modules/core/ui/shift-card/ShiftTile';
-import { shiftTimes } from '@/modules/core/ui/shift-card/model';
-import { LifecycleBadge } from '@/modules/core/ui/shift-card/parts';
+import { ShiftTile, shiftTimes, LifecycleBadge } from '@/modules/core/ui/shift-card';
 import { resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
 interface PlannerShiftTileProps {

@@ -105,14 +105,14 @@ interface PeopleModeGridProps {
    DRAGGABLE SHIFT CARD WRAPPER
    ============================================================ */
 
-interface DraggableShiftCardProps {
+interface DraggableShiftTileProps {
   shift: PeopleModeShift;
   employee: PeopleModeEmployee;
   children: React.ReactNode;
   disabled?: boolean;
 }
 
-const DraggableShiftCardImpl: React.FC<DraggableShiftCardProps> = ({
+const DraggableShiftTileImpl: React.FC<DraggableShiftTileProps> = ({
   shift,
   employee,
   children,
@@ -168,7 +168,7 @@ const DraggableShiftCardImpl: React.FC<DraggableShiftCardProps> = ({
   );
 };
 
-const DraggableShiftCard = React.memo(DraggableShiftCardImpl);
+const DraggableShiftTile = React.memo(DraggableShiftTileImpl);
 
 /* ============================================================
    SHIFT ROW MENU (memoized)
@@ -768,7 +768,7 @@ const EmployeeDateCellImpl: React.FC<EmployeeDateCellProps> = ({
               if (!rawShift) return null;
 
               return (
-                <DraggableShiftCard
+                <DraggableShiftTile
                   key={shift.id}
                   shift={shift}
                   employee={employee}
@@ -793,7 +793,7 @@ const EmployeeDateCellImpl: React.FC<EmployeeDateCellProps> = ({
                     isDnDActive={isDnDModeActive}
                     onClick={() => onClickShift(shift)}
                   />
-                </DraggableShiftCard>
+                </DraggableShiftTile>
               );
             })
           : null}

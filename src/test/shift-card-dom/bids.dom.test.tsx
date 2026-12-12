@@ -1,6 +1,6 @@
 /**
  * DOM dumps: the bidding cards.
- *  - /management/bids: OpenBidsView's ShiftCard, fed by the REAL
+ *  - /management/bids: OpenBidsView's ManagerBidShiftDetail, fed by the REAL
  *    `useManagerBidShifts` mapper (only the fetch is mocked);
  *  - /my-bids: BidOpportunityCard and BidOpportunityDrawer, fed by a COPY of
  *    EmployeeBids.page.tsx's `availableShifts` memo (the page cannot be rendered
@@ -22,7 +22,7 @@ import { resolveBidShiftGroup } from '@/modules/planning/bidding/ui/utils/bid-de
 import type { ShiftData, ShiftOpportunity } from '@/modules/planning/bidding/ui/types';
 import { BidOpportunityCard } from '@/modules/planning/bidding/ui/components/BidOpportunityCard';
 import { BidOpportunityDrawer } from '@/modules/planning/bidding/ui/components/BidOpportunityDrawer';
-import { ShiftCard as ManagerBidCard } from '@/modules/planning/bidding/ui/views/OpenBidsView/ShiftCard';
+import { ManagerBidShiftDetail as ManagerBidCard } from '@/modules/planning/bidding/ui/views/OpenBidsView/ManagerBidShiftDetail';
 import { useManagerBidShifts } from '@/modules/planning/bidding/ui/views/OpenBidsView/useOpenShifts';
 import { calculateTimeRemaining } from '@/modules/planning/bidding/ui/views/OpenBidsView/utils';
 import { CASES, ORG_ID } from './fixtures';
@@ -121,7 +121,7 @@ describe('BidOpportunityDrawer (/my-bids)', () => {
     });
 });
 
-describe('OpenBidsView ShiftCard (/management/bids)', () => {
+describe('OpenBidsView ManagerBidShiftDetail (/management/bids)', () => {
     it.each(each)('%s', async (_key, c) => {
         rows.value = [asBidRow(c.shift)];
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

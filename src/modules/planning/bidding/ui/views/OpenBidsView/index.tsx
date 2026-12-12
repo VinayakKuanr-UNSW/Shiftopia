@@ -45,7 +45,7 @@ import { useManagerBidShifts } from './useOpenShifts';
 import { useShiftBids } from './useShiftBids';
 import { biddingApi } from '@/modules/planning/bidding/api/bidding.api';
 
-import { ShiftCard } from './ShiftCard';
+import { ManagerBidShiftDetail } from './ManagerBidShiftDetail';
 import { useTimeTicker } from './useTimeTicker';
 import { getAvailabilitySlots } from '@/modules/availability/api/availability.api';
 import {
@@ -1436,7 +1436,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
                       {group.items.map((s) => (
-                        <ShiftCard
+                        <ManagerBidShiftDetail
                           key={s.id}
                           shift={s}
                           isSelected={expandedV8ShiftId === s.id}

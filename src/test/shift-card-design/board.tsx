@@ -31,7 +31,7 @@ import type { Shift } from '@/modules/rosters/domain/shift.entity';
 import type { ShiftWithDetails } from '@/modules/rosters';
 import { calculateShiftLayout } from '@/modules/rosters/utils/shift-layout.utils';
 import { HOUR_HEIGHT } from '@/modules/rosters/ui/components/TimeGrid';
-import { fromShift, toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
+import { fromShift, toShiftDetailProps, ShiftDetail } from '@/modules/core/ui/shift-card';
 import { DEFAULT_JURISDICTION } from '@/modules/core/lib/holidays';
 
 import { PlannerShiftTile } from '@/modules/rosters/ui/components/PlannerShiftTile';
@@ -39,7 +39,6 @@ import MyRosterShift from '@/modules/rosters/ui/my-roster/MyRosterShift';
 import { MyRosterShiftSummary } from '@/modules/rosters/ui/my-roster/MyRosterShiftSummary';
 import TemplateShiftSummary from '@/modules/templates/ui/components/TemplateShiftSummary';
 import UnfilledShiftsPanel, { fromUnfilledShift } from '@/modules/rosters/ui/modes/UnfilledShiftsPanel';
-import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { BidOpportunityCard } from '@/modules/planning/bidding/ui/components/BidOpportunityCard';
 import { MySwapCard, SwapListItem } from '@/modules/planning/swapping/ui/components/employee-swaps/EmployeeSwapCards';
 import type { SwapItemContext } from '@/modules/planning/swapping/ui/components/employee-swaps/employee-swaps.shared';

@@ -6,16 +6,14 @@ import {
   Square,
   Users,
 } from 'lucide-react';
-import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
-import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { cn } from '@/modules/core/lib/utils';
 
 import type { ManagerBidShift, OpenShift, TimeRemaining } from './types';
 import { formatTimeRemaining } from './utils';
 
-interface ShiftCardProps {
+interface ManagerBidShiftDetailProps {
   /** `group.items` is `ManagerBidShift[]`; this card only reads `group` and
    *  `location` from the wider `OpenShift`, and both already have `||`
    *  fallbacks. Narrowing the prop instead of forcing a cast keeps the call
@@ -29,7 +27,7 @@ interface ShiftCardProps {
 
 }
 
-export const ShiftCard: React.FC<ShiftCardProps> = ({
+export const ManagerBidShiftDetail: React.FC<ManagerBidShiftDetailProps> = ({
   shift,
   isSelected,
   onClick,

@@ -5,9 +5,7 @@ import { getBiddingClosesAt } from '../utils/bid-participation';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { calculateTimeRemaining, formatTimeRemaining } from '../views/OpenBidsView/utils';
-import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
-import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import type { ShiftOpportunity } from '../types';
 
 const NO_ROW = {};

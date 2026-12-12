@@ -1,6 +1,6 @@
 # Shift Card Consolidation — Phased Plan
 
-**Status:** PROPOSED (2026-12-11) · not started
+**Status:** COMPLETE (2026-12-12): Phases 0–7 done on `feat/shift-card-consolidation`. The card is documented in [docs/modules/shift-card.md](../modules/shift-card.md).
 **Goal:** one shift card the whole app shares. One data model, one set of parts,
 three levels of detail. Today there are eight live designs plus one dead one.
 **DB changes:** none.
@@ -46,6 +46,12 @@ src/modules/<location — decision D6>/shift-card/
   ShiftDetail.tsx   one shift, everything (today's timecard)
   index.tsx         <ShiftCard density="tile" | "summary" | "detail" model={…} />
 ```
+
+> **As built (Phase 7):** the folder is `core/ui/shift-card/`, and `index.ts`
+> exports the three layouts and their mappers instead of one `<ShiftCard density>`
+> switch. Each density takes a different input (plain values for the tile, facts for
+> the summary, the full model for the detail), so a switch would only add
+> indirection. Phase 7's results give the reasons.
 
 Desktop vs mobile is **not** a fourth design. A page picks a density for its
 space (desktop grids use tiles; mobile swaps grids for lists and uses summaries),
@@ -483,6 +489,41 @@ and 1440 px, light and dark. **Work stops here until the picks are made.**
      to scan the folder (it only scans `*Card(s).tsx` filenames, so `ShiftTile`,
      `ShiftSummary` and `ShiftDetail` would otherwise escape it).
 3. Write a module doc for the card, add flag rows, and mark this plan COMPLETE.
+
+
+#### Phase 7 results (2026-12-12)
+
+- **One entry point:** `core/ui/shift-card/index.ts`. All 19 consumers outside
+  the folder import from it; the files behind it are private.
+- **Deviation:** there is no `<ShiftCard density model … />` switch.
+  - The densities take different inputs on purpose: the tile takes plain values
+    so its `memo` can hold across 8,000 planner tiles, the summary takes
+    `facts`, and the detail takes the full model.
+  - A switch component would add a render layer and a union type over three
+    unrelated prop sets, and buy nothing the index does not.
+  - "Every card gets a model" became "every density gets its input from the
+    folder's mappers", which the guard checks.
+- **Guards:** a new `core/ui/shift-card/__tests__/entry-point.guard.test.ts`
+  checks:
+  - imports from the index only;
+  - no `*ShiftCard` / `ShiftPill` component outside the folder;
+  - every `ShiftSummary` built from `summaryFrom*`;
+  - every `ShiftTile` built from `shiftTimes`.
+
+  Its three structural checks fail on the Phase 6 tree (checked in a throwaway
+  worktree). `cardContract.test.ts` now scans the whole folder; `ShiftTile`
+  joined the grid-tile exemption, in place of the deleted `SmartShiftCard`
+  entry.
+- **Renames:**
+  - `OpenBidsView/ShiftCard` → `ManagerBidShiftDetail`
+  - `DrillDownShiftCard` → `DrillDownShiftDetail`
+  - the planner's `DraggableShiftCard*` → `DraggableShiftTile*`
+- **Dead code:** `ComplianceBadges` (the rule-row component) lost its last user
+  when the `default` layout went in Phase 6. It is deleted, and `RulePill` has
+  its own file.
+- **Docs:** a new module doc, [docs/modules/shift-card.md](../modules/shift-card.md).
+  Flag #32 (bids' `'ICC Sydney'` fallback) was stale and is closed: the Phase 1
+  model removed it.
 
 ---
 
