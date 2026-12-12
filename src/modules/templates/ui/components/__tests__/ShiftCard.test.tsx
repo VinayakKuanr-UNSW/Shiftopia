@@ -174,4 +174,24 @@ describe('ShiftCard', () => {
     expect(screen.queryByText('Full-Time')).not.toBeInTheDocument();
     expect(screen.getByText('Employment type not set')).toBeInTheDocument();
   });
+  // Regression: the role, time and employment text spelled their light-mode
+  // colour as a copy of the dark one (`text-slate-100 dark:text-slate-100`), so
+  // on the light theme's near-white row the text was invisible.
+  it('gives the role, time and employment text a readable light-theme colour', () => {
+    const lightShade = (el: HTMLElement | null): number => {
+      for (let node = el; node; node = node.parentElement) {
+        const token = Array.from(node.classList).find((c) => /^text-slate-\d+$/.test(c));
+        if (token) return Number(token.split('-')[2]);
+      }
+      throw new Error('no light-theme text colour on the element or its ancestors');
+    };
+
+    const { container } = render(
+      <ShiftCard shift={mockShift} isReadOnly={false} onEdit={vi.fn()} onDelete={vi.fn()} />
+    );
+
+    expect(lightShade(container.querySelector('[title^="Team Leader"]'))).toBeGreaterThanOrEqual(500);
+    expect(lightShade(screen.getByText('05:30 - 16:30'))).toBeGreaterThanOrEqual(500);
+    expect(lightShade(screen.getByText('Full-Time'))).toBeGreaterThanOrEqual(500);
+  });
 });

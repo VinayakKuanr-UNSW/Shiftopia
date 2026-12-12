@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shift-card design board (dev only)</title>
+    <script>
+      // The board renders the DOM-dump fixtures, whose "now" is Thu 1 Oct 2026
+      // 12:00 Sydney. Shift the clock there before any module reads it, so past,
+      // live and future shifts look as they do in the dumps.
+      (function () {
+        var RealDate = Date;
+        var offset = new RealDate('2026-10-01T02:00:00Z').getTime() - RealDate.now();
+        function FakeDate() {
+          var args = Array.prototype.slice.call(arguments);
+          if (!(this instanceof FakeDate)) return new RealDate(RealDate.now() + offset).toString();
+          return args.length === 0 ? new RealDate(RealDate.now() + offset) : new (Function.prototype.bind.apply(RealDate, [null].concat(args)))();
+        }
+        FakeDate.prototype = RealDate.prototype;
+        FakeDate.now = function () { return RealDate.now() + offset; };
+        FakeDate.parse = RealDate.parse;
+        FakeDate.UTC = RealDate.UTC;
+        window.Date = FakeDate;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/test/shift-card-design/board.tsx"></script>
+  </body>
+</html>

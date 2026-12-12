@@ -95,7 +95,7 @@ screenshots at desktop and mobile widths for each.
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | **Tile look:** `ShiftPill` (My Roster) or the planner's compact tile? | Decide from screenshots. Either way the planner keeps its manager extras as opt-ins. |
+| D1 | **Tile look:** `ShiftPill` (My Roster) or the planner's compact tile? | Decide from screenshots. Either way the planner keeps its manager extras as opt-ins. **Picked: `ShiftPill`** (Phase 3). |
 | D2 | **Summary look** | `MobileShiftCard`: it already carries the most fields, and the templates card is nearly identical. |
 | D3 | **Detail look** | Unchanged (today's timecard). |
 | D4 | **/my-bids card view:** Detail or Summary? | Detail (bids are decided on pay and compliance). |
@@ -307,6 +307,31 @@ shift. That is a choice for the Phase 3 design gate, not a bug.
 Screenshots of the candidates for D1–D5 in every context from §2, at 375, 768
 and 1440 px, light and dark. **Work stops here until the picks are made.**
 
+#### Phase 3 results (2026-12-12): picks made
+
+- **The board:** `shift-card-board.html` (repo root, served by the dev server,
+  not a build input) renders the real cards over the DOM-dump fixtures inside
+  frames sized like each surface, with the clock frozen at the fixtures' "now".
+  `?theme=light|dark`, `?section=d1`. `node src/test/shift-card-design/shoot.mjs <dir>`
+  screenshots every section at 375/768/1440, light and dark. Phases 4–6 re-run it
+  to compare against these picks.
+- **Picks (product owner, all as recommended):**
+  - **D1 Tile = `ShiftPill`'s look.** On My Roster's week grid the planner's
+    compact row is a short strip that hides the shift's length; the pill fills
+    its slot and shows time, role and group, and in the planner row it shows
+    time and role instead of a truncated sub-group. Manager extras stay opt-in.
+  - **D2 Summary = `MobileShiftCard`.**
+  - **D3 Detail = unchanged** (today's timecard).
+  - **D4 /my-bids = Detail.**
+  - **D5 = Detail**, like its three siblings.
+  - **#69: Net stays worked time; the badge states the paid amount** (e.g.
+    "Topped up to 3h" instead of "Topped Up to Min"). Net means worked time on
+    every card, so My Roster's mobile-month card keeps its scheduled Net. Done
+    in Phase 6 (it lives in `PayFloorBadges`).
+- **Still open:** #71 (DST-day hours: wall clock or worked) is a pay decision.
+- **Found on the way:** the templates row was unreadable on the light theme
+  (flag #83, fixed).
+
 ### Phase 4 — Summary: 5 → 1 (M)
 
 1. Build `ShiftSummary.tsx` on parts, in the D2 look. It has slots for:
@@ -356,6 +381,8 @@ and 1440 px, light and dark. **Work stops here until the picks are made.**
    `ShiftCard`, `TimesheetMobileCard`, `AttendanceCard`.
 4. Migrate the ~15 timecard callers (mechanical, since Phase 1 already gave
    them models).
+5. #69 (Phase 3 pick): `PayFloorBadges` states the paid amount ("Topped up
+   to 3h"); Net stays worked time.
 
 **Exit:** `SharedShiftCard.tsx` is deleted; dumps match the Phase 3 sign-off.
 

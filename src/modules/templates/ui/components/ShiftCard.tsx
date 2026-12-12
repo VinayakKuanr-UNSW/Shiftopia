@@ -69,7 +69,7 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
         <RoleHeading
           role={roleLabel}
           joinScope
-          className="font-medium text-slate-100 dark:text-slate-100 truncate text-[11px] sm:text-[13px]"
+          className="font-medium text-slate-900 dark:text-slate-100 truncate text-[11px] sm:text-[13px]"
           title={roleTitle}
         />
         {remunerationLabel && (
@@ -84,7 +84,7 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
 
       {/* 2. Timings */}
       <div
-        className="flex items-center gap-1.5 shrink-0 font-medium text-slate-300 dark:text-slate-300 text-[11px] sm:text-[13px] tabular-nums"
+        className="flex items-center gap-1.5 shrink-0 font-medium text-slate-600 dark:text-slate-300 text-[11px] sm:text-[13px] tabular-nums"
         title={`${timeRangeText(times.start, times.end)} (${formatHours(netMinutes)} net)`}
       >
         <span>
@@ -110,7 +110,7 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
         <EmploymentBadge
           type={shift.targetEmploymentType}
           requiresFlexible={shift.targetRequiresFlexible}
-          className="text-slate-300 dark:text-slate-300 truncate font-medium text-[11px] sm:text-[13px]"
+          className="text-slate-600 dark:text-slate-300 truncate font-medium text-[11px] sm:text-[13px]"
           missing={
             <span className="text-amber-400 font-medium text-[11px] sm:text-[13px] truncate">
               Employment type not set
