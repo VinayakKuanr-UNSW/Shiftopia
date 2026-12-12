@@ -1,9 +1,11 @@
-import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useState, useMemo } from 'react';
 import { useDrag } from 'react-dnd';
 import { ScrollArea } from '@/modules/core/ui/primitives/scroll-area';
-import { format } from 'date-fns';
 import { cn } from '@/modules/core/lib/utils';
+import { formatCalendarDate } from '@/modules/core/lib/date.utils';
+import { shiftTimes, type ShiftRowLike } from '@/modules/core/ui/shift-card/model';
+import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 import {
   Search,
   Users,
@@ -28,11 +30,31 @@ export interface UnfilledShift {
   role: string;
   department?: string;
   date: string;   // yyyy-MM-dd
-  start: string;  // HH:MM
-  end: string;    // HH:MM
+  /** The row's raw start/end: drag-and-drop hands these on, so they stay unformatted. */
+  start: string;
+  end: string;
   // DnD-required fields (populated by RostersPlannerPage)
   isDraft?: boolean;
   isPublished?: boolean;
+  /** The source shift row: the card's times and Settings group colour come from it. */
+  row?: ShiftRowLike;
+}
+
+/** A shift row as the unfilled list holds it. */
+export function fromUnfilledShift(s: ShiftRowLike): UnfilledShift {
+  return {
+    id: s.id,
+    title: s.sub_group_name || 'Shift',
+    role: s.roles?.name || 'Shift',
+    department: s.departments?.name || undefined,
+    date: s.shift_date,
+    start: s.start_time,
+    end: s.end_time,
+    // DnD fields: used by DroppableDateCell to validate before calling onAssign
+    isDraft: s.lifecycle_status === 'Draft',
+    isPublished: s.lifecycle_status === 'Published',
+    row: s,
+  };
 }
 
 interface UnfilledShiftsPanelProps {
@@ -127,19 +149,14 @@ const StaffCard: React.FC<{ member: ContractedStaffMember }> = ({ member }) => {
 
 /* ── Shift Card (People / other modes) ──────────────────────────────────────── */
 
-const DEPT_COLORS: Record<string, string> = {
-  Convention: 'bg-blue-500',
-  Exhibition: 'bg-emerald-500',
-  Theatre: 'bg-rose-500',
-};
-
 const ShiftCard: React.FC<{ shift: UnfilledShift; onClick: () => void }> = ({ shift, onClick }) => {
-  const dateObj = new Date(`${shift.date}T00:00:00`);
-  const barColor = DEPT_COLORS[shift.department ?? ''] ?? 'bg-amber-400';
-
-  const [sh, sm] = shift.start.split(':').map(Number);
-  const [eh, em] = shift.end.split(':').map(Number);
-  const hrs = ((eh * 60 + em) - (sh * 60 + sm)) / 60;
+  // The bar takes the shift's group colour from Settings. It used to key a
+  // hard-coded map on old department names, so every bar fell through to amber.
+  const group = useShiftGroupOf(shift.row ?? null);
+  // Shared times: a shift ending at midnight or running overnight used to get
+  // no hours (end minus start was zero or negative).
+  const times = shiftTimes(shift.row ?? { start_time: shift.start, end_time: shift.end });
+  const hrs = times.lengthMinutes / 60;
   const hoursLabel = hrs > 0 ? `${hrs % 1 === 0 ? hrs : hrs.toFixed(1)}h` : '';
 
   const isDnDModeActive = useRosterStore(s => s.isDnDModeActive);
@@ -162,13 +179,14 @@ const ShiftCard: React.FC<{ shift: UnfilledShift; onClick: () => void }> = ({ sh
       tabIndex={0}
       onClick={onClick}
       onKeyDown={(e) => e.key === 'Enter' && onClick()}
+      style={groupToneStyle(group?.color)}
       className={cn(
         'flex items-stretch rounded-xl border border-slate-200 dark:border-white/[0.06] bg-white dark:bg-white/[0.03] hover:bg-slate-50 dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all cursor-grab overflow-hidden',
         isDragging && 'opacity-50 cursor-grabbing',
       )}
     >
       {/* Left colour bar */}
-      <div className={cn('w-1.5 flex-shrink-0', barColor)} />
+      <div className={cn('w-1.5 flex-shrink-0', GROUP_TONE.dot)} />
 
       <div className="flex-1 p-2.5 min-w-0">
         {/* Role */}
@@ -185,7 +203,7 @@ const ShiftCard: React.FC<{ shift: UnfilledShift; onClick: () => void }> = ({ sh
         <div className="flex items-center gap-1.5 mt-1.5">
           <Clock className="h-3 w-3 text-slate-400 dark:text-white/30 flex-shrink-0" />
           <span className="text-[11px] text-slate-500 dark:text-white/60">
-            {shift.start} – {formatWindowEnd(shift.end)}
+            {times.start} – {times.endLabel}
             {hoursLabel && (
               <span className="ml-1.5 text-slate-400 dark:text-white/40">{hoursLabel}</span>
             )}
@@ -193,7 +211,7 @@ const ShiftCard: React.FC<{ shift: UnfilledShift; onClick: () => void }> = ({ sh
         </div>
         {/* Date */}
         <div className="text-[11px] text-slate-400 dark:text-white/40 mt-1">
-          {format(dateObj, 'EEE, MMM d')}
+          {formatCalendarDate(shift.date, 'EEE, MMM d', '')}
         </div>
       </div>
     </div>

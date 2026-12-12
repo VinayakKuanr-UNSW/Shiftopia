@@ -22,6 +22,7 @@ import { RosterHorizontalFilterBar } from '@/modules/rosters/ui/components/Roste
 import type { PeopleModeShift } from '@/modules/rosters/ui/modes/people-mode.types';
 import UnfilledShiftsPanel, {
   UnfilledShift,
+  fromUnfilledShift,
 } from '@/modules/rosters/ui/modes/UnfilledShiftsPanel';
 import { GroupModeView } from '@/modules/rosters/ui/modes/GroupModeView';
 import { EventsModeView } from '@/modules/rosters/ui/modes/EventsModeView';
@@ -423,18 +424,7 @@ const NewRostersPage: React.FC = () => {
   const unfilledShifts: UnfilledShift[] = useMemo(() => {
     return shifts
       .filter((s: Shift) => !s.assigned_employee_id && !s.is_cancelled && s.lifecycle_status === 'Draft')
-      .map((s: Shift) => ({
-        id: s.id,
-        title: s.sub_group_name || 'Shift',
-        role: (s as any).roles?.name || 'Unknown Role',
-        department: (s as any).departments?.name || 'Unknown Dept',
-        date: s.shift_date,
-        start: s.start_time,
-        end: s.end_time,
-        // DnD fields — used by DroppableDateCell to validate before calling onAssign
-        isDraft: s.lifecycle_status === 'Draft',
-        isPublished: s.lifecycle_status === 'Published',
-      }));
+      .map((s: Shift) => fromUnfilledShift(s));
   }, [shifts]);
 
   // refreshKey REMOVED - Using React Query invalidation instead

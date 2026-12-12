@@ -3,7 +3,6 @@
 
 import type { TargetEmploymentType } from '@/modules/core/model/employment.types';
 import { parseScheduledBreaks } from '@/modules/rosters/domain/break-items';
-import { formatWindowStart } from '@/modules/core/lib/time-window';
 
 /* ============================================================
    BASE TYPES
@@ -446,39 +445,6 @@ export function validateShift(shift: Partial<TemplateShift>): ValidationResult {
 // NOTE: sanitizeString and sanitizeTemplateName have been moved to utils/template-sanitizer.ts
 // Re-export for backward compatibility
 export { sanitizeString, sanitizeTemplateName } from '../utils/template-sanitizer';
-
-
-
-export function formatTimeDisplay(time: string): string {
-  if (!time) return '--:--';
-  return formatWindowStart(time);
-}
-
-export function calculateNetHours(
-  startTime: string,
-  endTime: string,
-  unpaidBreakMinutes: number = 0
-): number {
-  const [startH, startM] = startTime.split(':').map(Number);
-  const [endH, endM] = endTime.split(':').map(Number);
-
-  if (isNaN(startH) || isNaN(startM) || isNaN(endH) || isNaN(endM)) {
-    return 0;
-  }
-
-  const startMins = startH * 60 + startM;
-  let endMins = endH * 60 + endM;
-
-  if (endMins <= startMins) {
-    endMins += 24 * 60;
-  }
-
-  const totalMins = endMins - startMins;
-  const netMins = totalMins - (unpaidBreakMinutes || 0);
-
-  return Math.round((netMins / 60) * 100) / 100;
-}
-
 
 export function deepClone<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj));

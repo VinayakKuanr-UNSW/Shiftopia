@@ -52,6 +52,8 @@ import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCar
 import { GROUP_TONE_BOX, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { formatWindowEnd, formatWindowStart } from '@/modules/core/lib/time-window';
+import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
+import { fromShift, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
 
 // =============================================================================
 // TYPES
@@ -99,6 +101,8 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
     const { user } = useAuth();
     const now = useMinuteTick();
     const groupIndex = useShiftGroupIndex();
+    // The viewer's own shifts, listed in a `.map`: one jurisdiction for the list, not a hook per row.
+    const jurisdiction = useJurisdiction();
     // The colour of a shift's group as CSS variables (neutral when unknown).
     const toneOf = (s: any) => groupToneStyle(findShiftGroup(s, groupIndex)?.color);
 
@@ -361,18 +365,7 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                             <SharedShiftCard
                                                 variant="timecard"
                                                 identityGrid
-                                                organization={s.organization_name || ''}
-                                                department={s.departments?.name || ''}
-                                                subDepartment={s.sub_departments?.name || ''}
-                                                role={s.roles?.name || 'Shift'}
-                                                shiftDate={format(parse(s.shift_date, 'yyyy-MM-dd', new Date()), 'EEE, MMM d')}
-                                                startTime={formatWindowStart(s.start_time)}
-                                                endTime={formatWindowEnd(s.end_time)}
-                                                netLength={calcNetMinutes(s)}
-                                                paidBreak={0}
-                                                unpaidBreak={s.unpaid_break_minutes || 0}
-                                                groupRef={s}
-                                                shiftData={s}
+                                                {...toSharedShiftCardProps(fromShift(s, { jurisdiction }), { dateFormat: 'EEE, MMM d' })}
                                                 onClick={isUnavailable ? undefined : () => setSelectedV8ShiftId(shift.id)}
                                                 className={cn(
                                                     isUnavailable && 'opacity-30 grayscale cursor-not-allowed pointer-events-none',

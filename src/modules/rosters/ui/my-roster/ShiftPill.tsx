@@ -1,4 +1,4 @@
-import { formatWindowEnd } from '@/modules/core/lib/time-window';
+import { shiftTimes } from '@/modules/core/ui/shift-card/model';
 import React from 'react';
 import { cn } from '@/modules/core/lib/utils';
 import { Shift } from '@/modules/rosters';
@@ -39,15 +39,14 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
     time: GROUP_TONE.text,
   };
 
-  // Optional chaining is defence in depth, not decoration. `start_time` and
-  // `end_time` are NOT NULL in the database, so a normal fetch cannot produce a
-  // null here — but this object is also built from optimistic cache writes and
-  // realtime payloads, and the nearest error boundary is at the ROUTE. An
-  // unguarded `.slice` on one bad chip therefore unmounts the entire roster
-  // rather than degrading that one card.
+  // `start_time` and `end_time` are NOT NULL in the database, but this object is
+  // also built from optimistic cache writes and realtime payloads, and the
+  // nearest error boundary is at the ROUTE. `shiftTimes` reads a missing time as
+  // null, so one bad chip shows `--:--` instead of unmounting the roster.
   const tradeLabel = tradeChipLabel(shift.trading_status);
-  const startTime = shift.start_time?.slice(0, 5) ?? '--:--';
-  const endTime = shift.end_time?.slice(0, 5) ?? '--:--';
+  const times = shiftTimes(shift);
+  const startTime = times.start ?? '--:--';
+  const endTime = times.endLabel ?? '--:--';
 
   // Check if we are in a tall container (Day/Week view) or short (Month view)
   // Day/Week views pass a style object with a numeric or string height.
@@ -79,7 +78,7 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
         <div className="flex flex-col h-full min-w-0 w-full">
           <div className="flex items-center justify-between gap-1 mb-1">
             <span className={cn("text-[11px] font-bold font-mono tabular-nums shrink-0", theme.time)}>
-              {startTime} - {formatWindowEnd(endTime)}
+              {startTime} - {endTime}
             </span>
             {tradeLabel && (
               <ArrowLeftRight className={cn("h-3 w-3 shrink-0", theme.text)} aria-label={tradeLabel} role="img" />

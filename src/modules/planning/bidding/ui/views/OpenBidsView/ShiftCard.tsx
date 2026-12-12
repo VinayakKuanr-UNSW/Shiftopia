@@ -7,6 +7,8 @@ import {
   Users,
 } from 'lucide-react';
 import { SharedShiftCard } from '../../../../ui/components/SharedShiftCard';
+import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
+import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { cn } from '@/modules/core/lib/utils';
 
@@ -36,17 +38,11 @@ export const ShiftCard: React.FC<ShiftCardProps> = ({
   isBulkSelected = false,
 
 }) => {
-  // Net duration
-  const [sh, sm] = shift.startTime.split(':').map(Number);
-  const [eh, em] = shift.endTime.split(':').map(Number);
-  let durationMins = (eh * 60 + em) - (sh * 60 + sm);
-  if (durationMins < 0) durationMins += 24 * 60;
-  const netMins = durationMins - shift.unpaidBreak;
-
-
   const bidsCount = shift.bidCount ?? (shift as any).bidsCount ?? 0;
   const assignedName = shift.assignedEmployeeName || (shift as any).assigned_employee_name || (shift as any).employeeName;
   const isAssigned = !!(shift.assignedEmployeeId || assignedName);
+  // `useManagerBidShifts` spreads the shift row into `shift`, so it reads as a row.
+  const model = useShiftCardModel(shift, { employeeName: assignedName });
 
   const footerActions = (
     <div className="flex flex-col gap-2 mt-2 w-full">
@@ -79,24 +75,11 @@ export const ShiftCard: React.FC<ShiftCardProps> = ({
         hideActualClocking={true}
         hidePayrollSection={true}
         defaultExpandedSections={{ scheduled: true }}
-        groupRef={shift.groupId || shift.groupType || shift.group}
         identityGrid
-        organization={shift.organization || shift.location || 'ICC Sydney'}
-        department={shift.department}
-        subDepartment={shift.subDepartment}
-        role={shift.role}
-        employeeName={assignedName}
-        shiftDate={shift.date}
-        startTime={shift.startTime}
-        endTime={shift.endTime}
-        netLength={netMins}
-        paidBreak={shift.paidBreak}
-        unpaidBreak={shift.unpaidBreak}
+        {...toSharedShiftCardProps(model)}
         timerText={timeRemaining.isExpired ? 'Bidding Closed' : `Closes in ${formatTimeRemaining(timeRemaining)}`}
         isExpired={timeRemaining.isExpired}
-        lifecycleStatus={shift.lifecycleStatus || 'Published'}
         footerActions={footerActions}
-        shiftData={shift}
 
         topContent={
             isBulkMode ? (

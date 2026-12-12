@@ -47,6 +47,7 @@
 <span class="text-[15px] font-semibold text-foreground">Scheduled</span>
 </div>
 <div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(100, 116, 139, 0.145); color: rgb(100, 116, 139); border-color: rgba(100, 116, 139, 0.314);">Closed</span>
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down w-4 h-4 text-muted-foreground" aria-hidden="true">
 <path d="m6 9 6 6 6-6">
 </path>
@@ -65,7 +66,10 @@
 <span class="text-[15px] font-semibold text-foreground">Actual</span>
 </div>
 <div class="flex items-center gap-2">
-<span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pending</span>
+<div class="flex items-center gap-1">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(34, 197, 94, 0.145); color: rgb(34, 197, 94); border-color: rgba(34, 197, 94, 0.314);">On Time In</span>
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(34, 197, 94, 0.145); color: rgb(34, 197, 94); border-color: rgba(34, 197, 94, 0.314);">On Time Out</span>
+</div>
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down w-4 h-4 text-muted-foreground" aria-hidden="true">
 <path d="m6 9 6 6 6-6">
 </path>
@@ -73,9 +77,9 @@
 </div>
 </button>
 <div id=":id0:-actual" role="region" class="p-4 pt-3 space-y-1.5 border-t border-border/40">
-<div class="text-[13px] font-bold text-foreground/90">Timings: --:-- – --:--</div>
-<div class="text-[11px] font-mono font-bold text-muted-foreground">Breaks: --</div>
-<div class="text-[13px] font-mono font-semibold text-muted-foreground/40">Gross: -- · Net: --</div>
+<div class="text-[13px] font-bold text-foreground/90">Timings: 10:05 – 12:00</div>
+<div class="text-[11px] font-mono font-bold text-muted-foreground">Breaks: Paid 0m · Unpaid 0m</div>
+<div class="text-[13px] font-mono font-semibold text-emerald-600 dark:text-emerald-400">Gross: 1h 55m · Net: 1h 55m</div>
 </div>
 </div>
 <div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
@@ -84,7 +88,10 @@
 <span class="text-[15px] font-semibold text-foreground">Payroll</span>
 </div>
 <div class="flex items-center gap-2">
-<span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pending</span>
+<div class="flex items-center gap-1">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border" style="background-color: rgba(34, 197, 94, 0.082); color: rgb(34, 197, 94); border-color: rgba(34, 197, 94, 0.19);">On Time In</span>
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border" style="background-color: rgba(34, 197, 94, 0.082); color: rgb(34, 197, 94); border-color: rgba(34, 197, 94, 0.19);">On Time Out</span>
+</div>
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down w-4 h-4 text-muted-foreground" aria-hidden="true">
 <path d="m6 9 6 6 6-6">
 </path>
@@ -92,9 +99,26 @@
 </div>
 </button>
 <div id=":id0:-payroll" role="region" class="p-4 pt-3 space-y-1.5 border-t border-border/40">
-<div class="text-[13px] font-bold text-foreground/90 flex items-center">Timings:&nbsp;10:00<span class="mx-1">–</span>12:00</div>
+<div class="text-[13px] font-bold text-foreground/90 flex items-center">Timings:&nbsp;10:00<span class="cursor-help inline-flex items-center" data-state="closed">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock inline-block h-3.5 w-3.5 ml-1 align-middle text-sky-500" aria-label="Snapped to nearest 15 min">
+<circle cx="12" cy="12" r="10">
+</circle>
+<polyline points="12 6 12 12 16 14">
+</polyline>
+</svg>
+</span>
+<span class="mx-1">–</span>12:00<span class="cursor-help inline-flex items-center" data-state="closed">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock inline-block h-3.5 w-3.5 ml-1 align-middle text-sky-500" aria-label="Snapped to nearest 15 min">
+<circle cx="12" cy="12" r="10">
+</circle>
+<polyline points="12 6 12 12 16 14">
+</polyline>
+</svg>
+</span>
+</div>
 <div class="text-[11px] font-mono font-bold text-muted-foreground">Breaks: Paid 0m · Unpaid 0m</div>
 <div class="text-[13px] font-mono font-semibold text-indigo-600 dark:text-indigo-400">Gross: 2h · Net: 2h</div>
+<div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold font-mono tracking-tight uppercase border w-fit" style="color: rgb(8, 145, 178); background-color: rgba(8, 145, 178, 0.063); border-color: rgba(8, 145, 178, 0.125);" title="Clocked hours were below the EBA minimum engagement (3h) — pay was automatically topped up to the guaranteed minimum.">Topped Up to Min</div>
 </div>
 </div>
 <div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">

@@ -4,10 +4,7 @@ import { Clock, User, Coffee, Briefcase, ArrowLeftRight } from 'lucide-react';
 import { Badge } from '@/modules/core/ui/primitives/badge';
 import { cn } from '@/modules/core/lib/utils';
 import { Shift } from '@/modules/rosters';
-import {
-  formatTimeDisplay,
-  calculateNetHours,
-} from '@/modules/templates/model/templates.types';
+import { shiftTimes } from '@/modules/core/ui/shift-card/model';
 import {
   TARGET_EMPLOYMENT_TYPE_LABELS,
   toTargetEmploymentType,
@@ -16,7 +13,6 @@ import { useAuth } from '@/platform/auth/useAuth';
 import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { findShiftGroup, resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { tradeChipLabel } from '@/modules/rosters/domain/shift-action-lock';
-import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 interface MobileShiftCardProps {
   shiftData: {
@@ -71,22 +67,20 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
     (shift.roles as any)?.level_name ||
     null;
 
-  const startTime = shift.start_time || (shift as any).startTime || '00:00';
-  const endTime = shift.end_time || (shift as any).endTime || '00:00';
+  const times = shiftTimes({
+    ...shift,
+    start_time: shift.start_time || (shift as any).startTime,
+    end_time: shift.end_time || (shift as any).endTime,
+  });
   const paidBreak =
     (shift as any).paidBreakDuration ?? (shift as any).paid_break_minutes ?? 0;
   const unpaidBreak =
     (shift as any).unpaidBreakDuration ??
     (shift as any).unpaid_break_minutes ??
-    shift.break_minutes ??
     0;
   const totalBreak = paidBreak + unpaidBreak;
 
-  const netHours = calculateNetHours(
-    startTime.slice(0, 5),
-    endTime.slice(0, 5),
-    unpaidBreak,
-  );
+  const netHours = Math.round(((times.lengthMinutes - unpaidBreak) / 60) * 100) / 100;
 
   const rawTargetType =
     (shift as any).targetEmploymentType ||
@@ -170,8 +164,8 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
       <div className="flex items-center gap-2 mb-2">
         <Clock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         <span className="text-[13px] tabular-nums text-foreground/80">
-          {formatTimeDisplay(startTime.slice(0, 5))} -{' '}
-          {formatWindowEnd(formatTimeDisplay(endTime.slice(0, 5)))}
+          {times.start ?? '--:--'} -{' '}
+          {times.endLabel ?? '--:--'}
         </span>
         <Badge
           variant="outline"

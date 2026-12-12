@@ -6,7 +6,6 @@
  * - Comfortable: the drill-down list card, rendered through SharedShiftCard
  */
 
-import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useMemo, useCallback } from 'react';
 import { MoreVertical } from 'lucide-react';
 import { cn } from '@/modules/core/lib/utils';
@@ -21,16 +20,8 @@ import type { ShiftEditor } from '../hooks/useShiftEditingPresence';
 import { describeKickoffCancel } from '../../domain/shift-fsm';
 import { ShiftStateCircleBadge } from './ShiftStateCircleBadge';
 import { SharedShiftCard, type ShiftIdentityField } from '@/modules/planning/ui/components/SharedShiftCard';
-import {
-    resolveBillableSide,
-    isShiftFinished as isShiftFinishedForBillable,
-    calculateNetMinutes,
-    applyMinEngagementFloor,
-} from '@/modules/timesheets/domain/billable-time';
-import { getShiftDayType } from '@/modules/core/lib/holidays';
-import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
-import { formatClockTime } from '@/modules/core/lib/date.utils';
-import { isSecurityRoleName } from '@/modules/compliance';
+import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
+import { shiftTimes, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
 import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
@@ -86,7 +77,6 @@ interface SmartShiftCardProps {
 }
 
 
-
 /**
  * Bucket-row tones. Each row takes its group's hue so a column reads as one
  * venue at a glance; past rows drop the hue for a solid neutral that still
@@ -103,27 +93,11 @@ const PAST_ROW_TONE: RowTone = { row: 'bg-slate-100 border-slate-200 dark:bg-sla
 
 
 /**
- * Sydney-pinned, via the shared formatter.
- *
- * This used to slice the time straight out of the ISO string and never convert,
- * so a clock-in stored as `2026-08-20T00:25:05+00` rendered here as "00:25"
- * while My Attendance showed the same punch as 10:25 AM — the whole AEST
- * offset, shown to a manager as the time someone started work.
- */
-function formatTime(time: string | null): string {
-    return formatClockTime(time, 'HH:mm', '--:--') ?? '--:--';
-}
-
-
-
-/**
  * Normalizes shift lifecycle status for inconsistent API responses.
  */
 function getNormalizedStatus(shift: any): string {
     return (shift.lifecycle_status || shift.lifecycleStatus || 'draft').toLowerCase();
 }
-
-
 
 
 /**
@@ -168,6 +142,8 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
     className,
     editors,
 }) => {
+    const times = shiftTimes(shift);
+    const timeLabel = `${times.start ?? '--:--'} – ${times.endLabel ?? '--:--'}`;
 
     const employeeName = (shift as any).employeeName
         || (shift as any).employee_name
@@ -272,9 +248,9 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
                 {/* 2. Timings */}
                 <span
                     className={cn('font-medium text-[11px] sm:text-[13px] tabular-nums text-center truncate', tone.secondary)}
-                    title={`${formatTime(shift.start_time)} – ${formatWindowEnd(formatTime(shift.end_time))}`}
+                    title={timeLabel}
                 >
-                    {formatTime(shift.start_time)} – {formatWindowEnd(formatTime(shift.end_time))}
+                    {timeLabel}
                 </span>
 
                 {/* Divider */}
@@ -336,69 +312,11 @@ const ComfortableCard: React.FC<SmartShiftCardProps> = ({
     selectionSlot,
     className,
 }) => {
-    const employeeName = shift.assigned_employee_id ? (shift as any).assigned_profiles ? `${(shift as any).assigned_profiles.first_name} ${(shift as any).assigned_profiles.last_name}` : 'Assigned' : null;
-    const roleName = shift.roles?.name || 'No Role';
-
-
-
-
-    // Billable-window resolution — same three-tier rule (manager edit → snapped
-    // actual → missing) the Timesheets/My Attendance cards use, via the
-    // canonical resolver, so Payroll Rules reads the same "billable" truth
-    // here as everywhere else instead of the raw tier-1-only adjusted_start/end.
-    const billableFinished = isShiftFinishedForBillable(shift.shift_date, shift.start_time, shift.end_time, shift.actual_end ?? null);
-    const resolvedStart = useMemo(
-        () => resolveBillableSide(shift.adjusted_start ?? null, shift.actual_start ?? null, billableFinished),
-        [shift.adjusted_start, shift.actual_start, billableFinished],
-    );
-    const resolvedEnd = useMemo(
-        () => resolveBillableSide(shift.adjusted_end ?? null, shift.actual_end ?? null, billableFinished),
-        [shift.adjusted_end, shift.actual_end, billableFinished],
-    );
-
-    // The minimum-engagement floor below depends on the basis THIS shift is
-    // worked on — `shifts.target_employment_type` — not the person's profile:
-    // someone can hold several contracts at once. The profile is a fallback
-    // for synthetic/preview rows only.
-    const isSecurityRole = isSecurityRoleName(shift.roles?.name);
-    const employmentType = shift.target_employment_type
-      ?? (shift as any).assigned_profiles?.employment_type
-      ?? null;
-
-    /**
-     * The EBA minimum-engagement floor.
-     *
-     * The whole result is kept, not just `.netMinutes`. Discarding
-     * `wasToppedUp` / `requiredMins` meant the "Topped Up to Min" badge — the
-     * only on-screen sign that a shift is being PAID more hours than it was
-     * worked — never rendered on the roster planner or its drill-down, while
-     * Timesheets and My Roster both showed it for the same shift.
-     */
-    const shiftJurisdiction = useJurisdiction({
-        jurisdiction: shift.organizations?.jurisdiction,
-        organizationId: shift.organization_id,
+    // An assignee whose profile did not embed still reads as assigned.
+    const model = useShiftCardModel(shift, {
+        employeeName: shift.assigned_employee_id && !(shift as any).assigned_profiles ? 'Assigned' : undefined,
+        group: groupName,
     });
-
-    const billableFloor = useMemo(() => {
-        const rawNet = calculateNetMinutes(resolvedStart, resolvedEnd, shift.unpaid_break_minutes || 0);
-        if (rawNet === null) return null;
-        const { isSunday, isPublicHoliday } = getShiftDayType(shift.shift_date, shiftJurisdiction);
-        return applyMinEngagementFloor(rawNet, {
-            isTraining: shift.is_training === true,
-            isSunday,
-            isPublicHoliday,
-            employmentType,
-            isSecurityRole,
-        });
-    }, [resolvedStart, resolvedEnd, shift.unpaid_break_minutes, shift.shift_date, shift.is_training, employmentType, isSecurityRole, shiftJurisdiction]);
-
-    const billableNetMinutes = billableFloor?.netMinutes ?? null;
-
-    const shiftDataForCard = useMemo(() => ({
-        ...shift,
-        adjusted_start: resolvedStart.hhmm,
-        adjusted_end: resolvedEnd.hhmm,
-    }), [shift, resolvedStart, resolvedEnd]);
 
     const topContent = (
         <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 shrink-0">
@@ -411,34 +329,12 @@ const ComfortableCard: React.FC<SmartShiftCardProps> = ({
             variant="timecard"
             identityGrid
             identityFields={identityFields}
-            organization={shift.organizations?.name || ''}
-            department={shift.departments?.name || ''}
-            subDepartment={shift.sub_departments?.name || undefined}
-            group={groupName || undefined}
-            subGroup={shift.sub_group_name || undefined}
-            role={roleName}
-            shiftDate={shift.shift_date}
-            startTime={shift.start_time}
-            endTime={shift.end_time}
-            netLength={billableNetMinutes ?? shift.net_length_minutes ?? 0}
-            paidBreak={shift.paid_break_minutes || 0}
-            unpaidBreak={shift.unpaid_break_minutes || 0}
-            lifecycleStatus={shift.lifecycle_status}
+            {...toSharedShiftCardProps(model!)}
             isPast={isPast}
-            employeeName={employeeName || undefined}
-            clockIn={shift.actual_start ? formatTime(shift.actual_start) : null}
-            clockOut={shift.actual_end ? formatTime(shift.actual_end) : null}
-            adjustedStart={formatTime(resolvedStart.hhmm)}
-            adjustedEnd={formatTime(resolvedEnd.hhmm)}
-            wasToppedUpToMinEngagement={billableFloor?.wasToppedUp}
-            requiredEngagementMinutes={billableFloor?.requiredMins || null}
-            adjustedStartSource={resolvedStart.source === 'missing' ? null : resolvedStart.source}
-            adjustedEndSource={resolvedEnd.source === 'missing' ? null : resolvedEnd.source}
             showPayrollRules
             hideBreadcrumbs
             hideSegmentedBox
             moveTopContentToBottom
-            shiftData={shiftDataForCard}
             isFlat={false}
             isExpired={isPast}
             className={cn(isSelected && 'ring-2 ring-primary/60', className)}

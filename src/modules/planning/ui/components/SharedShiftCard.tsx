@@ -396,12 +396,16 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
             // nobody holds the shift; a caller that simply never passed an
             // assignee (the swap pickers select no profile at all) has told us
             // nothing, and printing "Unassigned" there would be the same lie the
-            // offers inbox used to tell its own recipient.
+            // offers inbox used to tell its own recipient. The key must be present
+            // AND empty: a row holding an id whose name was not selected is held
+            // by someone, and used to read "Unassigned" too.
             employee: {
                 label: 'Employee',
                 value:
                     str(employeeName) ??
-                    (shiftData && 'assigned_employee_id' in shiftData ? 'Unassigned' : null),
+                    (shiftData && 'assigned_employee_id' in shiftData && !shiftData.assigned_employee_id
+                        ? 'Unassigned'
+                        : null),
             },
         };
 

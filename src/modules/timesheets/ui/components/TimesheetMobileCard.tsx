@@ -19,14 +19,13 @@ import {
 } from '@/modules/core/ui/primitives/select';
 import type { TimesheetRow } from '../../model/timesheet.types';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
-import { isShiftFinished, isEntryReviewable, cleanTime } from './TimesheetTable.utils';
+import { fromTimesheetRow, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { isShiftFinished, isEntryReviewable } from './TimesheetTable.utils';
 import { ARRIVAL_VARIANCE_REASONS, DEPARTURE_VARIANCE_REASONS, VARIANCE_GRACE_MIN } from '../../domain/variance-reasons';
 import { validateBillableEdit, parseHHMM } from '../../domain/billable-edit';
 import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
 import { resolvePaymentMinEngagementMinutes } from '@/modules/rosters/domain/projections/utils/cost/min-engagement-floor';
-import { formatClockTime } from '@/modules/core/lib/date.utils';
-import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 interface TimesheetMobileCardProps {
     entry: TimesheetRow;
@@ -40,21 +39,6 @@ interface TimesheetMobileCardProps {
     employeeActions?: React.ReactNode;
     className?: string;
 }
-
-// ─── Helpers ────────────────────────────────────────────────────────────────
-
-
-/**
- * Sydney-pinned, via the shared formatter.
- *
- * This used `new Date(t).getHours()` — the BROWSER's timezone. Correct in
- * Sydney by coincidence and wrong for every other viewer, which is exactly the
- * kind of bug no local dev ever sees.
- */
-function formatTime(t: string | null | undefined): string {
-    return formatClockTime(t, 'HH:mm', '—') ?? '—';
-}
-
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 
@@ -71,6 +55,7 @@ export const TimesheetMobileCard = forwardRef<HTMLDivElement, TimesheetMobileCar
     className,
 }, ref) => {
     const [isEditing, setIsEditing] = useState(false);
+    const model = useMemo(() => fromTimesheetRow(entry), [entry]);
     const [localAdjStart, setLocalAdjStart] = useState(entry.adjustedStart || '');
     const [localAdjEnd, setLocalAdjEnd] = useState(entry.adjustedEnd || '');
     const [localPaidBreak, setLocalPaidBreak] = useState(entry.paidBreak || '0');
@@ -243,67 +228,8 @@ export const TimesheetMobileCard = forwardRef<HTMLDivElement, TimesheetMobileCar
             <SharedShiftCard
             variant="timecard"
             identityGrid
-            organization={entry.organization}
-            department={entry.department}
-            subDepartment={entry.subDepartment}
-            group={entry.group}
-            subGroup={entry.subGroup}
-            role={entry.role}
-            shiftDate={String(entry.date)}
-            startTime={formatTime(entry.scheduledStart)}
-            endTime={formatWindowEnd(formatTime(entry.scheduledEnd))}
-            netLength={(() => {
-                if (!entry.netLength) return 0;
-                const parts = entry.netLength.split(':').map(Number);
-                if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-                    return parts[0] * 60 + parts[1];
-                }
-                return parseInt(entry.netLength, 10) || 0;
-            })()}
-            paidBreak={parseInt(entry.paidBreak) || 0}
-            unpaidBreak={parseInt(entry.unpaidBreak) || 0}
-            rosteredBreakStart={entry.rosteredBreakStart}
-            rosteredBreakEnd={entry.rosteredBreakEnd}
-            actualBreakStart={entry.actualBreakStart}
-            actualBreakEnd={entry.actualBreakEnd}
-            lifecycleStatus={entry.liveStatus}
-            groupRef={entry.groupId || entry.groupType || entry.group}
-            employeeName={entry.employee}
-            clockIn={formatTime(entry.clockIn)}
-            clockOut={formatTime(entry.clockOut)}
-            adjustedStart={formatTime(entry.adjustedStart)}
-            adjustedEnd={formatTime(entry.adjustedEnd)}
-            adjustedStartSource={entry.adjustedStartSource}
-            adjustedEndSource={entry.adjustedEndSource}
-            arrivalVarianceReason={entry.arrivalVarianceReason}
-            departureVarianceReason={entry.departureVarianceReason}
-            wasToppedUpToMinEngagement={entry.wasToppedUpToMinEngagement}
-            requiredEngagementMinutes={entry.requiredEngagementMinutes}
-            toilMinutes={entry.toilMinutes}
+            {...toSharedShiftCardProps(model)}
             showPayrollRules
-            timesheetStatus={entry.timesheetStatus}
-            shiftData={{
-                lifecycle_status: entry.liveStatus,
-                timesheet_status: entry.timesheetStatus,
-                assignment_outcome: entry.attendanceStatus,
-                attendance_status: entry.attendanceStatus,
-                actual_start: cleanTime(entry.rawActualStart) ?? cleanTime(entry.clockIn),
-                actual_end: cleanTime(entry.rawActualEnd) ?? cleanTime(entry.clockOut),
-                adjusted_start: entry.adjustedStart,
-                adjusted_end: entry.adjustedEnd,
-                adjusted_start_is_manual: entry.adjustedStartSource === 'manual',
-                adjusted_end_is_manual: entry.adjustedEndSource === 'manual',
-                adjusted_is_manual: entry.isAdjustedManual,
-                adjusted_start_source: entry.adjustedStartSource,
-                adjusted_end_source: entry.adjustedEndSource,
-                arrival_variance_reason: entry.arrivalVarianceReason,
-                departure_variance_reason: entry.departureVarianceReason,
-                start_at: entry.rawStartAt,
-                end_at: entry.rawEndAt,
-                shift_date: entry.date,
-                start_time: entry.scheduledStart,
-                end_time: entry.scheduledEnd,
-            }}
             topContent={
                 <div className="flex items-center gap-2">
                     {entry.hasBreakVarianceFlag && (

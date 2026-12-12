@@ -12,19 +12,18 @@
  * card's status dot, its Live Rules badges and its payroll rows, which a
  * hand-built camelCase object would silently lose.
  *
- * TIMES GO THROUGH `formatClockTime`: a full timestamp is converted to Sydney,
- * a naive `HH:mm` is already Sydney and must not move.
+ * ITS DATA COMES FROM THE SHARED CARD MODEL (`fromShift`), as on every surface.
  */
 import React from 'react';
 import { format, parseISO } from 'date-fns';
 import { AlertTriangle, Layers, X } from 'lucide-react';
 
-import { formatClockTime } from '@/modules/core/lib/date.utils';
+import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
+import { shiftTimes, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
 import type { Shift } from '@/modules/rosters/domain/shift.entity';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/modules/core/ui/primitives/dialog';
-import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 interface ShiftExpandDialogProps {
     /** The raw shift row. Null keeps the dialog closed. */
@@ -59,9 +58,9 @@ const SplitShiftBadge: React.FC<{ alsoOnThisDay: readonly Shift[] }> = ({ alsoOn
                 <ul className="mt-1.5 space-y-0.5">
                     {alsoOnThisDay.map(s => (
                         <li key={s.id} className="tabular-nums">
-                            {formatClockTime(s.start_time, 'HH:mm', s.start_time)}
+                            {shiftTimes(s).start}
                             {' – '}
-                            {formatWindowEnd(formatClockTime(s.end_time, 'HH:mm', s.end_time))}
+                            {shiftTimes(s).endLabel}
                         </li>
                     ))}
                 </ul>
@@ -73,20 +72,19 @@ const SplitShiftBadge: React.FC<{ alsoOnThisDay: readonly Shift[] }> = ({ alsoOn
 
 export const ShiftExpandDialog: React.FC<ShiftExpandDialogProps> = ({ shift, alsoOnThisDay = [], onOpenChange }) => {
     const row = (shift ?? {}) as unknown as Record<string, any>;
+    const model = useShiftCardModel(shift ? row : null, {
+        group: row.group_name ?? row.shift_subgroup?.shift_groups?.name,
+    });
 
-    if (!shift) return null;
+    if (!shift || !model) return null;
 
-    const start = formatClockTime(row.start_time, 'HH:mm', row.start_time) ?? '--:--';
-    const end = formatWindowEnd(formatClockTime(row.end_time, 'HH:mm', row.end_time)) ?? '--:--';
-    const unpaid = Number(row.unpaid_break_minutes ?? 0);
-    // The SCHEDULED net. `netLength` is documented on the card as the BILLABLE
-    // (post-floor) net, which for a shift nobody has clocked yet is the same
-    // number — and the only one that exists.
-    const net = Number(row.net_length_minutes ?? 0);
+    const start = model.start ?? '--:--';
+    const end = model.endLabel ?? '--:--';
+    const unpaid = model.unpaidBreakMinutes;
+    // The header states the roster: the SCHEDULED net. Payroll below gets the billable one.
+    const net = model.scheduledNetMinutes;
     const dateLabel = row.shift_date ? format(parseISO(row.shift_date), 'EEE d MMM') : '';
-    const who = row.assigned_profiles
-        ? [row.assigned_profiles.first_name, row.assigned_profiles.last_name].filter(Boolean).join(' ')
-        : '';
+    const who = model.employeeName ?? '';
 
     return (
         <Dialog open onOpenChange={onOpenChange}>
@@ -101,28 +99,7 @@ export const ShiftExpandDialog: React.FC<ShiftExpandDialogProps> = ({ shift, als
                     identityGrid
                     // The header states who and when; the panes carry what differs.
                     identityFields={[]}
-                    shiftData={row}
-                    organization={row.organizations?.name ?? ''}
-                    department={row.departments?.name ?? ''}
-                    subDepartment={row.sub_departments?.name ?? undefined}
-                    group={row.group_name ?? row.shift_subgroup?.shift_groups?.name ?? undefined}
-                    subGroup={row.sub_group_name ?? undefined}
-                    role={row.roles?.name ?? 'Shift'}
-                    shiftDate={row.shift_date}
-                    startTime={start}
-                    endTime={end}
-                    netLength={net}
-                    paidBreak={Number(row.paid_break_minutes ?? 0)}
-                    unpaidBreak={unpaid}
-                    clockIn={row.actual_start ?? null}
-                    clockOut={row.actual_end ?? null}
-                    adjustedStart={row.adjusted_start ?? null}
-                    adjustedEnd={row.adjusted_end ?? null}
-                    adjustedStartSource={row.adjusted_start_source ?? null}
-                    adjustedEndSource={row.adjusted_end_source ?? null}
-                    timesheetStatus={row.timesheet_status ?? undefined}
-                    lifecycleStatus={row.lifecycle_status ?? undefined}
-                    groupRef={row}
+                    {...toSharedShiftCardProps(model)}
                     sectionLayout="columns"
                     hideBreadcrumbs
                     hideSegmentedBox

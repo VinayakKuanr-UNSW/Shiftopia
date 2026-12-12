@@ -4,8 +4,8 @@
  *    `useManagerBidShifts` mapper (only the fetch is mocked);
  *  - /my-bids: BidOpportunityCard and BidOpportunityDrawer, fed by a COPY of
  *    EmployeeBids.page.tsx's `availableShifts` memo (the page cannot be rendered
- *    on its own). Phase 1 replaces that memo with `fromBidShift`; this dump then
- *    shows any difference.
+ *    on its own). The card itself reads the raw row through the shared
+ *    `fromShift`; the memo only supplies the group and sub-group.
  * See harness.tsx.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -57,7 +57,7 @@ function toShiftData(s: any): ShiftData {
     return {
         id: s.id,
         role: s.roles?.name || 'Unknown',
-        organization: s.organizations?.name || 'ICC Sydney',
+        organization: s.organizations?.name || '',
         organizationId: s.organization_id ?? null,
         department: s.departments?.name || 'Unknown',
         subDepartment: s.sub_departments?.name || 'General',

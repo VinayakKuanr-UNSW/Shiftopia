@@ -15,17 +15,13 @@ import {
   TooltipTrigger,
 } from '@/modules/core/ui/primitives/tooltip';
 import { cn } from '@/modules/core/lib/utils';
-import {
-  TemplateShift,
-  formatTimeDisplay,
-  calculateNetHours,
-} from '@/modules/templates/model/templates.types';
+import type { TemplateShift } from '@/modules/templates/model/templates.types';
+import { shiftTimes } from '@/modules/core/ui/shift-card/model';
 import {
   TARGET_EMPLOYMENT_TYPE_LABELS,
   toTargetEmploymentType,
 } from '@/modules/core/model/employment.types';
 import { ShiftStateCircleBadge } from '@/modules/rosters/ui/components/ShiftStateCircleBadge';
-import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 interface ShiftCardProps {
   shift: TemplateShift;
@@ -47,11 +43,11 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
     shift.remunerationLevelName ||
     (shift.remunerationLevel ? `Level ${shift.remunerationLevel}` : null);
 
-  const netHours = calculateNetHours(
-    shift.startTime,
-    shift.endTime,
-    shift.unpaidBreakDuration
-  );
+  // A template shift has no date: its times only, through the same helper every card uses.
+  const times = shiftTimes({ start_time: shift.startTime, end_time: shift.endTime });
+  const timeLabel = `${times.start ?? '--:--'} - ${times.endLabel ?? '--:--'}`;
+  const netHours =
+    Math.round(((times.lengthMinutes - (shift.unpaidBreakDuration || 0)) / 60) * 100) / 100;
   const totalBreak =
     (shift.paidBreakDuration || 0) + (shift.unpaidBreakDuration || 0);
 
@@ -103,10 +99,10 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
       {/* 2. Timings */}
       <div
         className="flex items-center gap-1.5 shrink-0 font-medium text-slate-300 dark:text-slate-300 text-[11px] sm:text-[13px] tabular-nums"
-        title={`${formatTimeDisplay(shift.startTime)} – ${formatWindowEnd(formatTimeDisplay(shift.endTime))} (${netHours}h net)`}
+        title={`${times.start ?? '--:--'} – ${times.endLabel ?? '--:--'} (${netHours}h net)`}
       >
         <span>
-          {formatTimeDisplay(shift.startTime)} - {formatWindowEnd(formatTimeDisplay(shift.endTime))}
+          {timeLabel}
         </span>
         <span className="sr-only">
           {netHours}h net

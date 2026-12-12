@@ -14,7 +14,7 @@ import type { Shift, ShiftWithDetails } from '@/modules/rosters/domain/shift.ent
 import ShiftDetailsDialog from '@/modules/rosters/ui/my-roster/ShiftDetailsDialog';
 import { ShiftExpandDialog } from '@/modules/rosters/ui/dialogs/ShiftExpandDialog';
 import { DrillDownPanel } from '@/modules/rosters/ui/components/DrillDownPanel';
-import UnfilledShiftsPanel, { type UnfilledShift } from '@/modules/rosters/ui/modes/UnfilledShiftsPanel';
+import UnfilledShiftsPanel, { fromUnfilledShift, type UnfilledShift } from '@/modules/rosters/ui/modes/UnfilledShiftsPanel';
 import { CASES, GROUPS, ORG_ID, type ShiftCase } from './fixtures';
 import { expectDumps, setupDumpEnv } from './harness';
 
@@ -62,22 +62,8 @@ const withDetails = (c: ShiftCase): ShiftWithDetails => {
     };
 };
 
-/**
- * A COPY of RostersPlannerPage.tsx's `unfilledShifts` memo (the page cannot be
- * rendered on its own). Phase 1 replaces both with `fromUnfilledShift`; this
- * dump then shows any difference between the two.
- */
-const toUnfilled = (s: Shift): UnfilledShift => ({
-    id: s.id,
-    title: s.sub_group_name || 'Shift',
-    role: (s as any).roles?.name || 'Unknown Role',
-    department: (s as any).departments?.name || 'Unknown Dept',
-    date: s.shift_date,
-    start: s.start_time,
-    end: s.end_time,
-    isDraft: s.lifecycle_status === 'Draft',
-    isPublished: s.lifecycle_status === 'Published',
-});
+/** RostersPlannerPage.tsx builds the unfilled list with the same `fromUnfilledShift`. */
+const toUnfilled = (s: Shift): UnfilledShift => fromUnfilledShift(s);
 
 const wrap = (ui: React.ReactElement) => render(
     <MemoryRouter><DndProvider backend={HTML5Backend}><TooltipProvider>{ui}</TooltipProvider></DndProvider></MemoryRouter>,

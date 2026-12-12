@@ -29,6 +29,8 @@ export interface SwapRequestManagement {
         subDepartmentId?: string;
         lifecycleStatus?: string;
         stateId?: string;
+        /** The shift row itself (a `mapDbShift` superset), for the shared card model. */
+        row?: Record<string, any>;
     };
 
 
@@ -57,6 +59,8 @@ export interface SwapRequestManagement {
         subDepartmentId?: string;
         lifecycleStatus?: string;
         stateId?: string;
+        /** The shift row itself (a `mapDbShift` superset), for the shared card model. */
+        row?: Record<string, any>;
     } | null;
 
 
@@ -147,6 +151,7 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             subDepartmentId: apiData.requestedShift?.subDepartmentId,
             lifecycleStatus: apiData.requestedShift?.lifecycleStatus || 'Published',
             stateId: apiData.requestedShift?.stateId || 'S?',
+            row: apiData.requestedShift ?? undefined,
         };
     } else if (activeOffer?.offered_shift) {
         // Open-market swap where an offer was accepted
@@ -181,6 +186,7 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             subDepartmentId: os.subDepartmentId,
             lifecycleStatus: os.lifecycleStatus ?? 'Published',
             stateId: os.stateId || 'S?',
+            row: os,
         };
     }
 
@@ -209,6 +215,7 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             subDepartmentId: apiData.originalShift?.subDepartmentId,
             lifecycleStatus: apiData.originalShift?.lifecycleStatus || 'Published',
             stateId: apiData.originalShift?.stateId || 'S?',
+            row: apiData.originalShift ?? undefined,
         },
         recipient,
         status: apiData.status as any,

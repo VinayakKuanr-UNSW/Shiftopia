@@ -5,8 +5,8 @@
  * Coverage gap: the row is built here, not by `getShiftsForTimesheet` (an
  * async multi-query Supabase read with its mapping inline). The builder below
  * mirrors that read plus TimesheetPage.tsx's `.map(shift => ({ ... }))`; the
- * floor/billable logic in the API mapping is covered by Phase 1's mapper unit
- * tests instead. See harness.tsx.
+ * floor/billable logic in the API mapping is not covered here; `fromTimesheetRow`
+ * is pinned in core/ui/shift-card/__tests__/model.test.ts. See harness.tsx.
  */
 import { describe, it, vi } from 'vitest';
 import { render } from '@testing-library/react';

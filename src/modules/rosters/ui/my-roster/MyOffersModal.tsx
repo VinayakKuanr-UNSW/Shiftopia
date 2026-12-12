@@ -41,6 +41,8 @@ import { isShiftLocked } from '@/modules/rosters/domain/shift-locking.utils';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { groupColorClasses, isShiftGroupColor, NEUTRAL_COLOR_CLASSES } from '@/modules/shift-groups/domain/palette';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
+import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
 import {
     Dialog,
     DialogClose,
@@ -226,7 +228,6 @@ const OfferItem: React.FC<{
     const isLocked = isShiftLocked(offer.shift.shift_date, offer.shift.start_time);
     const isActionDisabled = !!processingId || isLocked || isExpired;
     const isProcessingThis = processingId === offer.shift_id;
-    const netLength = computeNetLength(offer.shift);
     const roleLabel = offer.shift.roles?.name || 'Shift';
 
     const liveGroup = findShiftGroup(offer.shift, shiftGroupIndex);
@@ -235,18 +236,14 @@ const OfferItem: React.FC<{
     const rawSg = sub?.shift_groups;
     const sg = Array.isArray(rawSg) ? rawSg[0] : rawSg;
 
-    const groupName =
-        liveGroup?.name ||
-        sg?.name ||
-        offer.shift.group_name ||
-        offer.shift.departments?.name ||
-        '';
+    // The group and sub-group only: a department is not a group, and printing its
+    // name in the Group cell (the old last fallback) mislabelled the shift.
+    const groupName = liveGroup?.name || sg?.name || offer.shift.group_name || undefined;
+    const subGroupName = offer.shift.sub_group_name || sub?.name || undefined;
 
-    const subGroupName =
-        offer.shift.sub_group_name ||
-        sub?.name ||
-        offer.shift.sub_departments?.name ||
-        undefined;
+    // Every row here is `assigned_employee_id = me` (that IS the query), so the
+    // Employee cell is the viewer, never "Unassigned".
+    const model = useShiftCardModel(offer.shift, { employeeName: recipientName, group: groupName, subGroup: subGroupName });
 
     const footerActions = showActions ? (
         <div className="flex gap-3 p-4 mt-auto">
@@ -319,25 +316,9 @@ const OfferItem: React.FC<{
                 variant="timecard"
                 isFlat={true}
                 identityGrid
-                // Every row here is `assigned_employee_id = me` — that IS the
-                // query — so the Employee cell is the viewer, never "Unassigned".
-                employeeName={recipientName}
-                organization={offer.shift.organizations?.name || ''}
-                department={offer.shift.departments?.name || ''}
-                subDepartment={offer.shift.sub_departments?.name}
-                group={groupName}
-                subGroup={subGroupName}
-                role={roleLabel}
-                shiftDate={formatCalendarDate(offer.shift.shift_date, 'EEE, MMM d, yyyy')}
-                startTime={offer.shift.start_time?.slice(0, 5) ?? '--:--'}
-                endTime={offer.shift.end_time?.slice(0, 5) ?? '--:--'}
-                netLength={netLength}
-                paidBreak={offer.shift.paid_break_minutes ?? offer.shift.break_minutes ?? 0}
-                unpaidBreak={offer.shift.unpaid_break_minutes ?? 0}
+                {...toSharedShiftCardProps(model, { dateFormat: 'EEE, MMM d, yyyy' })}
                 timerText={(showActions && !isProcessingThis && offer.status === 'Pending') ? timerText : null}
                 isExpired={isExpired || isLocked}
-                shiftData={{ ...offer.shift, sub_group_name: subGroupName } as any}
-                groupRef={offer.shift}
                 footerActions={footerActions}
             />
         </div>

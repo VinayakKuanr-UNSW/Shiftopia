@@ -3,8 +3,9 @@ import { Loader2, Eye, X, CheckCircle2, Ban, ThumbsUp } from 'lucide-react';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from '@/modules/core/ui/primitives/drawer';
 import { cn } from '@/modules/core/lib/utils';
-import { formatShiftTime, formatShiftDate } from '@/modules/core/lib/date.utils';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
+import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
 import type { ShiftSwap } from '../../../api/swaps.api';
 import { getSwapClose, isWithdrawable } from '../../swap-timing';
 import { STATUS_CONFIG, type SwapItemContext, type TabType } from './employee-swaps.shared';
@@ -16,6 +17,10 @@ export const SwapDetailDrawer: React.FC<{
     ctx: SwapItemContext;
 }> = ({ drawerSwap, onClose, ctx }) => {
     const { now, userId, myActiveOfferSwapIds, onOffer, onWithdraw, onViewOffers, onCancel, isWithdrawing, isCancelling } = ctx;
+    // The card describes the SHIFT. It used to take `lifecycleStatus={swap.status}`, so the
+    // card's lifecycle rules read a swap state (OPEN, MANAGER_PENDING); the swap's own state
+    // is the footer badge.
+    const model = useShiftCardModel(drawerSwap ? ((drawerSwap.swap as any).requester_shift ?? {}) : null);
     return (
         <Drawer open={drawerSwap !== null} onOpenChange={open => { if (!open) onClose(); }}>
             <DrawerContent className="max-h-[88dvh] flex flex-col rounded-t-[32px]" aria-describedby={undefined}>
@@ -23,7 +28,7 @@ export const SwapDetailDrawer: React.FC<{
                 <DrawerTitle className="sr-only">Swap Details</DrawerTitle>
                 <DrawerDescription className="sr-only">View full swap request details and offer actions</DrawerDescription>
                 <div className="flex-1 px-4 pb-8 pt-6">
-                    {drawerSwap && (() => {
+                    {drawerSwap && model && (() => {
                         const { swap, tab } = drawerSwap;
                         const shift = (swap as any).requester_shift;
                         const myOffer = ((swap as any).swap_offers || []).find((o: any) => o.offerer_id === userId || o.offerer?.id === userId);
@@ -111,21 +116,9 @@ export const SwapDetailDrawer: React.FC<{
                                 <SharedShiftCard
                                     variant="timecard"
                                     identityGrid
-                                    organization={shift?.organizations?.name || '—'}
-                                    department={shift?.departments?.name || '—'}
-                                    subDepartment={shift?.sub_departments?.name}
-                                    subGroup={(shift as any)?.sub_group_name}
-                                    role={shift?.roles?.name || 'Unknown Role'}
-                                    shiftDate={formatShiftDate(shift, 'EEE, MMM d', shift?.shift_date || '')}
-                                    startTime={formatShiftTime(shift, 'start', 'HH:mm')}
-                                    endTime={formatShiftTime(shift, 'end', 'HH:mm')}
-                                    netLength={shift?.net_length_minutes || shift?.net_length}
-                                    paidBreak={shift?.paid_break_minutes}
-                                    unpaidBreak={shift?.unpaid_break_minutes}
+                                    {...toSharedShiftCardProps(model, { dateFormat: 'EEE, MMM d' })}
                                     timerText={isExpired ? 'Swap Closed' : `Closes in ${timerStr}`}
                                     isExpired={isExpired}
-                                    lifecycleStatus={swap.status}
-                                    groupRef={shift}
                                     footerActions={footerActions}
                                     isFlat={false}
                                     className="shadow-2xl border-white/10"

@@ -261,6 +261,25 @@ shift. That is a choice for the Phase 3 design gate, not a bug.
 
 **Exit:** no surface converts a row by hand; dumps identical or explained.
 
+#### Phase 1 results (2026-12-11)
+
+- **The model** lives in `src/modules/core/ui/shift-card/` (D6):
+  - `model.ts` holds `ShiftCardModel`, `fromShift(row, ctx)`, `fromTimesheetRow(entry)`, `shiftTimes(row)` (scheduled times only, for busy grids) and `toSharedShiftCardProps(model, { dateFormat })`.
+  - `useShiftCardModel.ts` wraps `fromShift` in the row's own jurisdiction.
+  - Two mappers cover every source: every other surface already held a shift row (bids, swaps and offers spread the row into their view models). The planned `fromBidShift` / `fromSwapShift` / `fromOffer` / `fromTemplateShift` / `fromUnfilledShift` mappers proved unnecessary; the unfilled list keeps a thin `fromUnfilledShift` beside its panel.
+- **Every surface switched:**
+  - all 15 `<SharedShiftCard>` call sites spread `toSharedShiftCardProps(…)` and set presentation only;
+  - SmartShiftCard compact, ShiftPill, MobileShiftCard, the templates `ShiftCard` and the unfilled panel take their times from `shiftTimes`.
+- **Guards:**
+  - `core/ui/shift-card/__tests__/model.test.ts` pins venue-time clock-ins, dropped seconds, the billable floored net and its flags, 24:00, pay precedence, the template with no date, and the gaps that read `--:--`.
+  - `shift-card-contract.test.ts` is now one rule: every card spreads the model and sets no data prop by hand. It absorbs `shared-shift-card-group-source.test.ts`.
+- **Dump diffs:** every one is a fix, recorded in `docs/things-we-flag.md`:
+  - #68 and #70 Fixed;
+  - #71 reworded as an open pay/DB decision (DST-day hours are wall clock in the DB itself);
+  - #74–#81 new.
+  - The biggest is #74: the EBA payment floor ignored the `FT` / `PT` codes on shifts, so FT shifts were topped up like casual ones.
+- **Tiles render identically.** The roster grid, My Roster pills and the template list show no dump diff.
+
 ### Phase 2 — Shared parts (M) — no visual change
 
 1. Extract each fact's rendering once: `TimeRange`, `RoleHeading`,

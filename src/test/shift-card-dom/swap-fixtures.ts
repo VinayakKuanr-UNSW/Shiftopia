@@ -4,7 +4,7 @@
  *
  * The mappers are COPIES of swaps.api.ts's module-private `mapDbToSwapRequest`
  * / `mapDbShift` / `mapDbEmployee` (reached only through Supabase reads).
- * Phase 1 replaces them with `fromSwapShift`; the dumps then show any difference.
+ * The cards convert those rows with the shared `fromShift` (core/ui/shift-card).
  * Rows carry the `shift_subgroup` embed because that is the only place a swap
  * row's group comes from.
  */
