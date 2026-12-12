@@ -51,6 +51,7 @@ import {
     type TeamMember,
 } from '../../model/team-availability.types';
 import type { CellMode } from './TeamAvailabilityGrid';
+import { formatTimeWindow } from '@/modules/core/lib/time-window';
 
 interface Props {
     members: ReadonlyArray<TeamMember>;
@@ -289,7 +290,7 @@ const TeamMobileDayList: React.FC<Props> = ({
                                             {cell?.state === 'assigned' && cell.shifts[0]
                                                 ? `${cell.shifts[0].start}–${cell.shifts[0].end}`
                                                 : cell?.windows[0]
-                                                  ? `${cell.windows[0].start}–${cell.windows[0].end}`
+                                                  ? formatTimeWindow(cell.windows[0].start, cell.windows[0].end)
                                                   : '—'}
                                         </Fact>
                                         {/* The desktop grid carries this as a

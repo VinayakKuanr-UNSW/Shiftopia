@@ -5,8 +5,8 @@
  * interfaces for shifts, groups, roles, or employees — import from here.
  *
  * Design contract:
- *  - ProjectedShift is the atomic unit consumed by every SmartShiftCard /
- *    ShiftCardCompact render. It carries everything needed for display plus
+ *  - ProjectedShift is the atomic unit consumed by every planner tile
+ *    (PlannerShiftTile) render. It carries everything needed for display plus
  *    a `raw` escape-hatch for DnD drag items and legacy mutation calls.
  *  - Projector output types (GroupProjection etc.) are immutable snapshots.
  *    Mutating them in UI is a bug — fire a Zustand action or TanStack mutation
@@ -71,7 +71,7 @@ interface ProjectedShift {
   /**
    * Escape hatch: the raw Supabase `Shift` row.
    * Use only for:
-   *   - SmartShiftCard / ShiftCardCompact (which accept the full Shift)
+   *   - PlannerShiftTile (which accepts the full Shift)
    *   - DnD drag-item construction
    *   - Mutation call arguments (useDeleteShift, useUpdateShift, …)
    * Do NOT read `raw.*` fields for display logic — use the typed fields above.

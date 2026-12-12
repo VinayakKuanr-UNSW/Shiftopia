@@ -57,9 +57,9 @@ export function AttendanceBreaksPanel({ shift, showActiveBreakAlert }: Attendanc
             >
               <span className="font-semibold text-foreground/90">Break #{b.break_seq}</span>
               <span className="text-muted-foreground">
-                {formatClockTime(b.break_start, 'h:mm a')} –{' '}
+                {formatClockTime(b.break_start, 'HH:mm')} –{' '}
                 {b.break_end ? (
-                  formatClockTime(b.break_end, 'h:mm a')
+                  formatClockTime(b.break_end, 'HH:mm')
                 ) : (
                   <span className="inline-flex items-center gap-1 font-bold text-amber-500 animate-pulse">
                     In Progress

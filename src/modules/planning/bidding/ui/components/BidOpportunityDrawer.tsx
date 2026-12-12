@@ -4,7 +4,7 @@ import { getBiddingClosesAt } from '../utils/bid-participation';
 import { Drawer, DrawerContent, DrawerTitle } from '@/modules/core/ui/primitives/drawer';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { calculateTimeRemaining, formatTimeRemaining } from '../views/OpenBidsView/utils';
-import { SharedShiftCard } from '../../../../planning/ui/components/SharedShiftCard';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import type { ShiftOpportunity } from '../types';
 
 interface Props {
@@ -22,6 +22,8 @@ export const BidOpportunityDrawer: React.FC<Props> = ({
     opp, onClose, onQuickBid, onWithdraw, rawShift,
     isPlacingBid, placingBidId, isWithdrawing,
 }) => {
+    // Null while the drawer is closed; the card only renders with an `opp`, which is built from this row.
+    const model = useShiftCardModel(opp ? (rawShift ?? {}) : null, { group: opp?.group, subGroup: opp?.subGroupName });
     return (
         <Drawer open={opp !== null} onOpenChange={open => { if (!open) onClose(); }}>
             <DrawerContent className="max-h-[88dvh] flex flex-col rounded-t-[32px]" aria-describedby={undefined}>
@@ -29,7 +31,7 @@ export const BidOpportunityDrawer: React.FC<Props> = ({
                     {opp ? `Shift detail — ${opp.role} on ${opp.date}` : 'Shift detail'}
                 </DrawerTitle>
                 <div className="flex-1 px-4 pb-8 pt-6">
-                    {opp && (() => {
+                    {opp && model && (() => {
                         const { participationStatus, currentBid } = opp;
                         const biddingCloses = getBiddingClosesAt(opp);
                         const tr = calculateTimeRemaining(biddingCloses.toISOString());
@@ -128,33 +130,16 @@ export const BidOpportunityDrawer: React.FC<Props> = ({
                                     <div className="w-12 h-1.5 rounded-full bg-border/40" />
                                 </div>
 
-                                <SharedShiftCard
-                                    variant="timecard"
-                                    hideActualClocking={true}
-                                    hidePayrollSection={true}
-                                    defaultExpandedSections={{ scheduled: true }}
-                                    identityGrid
-                                    organization={opp.organization}
-                                    department={opp.department}
-                                    subDepartment={opp.subDepartment}
-                                    group={opp.group}
-                                    subGroup={opp.subGroupName}
-                                    role={opp.role}
-                                    shiftDate={opp.date}
-                                    startTime={opp.startTime}
-                                    endTime={opp.endTime}
-                                    netLength={opp.netLength}
-                                    paidBreak={opp.paidBreak}
-                                    unpaidBreak={opp.unpaidBreak}
+                                <ShiftDetail
+                                    sections={['scheduled']}
+                                    openSections={['scheduled']}
+                                    {...toShiftDetailProps(model)}
                                     timerText={isTerminal ? undefined : (isExpired ? 'Bidding Closed' : `Closes in ${timerStr}`)}
                                     isExpired={isTerminal ? false : isExpired}
                                     isPast={isPast}
-                                    lifecycleStatus={opp.lifecycleStatus || 'Published'}
-                                    groupRef={opp.groupId || opp.groupType || opp.group}
                                     footerActions={footerActions}
                                     isFlat={false}
                                     className="shadow-2xl border-white/10"
-                                    shiftData={rawShift}
                                 />
 
                                 <div className="px-2 pb-4">

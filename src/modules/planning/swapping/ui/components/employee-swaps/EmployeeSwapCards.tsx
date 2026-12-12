@@ -3,17 +3,20 @@ import { motion } from 'framer-motion';
 import { ArrowLeftRight, Eye, X, Clock, XCircle, Ban, CheckCircle, Check } from 'lucide-react';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { cn } from '@/modules/core/lib/utils';
-import { formatShiftTime, formatShiftDate } from '@/modules/core/lib/date.utils';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import type { ShiftSwap } from '../../../api/swaps.api';
 import { getSwapClose } from '../../swap-timing';
 import { listItemSpring, type SwapItemContext, type TabType } from './employee-swaps.shared';
 import { SwapCardOfferButton } from './SwapOfferButtons';
 
+/** A swap always embeds its shift; this only keeps a malformed row from crashing the list. */
+const NO_ROW = {};
+
 /** A swap I offered on, with my offer's state. */
 export const MyOfferCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext }> = ({ swap, ctx }) => {
     const { now, userId, isBulkModeActive, selectedSwapIds, handleSelectSwap } = ctx;
     const shift = (swap as any).requester_shift;
+    const model = useShiftCardModel(shift ?? NO_ROW);
     const myOffer = ((swap as any).swap_offers || []).find((o: any) => o.offerer_id === userId || o.offerer?.id === userId);
 
     // Offer close = shift start, tz-correct.
@@ -44,23 +47,10 @@ export const MyOfferCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext }> = 
 
     return (
         <motion.div key={swap.id} {...listItemSpring} whileHover={{ y: -2, transition: { duration: 0.15 } }} whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}>
-            <SharedShiftCard
-                variant="timecard"
-                identityGrid
-                organization={shift?.organizations?.name || ''}
-                department={shift?.departments?.name || ''}
-                subDepartment={shift?.sub_departments?.name}
-                subGroup={(shift as any)?.sub_group_name}
-                role={shift?.roles?.name || 'Unknown Role'}
-                shiftDate={formatShiftDate(shift, 'EEE, MMM d', shift?.shift_date || '')}
-                startTime={formatShiftTime(shift, 'start', 'HH:mm')}
-                endTime={formatShiftTime(shift, 'end', 'HH:mm')}
-                netLength={shift?.net_length_minutes || 0}
-                paidBreak={shift?.paid_break_minutes ?? 0}
-                unpaidBreak={shift?.unpaid_break_minutes ?? 0}
+            <ShiftDetail
+                {...toShiftDetailProps(model)}
                 timerText={timerDisplay}
                 isExpired={isExpired}
-                groupRef={shift}
 
                 footerActions={
                     <div className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-md border text-[13px] font-medium ${status.color}`}>
@@ -93,6 +83,7 @@ export const MyOfferCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext }> = 
 export const MySwapCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext }> = ({ swap, ctx }) => {
     const { now, isBulkModeActive, selectedSwapIds, handleSelectSwap, onViewOffers, onCancel, isCancelling } = ctx;
     const shift = (swap as any).requester_shift;
+    const model = useShiftCardModel(shift ?? NO_ROW);
 
     // Offer close = shift start, tz-correct.
     const { isClosed, timerText } = getSwapClose(shift, now);
@@ -104,24 +95,10 @@ export const MySwapCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext }> = (
 
     return (
         <motion.div key={swap.id} {...listItemSpring} whileHover={{ y: -2, transition: { duration: 0.15 } }} whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}>
-            <SharedShiftCard
-                variant="timecard"
-                identityGrid
-                organization={shift?.organizations?.name || 'ICC Sydney'}
-                department={shift?.departments?.name || 'Department'}
-                subDepartment={shift?.sub_departments?.name}
-                subGroup={(shift as any)?.sub_group_name}
-                role={shift?.roles?.name || 'Shift'}
-                shiftDate={formatShiftDate(shift, 'EEEE, MMM d, yyyy', 'Unknown')}
-                startTime={formatShiftTime(shift, 'start', 'HH:mm', '00:00')}
-                endTime={formatShiftTime(shift, 'end', 'HH:mm', '00:00')}
-                netLength={shift?.net_length_minutes || 0}
-                paidBreak={shift?.paid_break_minutes || 0}
-                unpaidBreak={shift?.unpaid_break_minutes || 0}
+            <ShiftDetail
+                {...toShiftDetailProps(model)}
                 timerText={timerDisplay}
                 isExpired={isExpired}
-                lifecycleStatus={shift?.lifecycle_status}
-                groupRef={shift}
 
                 footerActions={
                     <div className="flex flex-col gap-1.5">
@@ -204,6 +181,7 @@ export const MySwapCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext }> = (
 export const AvailableSwapCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext }> = ({ swap, ctx }) => {
     const { now, myActiveOfferSwapIds, isBulkModeActive, selectedSwapIds, handleSelectSwap, onOffer, isMakingOffer } = ctx;
     const shift = (swap as any).requester_shift;
+    const model = useShiftCardModel(shift ?? NO_ROW);
 
     // Offer close = shift start, tz-correct.
     const { isClosed, timerText } = getSwapClose(shift, now);
@@ -213,24 +191,10 @@ export const AvailableSwapCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext
 
     return (
         <motion.div key={swap.id} {...listItemSpring} whileHover={{ y: -2, transition: { duration: 0.15 } }} whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}>
-            <SharedShiftCard
-            variant="timecard"
-            identityGrid
-            organization={shift?.organizations?.name || 'ICC Sydney'}
-            department={shift?.departments?.name || 'Department'}
-            subDepartment={shift?.sub_departments?.name}
-            subGroup={(shift as any)?.sub_group_name}
-            role={shift?.roles?.name || 'Shift'}
-            shiftDate={formatShiftDate(shift, 'EEE, MMM d', 'Unknown')}
-            startTime={formatShiftTime(shift, 'start', 'HH:mm', '00:00')}
-            endTime={formatShiftTime(shift, 'end', 'HH:mm', '00:00')}
-            netLength={shift?.net_length_minutes || 0}
-            paidBreak={shift?.paid_break_minutes || 0}
-            unpaidBreak={shift?.unpaid_break_minutes || 0}
+            <ShiftDetail
+            {...toShiftDetailProps(model)}
             timerText={timerText}
             isExpired={isExpired}
-            lifecycleStatus={shift?.lifecycle_status}
-            groupRef={shift}
 
             footerActions={
                 isExpired ? (
@@ -271,6 +235,7 @@ export const AvailableSwapCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext
 export const SwapListItem: React.FC<{ swap: ShiftSwap; tab: TabType; ctx: SwapItemContext }> = ({ swap, tab, ctx }) => {
     const { now, myActiveOfferSwapIds, isBulkModeActive, selectedSwapIds, handleSelectSwap, onOpenDetail } = ctx;
     const shift = (swap as any).requester_shift;
+    const model = useShiftCardModel(shift ?? NO_ROW);
     const hasOffered = myActiveOfferSwapIds.has(swap.id);
 
     // Offer close = shift start, tz-correct.
@@ -320,25 +285,11 @@ export const SwapListItem: React.FC<{ swap: ShiftSwap; tab: TabType; ctx: SwapIt
                 </button>
             )}
             <div className="flex-1 min-w-0">
-                <SharedShiftCard
-                    variant="default"
+                <ShiftDetail
                     isFlat={true}
-                    organization={shift?.organizations?.name || 'ICC Sydney'}
-                    department={shift?.departments?.name || 'Department'}
-                    subGroup={shift?.sub_departments?.name}
-                    role={shift?.roles?.name || 'Shift'}
-                    shiftDate={formatShiftDate(shift, 'EEE d MMM', '—')}
-                    startTime={formatShiftTime(shift, 'start', 'HH:mm', '—')}
-                    endTime={formatShiftTime(shift, 'end', 'HH:mm', '—')}
-                    netLength={shift?.net_length_minutes || shift?.net_length || 0}
-                    paidBreak={shift?.paid_break_minutes || 0}
-                    unpaidBreak={shift?.unpaid_break_minutes || 0}
+                    {...toShiftDetailProps(model)}
                     timerText={isExpired ? 'Closed' : timerText}
                     isExpired={isExpired}
-                    groupRef={shift}
-                    shiftData={{
-                        lifecycle_status: swap.status,
-                    }}
                     onClick={() => {
                         if (isBulkModeActive) {
                             if (tab !== 'available-swaps' || !hasOffered) {

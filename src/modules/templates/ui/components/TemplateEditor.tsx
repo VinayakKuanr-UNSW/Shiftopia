@@ -11,7 +11,7 @@ import {
 } from '../../model/templates.types';
 import { OFFICE_SUBGROUP_NAME } from '@/modules/rosters/domain/subgroupRules';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
-import ShiftCard from './ShiftCard';
+import TemplateShiftSummary from './TemplateShiftSummary';
 import { EnhancedAddShiftModal } from '@/modules/rosters';
 import { TemplateGroupCard } from './editor/TemplateGroupCard';
 import { TemplateSubgroupCard } from './editor/TemplateSubgroupCard';
@@ -150,7 +150,6 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
   };
 
   const handleShiftModalSave = (shiftData: any) => {
-    console.log('[TemplateEditor] handleShiftModalSave received:', shiftData);
     if (!shiftModalContext) return;
 
     const { groupId, subGroupId, editShift } = shiftModalContext;
@@ -195,13 +194,9 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
               : null,
     };
 
-    console.log('[TemplateEditor] shiftPayload to save:', shiftPayload);
-
     if (editShift) {
-      console.log('[TemplateEditor] Updating shift:', editShift.id);
       onUpdateShift(groupId, subGroupId, editShift.id, shiftPayload);
     } else {
-      console.log('[TemplateEditor] Adding new shift');
       onAddShift(groupId, subGroupId, shiftPayload);
     }
 
@@ -257,15 +252,15 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({
                       renderShifts={(sg) =>
                         sg.shifts && sg.shifts.length > 0 ? (
                           <div className="flex flex-col gap-1.5 w-full group/cell">
-                            <div className="rounded-xl border border-white/10 dark:border-white/10 bg-slate-900/60 dark:bg-slate-900/60 overflow-hidden divide-y divide-white/[0.06] dark:divide-white/[0.06] shadow-sm w-full">
+                            <div className="flex flex-col gap-1.5 w-full">
                               {[...sg.shifts]
                                 .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''))
                                 .map((shift) => (
-                                  <ShiftCard
+                                  <TemplateShiftSummary
                                     key={String(shift.id)}
                                     shift={shift}
-                                    isReadOnly={isReadOnly}
                                     groupColor={getGroupColor(grp)}
+                                    isReadOnly={isReadOnly}
                                     onEdit={() =>
                                       openEditShiftModal(grp, subGroup, shift)
                                     }

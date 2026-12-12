@@ -26,7 +26,7 @@ import { cn } from '@/modules/core/lib/utils';
 import type { ContractBasis } from '../../domain/contract-basis';
 // Shared with the Full-Time card on AvailabilityPage so both render the same
 // contract field identically. See ui/envelope-format.ts.
-import { formatEnvelopeDays as formatDays, formatEnvelopeTime as formatTime } from '../envelope-format';
+import { formatEnvelopeDays as formatDays, formatEnvelopeSpan } from '../envelope-format';
 
 
 interface ContractBasisBannerProps {
@@ -74,7 +74,7 @@ export const ContractBasisBanner: React.FC<ContractBasisBannerProps> = ({ basis,
                         {typeof weekly === 'number' ? ` — your contract is ${weekly}h a week` : ''}.
                     </span>{' '}
                     {envelope.isConfigured
-                        ? `You can be rostered ${formatTime(envelope.spanStart)}–${formatTime(envelope.spanEnd)}, ${formatDays(envelope.days)}.`
+                        ? `You can be rostered ${formatEnvelopeSpan(envelope.spanStart, envelope.spanEnd)}, ${formatDays(envelope.days)}.`
                         : 'You can be rostered at any time your contract allows.'}
                     {' '}Time off is managed through{' '}
                     <Link to="/my-leave" className="font-semibold underline underline-offset-2">

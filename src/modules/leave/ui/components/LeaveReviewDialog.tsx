@@ -53,6 +53,7 @@ import { CardDialogClose, LeaveCardDialog, cardDivide, cardField, cardSection } 
 import type { ToilPosition } from '@/modules/toil/model/toil.types';
 import { fmtToil, isPartialDayToil, rosteredSpanMinutes, toilApprovalCheck } from '@/modules/toil/domain/toil-rules';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 
 interface LeaveReviewDialogProps {
     request: LeaveRequest | null;
@@ -347,7 +348,7 @@ export const LeaveReviewDialog: React.FC<LeaveReviewDialogProps> = ({
                                     {shifts.map(s => (
                                         <li key={s.shiftId} className={cn(text.caption, 'flex justify-between gap-2 tabular-nums')}>
                                             <span>
-                                                {format(parseISO(s.shiftDate), 'EEE d MMM')} · {formatClockTime(s.startTime, 'h:mm a', s.startTime ?? '')}–{formatClockTime(s.endTime, 'h:mm a', s.endTime ?? '')}
+                                                {format(parseISO(s.shiftDate), 'EEE d MMM')} · {formatClockTime(s.startTime, 'HH:mm', s.startTime ?? '')}–{formatWindowEnd(formatClockTime(s.endTime, 'HH:mm', s.endTime ?? ''))}
                                             </span>
                                             <span className={s.started ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-muted-foreground'}>
                                                 {s.worked ? 'kept — worked' : s.started ? 'kept — started'

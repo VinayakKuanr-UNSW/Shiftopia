@@ -5,8 +5,10 @@ import { getBiddingClosesAt } from '../utils/bid-participation';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { calculateTimeRemaining, formatTimeRemaining } from '../views/OpenBidsView/utils';
-import { SharedShiftCard } from '../../../../planning/ui/components/SharedShiftCard';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import type { ShiftOpportunity } from '../types';
+
+const NO_ROW = {};
 
 const listItemSpring = {
     layout: true as const,
@@ -33,6 +35,8 @@ export const BidOpportunityCard: React.FC<Props> = ({
     isPlacingBid, placingBidId, isWithdrawing, isBulkModeActive = false,
 }) => {
     const { participationStatus, currentBid } = opp;
+    // `opp` is built from this same row, so it is always there; NO_ROW only keeps a stale list from crashing.
+    const model = useShiftCardModel(rawShift ?? NO_ROW, { group: opp.group, subGroup: opp.subGroupName });
 
     const biddingCloses = getBiddingClosesAt(opp);
     const tr = calculateTimeRemaining(biddingCloses.toISOString());
@@ -169,32 +173,15 @@ export const BidOpportunityCard: React.FC<Props> = ({
 
     return (
         <motion.div key={opp.id} {...listItemSpring} whileHover={{ y: -2, transition: { duration: 0.15 } }} whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}>
-            <SharedShiftCard
-                variant="timecard"
-                hideActualClocking={true}
-                hidePayrollSection={true}
-                defaultExpandedSections={{ scheduled: true }}
-                identityGrid
-                organization={opp.organization}
-                department={opp.department}
-                subDepartment={opp.subDepartment}
-                group={opp.group}
-                subGroup={opp.subGroupName}
-                role={opp.role}
-                shiftDate={opp.date}
-                startTime={opp.startTime}
-                endTime={opp.endTime}
-                netLength={opp.netLength}
-                paidBreak={opp.paidBreak}
-                unpaidBreak={opp.unpaidBreak}
+            <ShiftDetail
+                sections={['scheduled']}
+                openSections={['scheduled']}
+                {...toShiftDetailProps(model)}
                 timerText={timerDisplay}
                 isExpired={isTerminal ? false : tr.isExpired}
                 isPast={isPast}
-                lifecycleStatus={opp.lifecycleStatus || 'Published'}
-                groupRef={opp.groupId || opp.groupType || opp.group}
                 footerActions={footerActions}
                 topContent={topContent}
-                shiftData={rawShift}
             />
         </motion.div>
     );

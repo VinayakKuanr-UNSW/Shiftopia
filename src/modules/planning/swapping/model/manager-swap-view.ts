@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { format, parse } from 'date-fns';
 import { SwapRequestWithDetails, SwapStatus } from './swap.types';
 
@@ -28,6 +29,8 @@ export interface SwapRequestManagement {
         subDepartmentId?: string;
         lifecycleStatus?: string;
         stateId?: string;
+        /** The shift row itself (a `mapDbShift` superset), for the shared card model. */
+        row?: Record<string, any>;
     };
 
 
@@ -56,6 +59,8 @@ export interface SwapRequestManagement {
         subDepartmentId?: string;
         lifecycleStatus?: string;
         stateId?: string;
+        /** The shift row itself (a `mapDbShift` superset), for the shared card model. */
+        row?: Record<string, any>;
     } | null;
 
 
@@ -128,7 +133,7 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             roleName: apiData.requestedShift?.roles?.name || 'Any Role',
             date: apiData.requestedShift?.shiftDate || '',
             formattedDate: apiData.requestedShift?.shiftDate ? format(parse(apiData.requestedShift.shiftDate, 'yyyy-MM-dd', new Date()), 'EEE, MMM d, yyyy') : '',
-            time: apiData.requestedShift ? `${apiData.requestedShift.startTime} - ${apiData.requestedShift.endTime}` : 'No Shift',
+            time: apiData.requestedShift ? `${apiData.requestedShift.startTime} - ${formatWindowEnd(apiData.requestedShift.endTime)}` : 'No Shift',
             duration: recVal.durationHours > 0 ? `${recVal.durationHours.toFixed(1)}h` : '0h',
             durationNum: recVal.durationHours,
             netLengthMinutes: recNet,
@@ -146,6 +151,7 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             subDepartmentId: apiData.requestedShift?.subDepartmentId,
             lifecycleStatus: apiData.requestedShift?.lifecycleStatus || 'Published',
             stateId: apiData.requestedShift?.stateId || 'S?',
+            row: apiData.requestedShift ?? undefined,
         };
     } else if (activeOffer?.offered_shift) {
         // Open-market swap where an offer was accepted
@@ -162,7 +168,7 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             roleName: os.roles?.name || 'Unknown Role',
             date: osDateRaw,
             formattedDate: osDateRaw ? format(parse(osDateRaw, 'yyyy-MM-dd', new Date()), 'EEE, MMM d, yyyy') : '',
-            time: `${osStart} - ${osEnd}`,
+            time: `${osStart} - ${formatWindowEnd(osEnd)}`,
             duration: `${offerDurationHours.toFixed(1)}h`,
             durationNum: offerDurationHours,
             netLengthMinutes: osNet,
@@ -180,6 +186,7 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             subDepartmentId: os.subDepartmentId,
             lifecycleStatus: os.lifecycleStatus ?? 'Published',
             stateId: os.stateId || 'S?',
+            row: os,
         };
     }
 
@@ -190,7 +197,7 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             roleName: apiData.originalShift?.roles?.name || 'Unknown Role',
             date: apiData.originalShift?.shiftDate || '',
             formattedDate: apiData.originalShift?.shiftDate ? format(parse(apiData.originalShift.shiftDate, 'yyyy-MM-dd', new Date()), 'EEE, MMM d, yyyy') : '',
-            time: `${apiData.originalShift?.startTime} - ${apiData.originalShift?.endTime}`,
+            time: `${apiData.originalShift?.startTime} - ${formatWindowEnd(apiData.originalShift?.endTime)}`,
             duration: `${reqVal.durationHours.toFixed(1)}h`,
             durationNum: reqVal.durationHours,
             netLengthMinutes: apiData.originalShift?.netLength ?? Math.round(reqVal.durationHours * 60),
@@ -208,6 +215,7 @@ export const mapToUIModel = (apiData: SwapRequestWithDetails): SwapRequestManage
             subDepartmentId: apiData.originalShift?.subDepartmentId,
             lifecycleStatus: apiData.originalShift?.lifecycleStatus || 'Published',
             stateId: apiData.originalShift?.stateId || 'S?',
+            row: apiData.originalShift ?? undefined,
         },
         recipient,
         status: apiData.status as any,

@@ -1,0 +1,100 @@
+import React from 'react';
+import {
+  Clock,
+  UserCheck as LucideUserCheck,
+  CheckSquare,
+  Square,
+  Users,
+} from 'lucide-react';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
+import { Button } from '@/modules/core/ui/primitives/button';
+import { cn } from '@/modules/core/lib/utils';
+
+import type { ManagerBidShift, OpenShift, TimeRemaining } from './types';
+import { formatTimeRemaining } from './utils';
+
+interface ManagerBidShiftDetailProps {
+  /** `group.items` is `ManagerBidShift[]`; this card only reads `group` and
+   *  `location` from the wider `OpenShift`, and both already have `||`
+   *  fallbacks. Narrowing the prop instead of forcing a cast keeps the call
+   *  site honest about what is actually guaranteed. */
+  shift: ManagerBidShift & Partial<OpenShift>;
+  isSelected: boolean;
+  onClick: () => void;
+  timeRemaining: TimeRemaining;
+  isBulkMode?: boolean;
+  isBulkSelected?: boolean;
+
+}
+
+export const ManagerBidShiftDetail: React.FC<ManagerBidShiftDetailProps> = ({
+  shift,
+  isSelected,
+  onClick,
+  timeRemaining,
+  isBulkMode = false,
+  isBulkSelected = false,
+
+}) => {
+  const bidsCount = shift.bidCount ?? (shift as any).bidsCount ?? 0;
+  const assignedName = shift.assignedEmployeeName || (shift as any).assigned_employee_name || (shift as any).employeeName;
+  const isAssigned = !!(shift.assignedEmployeeId || assignedName);
+  // `useManagerBidShifts` spreads the shift row into `shift`, so it reads as a row.
+  const model = useShiftCardModel(shift, { employeeName: assignedName });
+
+  const footerActions = (
+    <div className="flex flex-col gap-2 mt-2 w-full">
+      {isAssigned ? (
+        <div className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold uppercase tracking-wider">
+          <LucideUserCheck className="h-4 w-4 shrink-0" />
+          Assigned to {assignedName || 'Employee'}
+        </div>
+      ) : bidsCount > 0 ? (
+        <Button
+          className="w-full font-semibold text-[11px] uppercase tracking-wider h-10 rounded-xl transition-all shadow-md bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-900/30"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClick();
+          }}
+        >
+          <Users className="mr-2 h-4 w-4" /> Review Bids ({bidsCount})
+        </Button>
+      ) : (
+        <div className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-muted/20 border border-border/30 text-muted-foreground/50 text-[11px] font-bold uppercase tracking-wider">
+          <Clock className="h-3.5 w-3.5 shrink-0" /> No Bids Placed
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <ShiftDetail
+        sections={['scheduled']}
+        openSections={['scheduled']}
+        {...toShiftDetailProps(model)}
+        timerText={timeRemaining.isExpired ? 'Bidding Closed' : `Closes in ${formatTimeRemaining(timeRemaining)}`}
+        isExpired={timeRemaining.isExpired}
+        footerActions={footerActions}
+
+        topContent={
+            isBulkMode ? (
+                <div className="flex flex-col gap-2 w-full">
+                    <div className="flex items-center gap-2">
+                        <span className="text-cyan-400/80">
+                          {isBulkSelected ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground/60 font-bold uppercase tracking-wider">
+                            {isBulkSelected ? 'Selected' : 'Select'}
+                        </span>
+                    </div>
+                </div>
+            ) : undefined
+        }
+        className={cn(
+            isSelected && !isBulkMode && 'bg-primary/5 border-l-4 border-l-primary shadow-inner',
+            isBulkSelected && 'bg-primary/10 border-l-4 border-l-primary shadow-inner'
+        )}
+        onClick={bidsCount > 0 ? onClick : undefined}
+    />
+  );
+};

@@ -401,9 +401,9 @@ export async function getShiftsForTimesheet(
                       isTraining: shift.is_training === true,
                       isSunday,
                       isPublicHoliday,
-                      // Regex-matched against the raw DB value ('full_time',
-                      // 'flexible_part_time', ...) — resolvePaymentMinEngagementMinutes
-                      // is tolerant of snake_case, no mapping needed here.
+                      // The raw DB value: a shift code (FT, PT, Casual) or a profile word
+                      // (Full-Time, ...); resolvePaymentMinEngagementMinutes reads both,
+                      // so no mapping is needed here.
                       employmentType: shift.target_employment_type ?? employee?.employment_type ?? null,
                       isSecurityRole: isSecurityRoleForFloor,
                   })

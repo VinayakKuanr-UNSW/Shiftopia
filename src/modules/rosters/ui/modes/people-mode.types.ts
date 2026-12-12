@@ -19,7 +19,7 @@ export interface PeopleModeShift {
     isCancelled: boolean;
     eventTags?: Array<{ name: string; color: string }>;
     requiredSkills?: string[];
-    /** Raw shift entity for SmartShiftCard rendering */
+    /** Raw shift entity for the planner tile */
     rawShift?: Shift;
 }
 

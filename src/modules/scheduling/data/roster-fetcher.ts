@@ -404,15 +404,15 @@ export class RosterFetcher {
         const windowEnd = dates[dates.length - 1];
         const employeeIds = employees.map(e => e.id);
 
-        // leave_requests start/end are timestamptz in prod — the T23:59:59
-        // suffix keeps a same-day range overlapping (parity with payroll's
-        // leaveGrossPay reader).
+        // leave_requests start/end are calendar dates stored as UTC-midnight
+        // timestamptz, end inclusive — compared as plain dates, exactly as
+        // leave.api.ts writes them (venueDayBounds in date.utils).
         const { data, error } = await this.supabase
             .from('leave_requests')
             .select('employee_id, start_date, end_date, status')
             .in('employee_id', employeeIds)
             .eq('status', status)
-            .lte('start_date', `${windowEnd}T23:59:59`)
+            .lte('start_date', windowEnd)
             .gte('end_date', windowStart);
 
         if (error) {

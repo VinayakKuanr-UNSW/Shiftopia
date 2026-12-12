@@ -23,6 +23,7 @@
  * Purely presentational — every value and callback comes from useAutoScheduler.
  */
 
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import {
@@ -969,7 +970,7 @@ export const AutoSchedulerMobileFlow: React.FC<AutoSchedulerMobileFlowProps> = (
                                                 <p className="text-[14px] font-semibold text-foreground">
                                                     {formatCalendarDate(audit.shiftDate, 'EEE d MMM')}
                                                     <span className="ml-2 font-normal text-muted-foreground">
-                                                        {audit.startTime}–{audit.endTime}
+                                                        {audit.startTime}–{formatWindowEnd(audit.endTime)}
                                                     </span>
                                                 </p>
                                                 {audit.roleName && (

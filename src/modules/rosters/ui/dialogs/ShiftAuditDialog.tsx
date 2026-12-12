@@ -13,6 +13,7 @@
  * - Licensing & Mandatory Qualifications (e.g., Security 1AC)
  */
 
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React from 'react';
 import { format, parseISO } from 'date-fns';
 import {
@@ -72,7 +73,7 @@ export const ShiftAuditDialog: React.FC<ShiftAuditDialogProps> = ({
   const targetEmployment = row.target_employment_type || (employeeName ? 'Casual' : 'Unspecified');
 
   const startTimeStr = row.start_time ? row.start_time.slice(0, 5) : '--:--';
-  const endTimeStr = row.end_time ? row.end_time.slice(0, 5) : '--:--';
+  const endTimeStr = row.end_time ? formatWindowEnd(row.end_time) : '--:--';
   const shiftDateFormatted = row.shift_date
     ? format(parseISO(row.shift_date), 'EEEE, d MMMM yyyy')
     : 'Unknown Date';

@@ -36,9 +36,9 @@ const sources = tsxFiles(SRC).map((f) => ({
  * density belong to the grid pass, not this one.
  */
 const GRID_CARDS = [
-  'rosters/ui/components/SmartShiftCard.tsx',
   'rosters/ui/components/ShiftCardLegend.tsx',
-  'templates/ui/components/ShiftCard.tsx',
+  // ShiftPill's look, kept exact (Phase 3 pick D1), press-scale included.
+  'core/ui/shift-card/ShiftTile.tsx',
   'templates/ui/components/editor/TemplateGroupCard.tsx',
   'templates/ui/components/editor/TemplateSubgroupCard.tsx',
 ];
@@ -54,7 +54,9 @@ const KNOWN_OFFENDERS = [
 
 const DOMAIN_CARDS = sources.filter(
   (s) =>
-    /Card[s]?\.tsx$/.test(s.rel) &&
+    // Everything in the shift-card folder is a card, whatever its file is called
+    // (ShiftTile, ShiftSummary, ShiftDetail and its panes, the parts).
+    (/Card[s]?\.tsx$/.test(s.rel) || s.rel.startsWith('modules/core/ui/shift-card/')) &&
     !s.rel.includes('core/ui/primitives/') &&
     !GRID_CARDS.some((g) => s.rel.endsWith(g)) &&
     !KNOWN_OFFENDERS.some((k) => s.rel.endsWith(k)),

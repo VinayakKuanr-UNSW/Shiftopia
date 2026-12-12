@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useState, useMemo } from 'react';
 import { Calendar, Users, AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
 import { ScrollArea } from '@/modules/core/ui/primitives/scroll-area';
@@ -6,7 +7,7 @@ import { Card } from '@/modules/core/ui/primitives/card';
 import { format, parseISO } from 'date-fns';
 import { Shift } from '@/modules/rosters/api/shifts.api';
 import { useEvents, useUnpublishShift } from '@/modules/rosters/state/useRosterShifts';
-import { SmartShiftCard, ComplianceInfo } from '@/modules/rosters/ui/components/SmartShiftCard';
+import { PlannerShiftTile } from '@/modules/rosters/ui/components/PlannerShiftTile';
 import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCardOverflowMenu';
 import { RosterEmptyState } from '@/modules/rosters/ui/components/RosterEmptyState';
 import { ShiftExpandDialog } from '@/modules/rosters/ui/dialogs/ShiftExpandDialog';
@@ -39,8 +40,6 @@ interface EventsModeViewProps {
   isShiftsLoading?: boolean;
   /** Organization ID for fetching events */
   organizationId?: string;
-  /** Compliance data map */
-  complianceMap?: Record<string, ComplianceInfo>;
   /** Phase-2: typed projection snapshot from useRosterProjections */
   projection?: EventsProjection;
   onEditShift?: (shift: any) => void;
@@ -104,7 +103,6 @@ export const EventsModeView: React.FC<EventsModeViewProps> = ({
   shifts = [],
   isShiftsLoading = false,
   organizationId,
-  complianceMap,
   projection,
   onEditShift,
   canEdit = false,
@@ -377,7 +375,7 @@ export const EventsModeView: React.FC<EventsModeViewProps> = ({
                           <Calendar className="h-3 w-3" />
                           {format(group.eventDate, 'MMM d, yyyy')}
                           {group.startTime && (
-                            <span className="tabular-nums">· {group.startTime}–{group.endTime}</span>
+                            <span className="tabular-nums">· {group.startTime}–{formatWindowEnd(group.endTime)}</span>
                           )}
                           <span>· {group.location}</span>
                         </div>
@@ -425,14 +423,11 @@ export const EventsModeView: React.FC<EventsModeViewProps> = ({
                             style={{ animationDelay: `calc(${shiftIdx} * 35ms)` }}
                             className="animate-[slideUpFade_0.2s_ease_forwards]"
                           >
-                            <SmartShiftCard
+                            <PlannerShiftTile
                               shift={shift}
-                              variant="compact"
-                              compliance={complianceMap?.[shift.id]}
                               isLocked={isLocked}
                               isPast={isPast}
                               isDnDActive={isDnDModeActive}
-                              showStatusIcons={true}
                               headerAction={buildShiftMenu(shift)}
                               onClick={() => isPast ? undefined : onEditShift?.(shift)}
                             />

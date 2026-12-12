@@ -39,6 +39,9 @@ const AVAILABILITY_ERRORS = {
   END_DATE_TOO_FAR: 'End date cannot be more than 180 days in the future',
 } as const;
 
+/** The midnight that closes the day, when used as a window's END. */
+const MIDNIGHT = '00:00';
+
 // ============================================================================
 // DATABASE ERROR TRANSLATION
 // ============================================================================
@@ -120,14 +123,19 @@ function validateTimeRange(
       return { valid: false, errors };
     }
 
-    // Check that they're not equal
-    if (startTime === endTime) {
-      errors.push(AVAILABILITY_ERRORS.TIME_ZERO_LENGTH);
-    }
-
-    // Check that start < end (same day constraint)
-    if (startTime >= endTime) {
-      errors.push(AVAILABILITY_ERRORS.TIME_ORDER_INVALID);
+    // A window is half-open [start, end) within one day. An END of 00:00 is the
+    // midnight that closes the day ("until midnight"; 00:00–00:00 = all day),
+    // as every reader of availability_slots treats it. Without this the only
+    // way to reach midnight was 23:59, which failed a shift ending at 00:00.
+    const endsAtMidnight = endTime === MIDNIGHT;
+    if (!endsAtMidnight) {
+      if (startTime === endTime) {
+        errors.push(AVAILABILITY_ERRORS.TIME_ZERO_LENGTH);
+      }
+      // Same-day constraint: anything else that wraps past midnight is refused.
+      if (startTime >= endTime) {
+        errors.push(AVAILABILITY_ERRORS.TIME_ORDER_INVALID);
+      }
     }
   }
 

@@ -1,0 +1,662 @@
+<span data-radix-focus-guard="" tabindex="0" style="outline: none; opacity: 0; position: fixed; pointer-events: none;" data-aria-hidden="true" aria-hidden="true">
+</span>
+<div data-aria-hidden="true" aria-hidden="true">
+</div>
+<div data-state="open" class="bg-black/50 backdrop-blur-sm fixed inset-0 z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" style="pointer-events: auto;" data-aria-hidden="true" aria-hidden="true">
+</div>
+<div role="dialog" id="radix-:id0:" aria-describedby="radix-:id1:" aria-labelledby="radix-:id2:" data-state="open" class="border border-border/60 text-foreground shadow-xl sm:max-w-[min(1400px,95vw)] fixed left-[50%] top-[50%] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] w-[calc(100vw-2rem)] sm:w-full max-h-[90vh] p-0 overflow-hidden bg-card/95 flex flex-col z-[150]" tabindex="-1" style="pointer-events: auto;">
+<div class="flex flex-col gap-1.5 text-left pr-10 sr-only">
+<h2 id="radix-:id2:" class="text-[17px] font-semibold leading-tight tracking-tight text-foreground">My Shift Offers</h2>
+<p id="radix-:id1:" class="text-[13px] leading-relaxed text-muted-foreground">Review and respond to shift offers assigned to you.</p>
+</div>
+<div class="flex items-center gap-3 px-5 py-4 border-b border-border/40 shrink-0">
+<div class="h-10 w-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-inbox h-5 w-5 text-blue-600 dark:text-blue-400" aria-hidden="true">
+<polyline points="22 12 16 12 14 15 10 15 8 12 2 12">
+</polyline>
+<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z">
+</path>
+</svg>
+</div>
+<div class="flex-1 min-w-0">
+<h2 class="text-[15px] font-bold tracking-tight text-foreground leading-none">Shift Offers</h2>
+<p class="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground mt-1">My Inbox</p>
+</div>
+<button class="inline-flex items-center justify-center whitespace-nowrap text-[13px] font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] hover:bg-accent/10 hover:text-accent-foreground h-[44px] w-[44px] md:h-[36px] md:w-[36px] min-h-[44px] min-w-[44px] rounded-xl shrink-0" aria-label="Close shift offers" type="button">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-5 w-5" aria-hidden="true">
+<path d="M18 6 6 18">
+</path>
+<path d="m6 6 12 12">
+</path>
+</svg>
+</button>
+</div>
+<div class="flex items-center justify-between px-5 pt-4 pb-2 shrink-0 gap-3 flex-wrap">
+<div class="flex gap-2 overflow-x-auto scrollbar-none" role="tablist" aria-label="Offer status">
+<button type="button" role="tab" id="offers-tab-pending" aria-selected="true" aria-controls="offers-panel-pending" class="text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex items-center justify-center gap-2 px-4 rounded-xl uppercase transition-colors shrink-0 bg-foreground text-background">Pending<span class="h-5 min-w-[1.25rem] rounded-full text-[11px] leading-none flex items-center justify-center px-1.5 font-bold tabular-nums bg-background/20 text-background">5</span>
+</button>
+<button type="button" role="tab" id="offers-tab-accepted" aria-selected="false" aria-controls="offers-panel-accepted" class="text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex items-center justify-center gap-2 px-4 rounded-xl uppercase transition-colors shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted">Accepted<span class="h-5 min-w-[1.25rem] rounded-full text-[11px] leading-none flex items-center justify-center px-1.5 font-bold tabular-nums bg-muted-foreground/20 text-muted-foreground">5</span>
+</button>
+<button type="button" role="tab" id="offers-tab-declined" aria-selected="false" aria-controls="offers-panel-declined" class="text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex items-center justify-center gap-2 px-4 rounded-xl uppercase transition-colors shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted">Declined<span class="h-5 min-w-[1.25rem] rounded-full text-[11px] leading-none flex items-center justify-center px-1.5 font-bold tabular-nums bg-muted-foreground/20 text-muted-foreground">5</span>
+</button>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] border border-border bg-transparent hover:bg-muted shadow-none md:h-[32px] h-8 px-2.5 text-[11px] font-black uppercase tracking-wider rounded-xl transition-colors gap-1.5 text-muted-foreground hover:text-foreground" type="button" aria-pressed="false">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-checks h-4 w-4" aria-hidden="true">
+<path d="m3 17 2 2 4-4">
+</path>
+<path d="m3 7 2 2 4-4">
+</path>
+<path d="M13 6h8">
+</path>
+<path d="M13 12h8">
+</path>
+<path d="M13 18h8">
+</path>
+</svg>
+<span>Bulk Mode</span>
+</button>
+<div class="flex items-center gap-1 bg-muted/40 p-1 rounded-xl border border-border/40 shrink-0">
+<button type="button" aria-label="Table view" aria-pressed="false" class="p-1.5 rounded-lg transition-colors text-muted-foreground hover:text-foreground">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list h-4 w-4" aria-hidden="true">
+<path d="M3 12h.01">
+</path>
+<path d="M3 18h.01">
+</path>
+<path d="M3 6h.01">
+</path>
+<path d="M8 12h13">
+</path>
+<path d="M8 18h13">
+</path>
+<path d="M8 6h13">
+</path>
+</svg>
+</button>
+<button type="button" aria-label="Card view" aria-pressed="true" class="p-1.5 rounded-lg transition-colors bg-background text-foreground shadow-sm">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid h-4 w-4" aria-hidden="true">
+<rect width="7" height="7" x="3" y="3" rx="1">
+</rect>
+<rect width="7" height="7" x="14" y="3" rx="1">
+</rect>
+<rect width="7" height="7" x="14" y="14" rx="1">
+</rect>
+<rect width="7" height="7" x="3" y="14" rx="1">
+</rect>
+</svg>
+</button>
+</div>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto px-5 pb-5 min-h-0" role="tabpanel" id="offers-panel-pending" aria-labelledby="offers-tab-pending">
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+<div class="relative rounded-2xl transition-all">
+<div class="overflow-hidden rounded-2xl border border-border/40 bg-card/40">
+<div class="relative overflow-hidden transition-all duration-300 dept-card-glass-base group-card-glass rounded-xl p-4 border-0 dept-card-glass-flat" style="--gc: 59 130 246; --gc-strong: 29 78 216; --gc-soft: 147 197 253;">
+<div class="mb-4 px-3 py-2 rounded-xl text-[11px] font-semibold font-mono flex items-center justify-center gap-2 tracking-widest transition-colors border bg-amber-500/10 text-amber-500 border-amber-500/20">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock w-3.5 h-3.5" aria-hidden="true">
+<circle cx="12" cy="12" r="10">
+</circle>
+<polyline points="12 6 12 12 16 14">
+</polyline>
+</svg>
+<span class="uppercase">6h 0m left</span>
+</div>
+<dl class="grid gap-2 mb-5 grid-cols-3">
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Org</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Harbour Venues</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Dept</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Food &amp; Beverage</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sub-Dept</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bars</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Group</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Convention Centre</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sub-Group</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bars</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Role</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bartender</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50 col-span-3">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Employee</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Viewer Person</dd>
+</div>
+</dl>
+<div class="space-y-4 mb-6">
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id3:-scheduled" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Scheduled</span>
+<span class="text-[13px] font-semibold text-muted-foreground tabular-nums">Thu, Oct 1, 2026</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(59, 130, 246, 0.145); color: rgb(59, 130, 246); border-color: rgba(59, 130, 246, 0.314);">Standard</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id3:-actual" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Actual</span>
+</div>
+<div class="flex items-center gap-2">
+<div class="flex items-center gap-1">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(59, 130, 246, 0.145); color: rgb(59, 130, 246); border-color: rgba(59, 130, 246, 0.314);">Scheduled</span>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id3:-payroll" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Payroll</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pending</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id3:-variance" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Variance</span>
+</div>
+<div class="flex items-center gap-2">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+</div>
+<div class="pt-3 border-t border-border/40 flex items-center justify-center gap-3 w-full">
+<div class="flex-1 w-full min-w-0 flex items-center justify-center">
+<div class="flex gap-3 p-4 mt-auto">
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 shadow-sm px-6 text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex-1 h-12 rounded-2xl uppercase transition-colors active:scale-[0.98] bg-emerald-600 hover:bg-emerald-500 text-white" aria-label="Accept Bartender on 2026-10-01">Accept</button>
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border bg-transparent shadow-none px-6 text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex-1 h-12 rounded-2xl uppercase text-destructive border-destructive/30 hover:bg-destructive/10 transition-colors active:scale-[0.98]" aria-label="Decline Bartender on 2026-10-01">Decline</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="relative rounded-2xl transition-all">
+<div class="overflow-hidden rounded-2xl border border-border/40 bg-card/40">
+<div class="relative overflow-hidden transition-all duration-300 dept-card-glass-base group-card-glass rounded-xl p-4 border-0 dept-card-glass-flat" style="--gc: 59 130 246; --gc-strong: 29 78 216; --gc-soft: 147 197 253;">
+<div class="mb-4 px-3 py-2 rounded-xl text-[11px] font-semibold font-mono flex items-center justify-center gap-2 tracking-widest transition-colors border bg-amber-500/10 text-amber-500 border-amber-500/20">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock w-3.5 h-3.5" aria-hidden="true">
+<circle cx="12" cy="12" r="10">
+</circle>
+<polyline points="12 6 12 12 16 14">
+</polyline>
+</svg>
+<span class="uppercase">34h 0m left</span>
+</div>
+<dl class="grid gap-2 mb-5 grid-cols-3">
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Org</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Harbour Venues</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Dept</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Food &amp; Beverage</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sub-Dept</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bars</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Group</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Convention Centre</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sub-Group</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bars</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Role</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bartender</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50 col-span-3">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Employee</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Viewer Person</dd>
+</div>
+</dl>
+<div class="space-y-4 mb-6">
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id4:-scheduled" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Scheduled</span>
+<span class="text-[13px] font-semibold text-muted-foreground tabular-nums">Fri, Oct 2, 2026</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(59, 130, 246, 0.145); color: rgb(59, 130, 246); border-color: rgba(59, 130, 246, 0.314);">Standard</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id4:-actual" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Actual</span>
+</div>
+<div class="flex items-center gap-2">
+<div class="flex items-center gap-1">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(59, 130, 246, 0.145); color: rgb(59, 130, 246); border-color: rgba(59, 130, 246, 0.314);">Scheduled</span>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id4:-payroll" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Payroll</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pending</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id4:-variance" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Variance</span>
+</div>
+<div class="flex items-center gap-2">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+</div>
+<div class="pt-3 border-t border-border/40 flex items-center justify-center gap-3 w-full">
+<div class="flex-1 w-full min-w-0 flex items-center justify-center">
+<div class="flex gap-3 p-4 mt-auto">
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 shadow-sm px-6 text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex-1 h-12 rounded-2xl uppercase transition-colors active:scale-[0.98] bg-emerald-600 hover:bg-emerald-500 text-white" aria-label="Accept Bartender on 2026-10-02">Accept</button>
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border bg-transparent shadow-none px-6 text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex-1 h-12 rounded-2xl uppercase text-destructive border-destructive/30 hover:bg-destructive/10 transition-colors active:scale-[0.98]" aria-label="Decline Bartender on 2026-10-02">Decline</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="relative rounded-2xl transition-all">
+<div class="overflow-hidden rounded-2xl border border-border/40 bg-card/40">
+<div class="relative overflow-hidden transition-all duration-300 dept-card-glass-base group-card-glass rounded-xl p-4 border-0 dept-card-glass-flat" style="--gc: 139 92 246; --gc-strong: 109 40 217; --gc-soft: 196 181 253;">
+<div class="mb-4 px-3 py-2 rounded-xl text-[11px] font-semibold font-mono flex items-center justify-center gap-2 tracking-widest transition-colors border bg-amber-500/10 text-amber-500 border-amber-500/20">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock w-3.5 h-3.5" aria-hidden="true">
+<circle cx="12" cy="12" r="10">
+</circle>
+<polyline points="12 6 12 12 16 14">
+</polyline>
+</svg>
+<span class="uppercase">61h 0m left</span>
+</div>
+<dl class="grid gap-2 mb-5 grid-cols-3">
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Org</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Harbour Venues</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Dept</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Food &amp; Beverage</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sub-Dept</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bars</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Group</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Theatre</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sub-Group</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bars</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Role</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bartender</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50 col-span-3">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Employee</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Viewer Person</dd>
+</div>
+</dl>
+<div class="space-y-4 mb-6">
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id5:-scheduled" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Scheduled</span>
+<span class="text-[13px] font-semibold text-muted-foreground tabular-nums">Sun, Oct 4, 2026</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(59, 130, 246, 0.145); color: rgb(59, 130, 246); border-color: rgba(59, 130, 246, 0.314);">Standard</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id5:-actual" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Actual</span>
+</div>
+<div class="flex items-center gap-2">
+<div class="flex items-center gap-1">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(59, 130, 246, 0.145); color: rgb(59, 130, 246); border-color: rgba(59, 130, 246, 0.314);">Scheduled</span>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id5:-payroll" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Payroll</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pending</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id5:-variance" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Variance</span>
+</div>
+<div class="flex items-center gap-2">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+</div>
+<div class="pt-3 border-t border-border/40 flex items-center justify-center gap-3 w-full">
+<div class="flex-1 w-full min-w-0 flex items-center justify-center">
+<div class="flex gap-3 p-4 mt-auto">
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 shadow-sm px-6 text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex-1 h-12 rounded-2xl uppercase transition-colors active:scale-[0.98] bg-emerald-600 hover:bg-emerald-500 text-white" aria-label="Accept Bartender on 2026-10-04">Accept</button>
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border bg-transparent shadow-none px-6 text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex-1 h-12 rounded-2xl uppercase text-destructive border-destructive/30 hover:bg-destructive/10 transition-colors active:scale-[0.98]" aria-label="Decline Bartender on 2026-10-04">Decline</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="relative rounded-2xl transition-all">
+<div class="overflow-hidden rounded-2xl border border-border/40 bg-card/40">
+<div class="relative overflow-hidden transition-all duration-300 dept-card-glass-base group-card-glass rounded-xl p-4 border-0 dept-card-glass-flat" style="--gc: 59 130 246; --gc-strong: 29 78 216; --gc-soft: 147 197 253;">
+<div class="mb-4 px-3 py-2 rounded-xl text-[11px] font-semibold font-mono flex items-center justify-center gap-2 tracking-widest transition-colors border bg-amber-500/10 text-amber-500 border-amber-500/20">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock w-3.5 h-3.5" aria-hidden="true">
+<circle cx="12" cy="12" r="10">
+</circle>
+<polyline points="12 6 12 12 16 14">
+</polyline>
+</svg>
+<span class="uppercase">21h 0m left</span>
+</div>
+<dl class="grid gap-2 mb-5 grid-cols-3">
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Org</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Harbour Venues</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Dept</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Food &amp; Beverage</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sub-Dept</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bars</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Group</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Convention Centre</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sub-Group</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bars</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Role</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bartender</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50 col-span-3">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Employee</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Viewer Person</dd>
+</div>
+</dl>
+<div class="space-y-4 mb-6">
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id6:-scheduled" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Scheduled</span>
+<span class="text-[13px] font-semibold text-muted-foreground tabular-nums">Fri, Oct 2, 2026</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(59, 130, 246, 0.145); color: rgb(59, 130, 246); border-color: rgba(59, 130, 246, 0.314);">Standard</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id6:-actual" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Actual</span>
+</div>
+<div class="flex items-center gap-2">
+<div class="flex items-center gap-1">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(59, 130, 246, 0.145); color: rgb(59, 130, 246); border-color: rgba(59, 130, 246, 0.314);">Scheduled</span>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id6:-payroll" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Payroll</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pending</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id6:-variance" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Variance</span>
+</div>
+<div class="flex items-center gap-2">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+</div>
+<div class="pt-3 border-t border-border/40 flex items-center justify-center gap-3 w-full">
+<div class="flex-1 w-full min-w-0 flex items-center justify-center">
+<div class="flex gap-3 p-4 mt-auto">
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 shadow-sm px-6 text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex-1 h-12 rounded-2xl uppercase transition-colors active:scale-[0.98] bg-emerald-600 hover:bg-emerald-500 text-white" aria-label="Accept Bartender on 2026-10-02">Accept</button>
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border bg-transparent shadow-none px-6 text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex-1 h-12 rounded-2xl uppercase text-destructive border-destructive/30 hover:bg-destructive/10 transition-colors active:scale-[0.98]" aria-label="Decline Bartender on 2026-10-02">Decline</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="relative rounded-2xl transition-all">
+<div class="overflow-hidden rounded-2xl border border-border/40 bg-card/40">
+<div class="relative overflow-hidden transition-all duration-300 dept-card-glass-base group-card-glass rounded-xl p-4 border-0 dept-card-glass-flat" style="--gc: 139 92 246; --gc-strong: 109 40 217; --gc-soft: 196 181 253;">
+<div class="mb-4 px-3 py-2 rounded-xl text-[11px] font-semibold font-mono flex items-center justify-center gap-2 tracking-widest transition-colors border bg-amber-500/10 text-amber-500 border-amber-500/20">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock w-3.5 h-3.5" aria-hidden="true">
+<circle cx="12" cy="12" r="10">
+</circle>
+<polyline points="12 6 12 12 16 14">
+</polyline>
+</svg>
+<span class="uppercase">1h 0m left</span>
+</div>
+<dl class="grid gap-2 mb-5 grid-cols-3">
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Org</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Harbour Venues</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Dept</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Food &amp; Beverage</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sub-Dept</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bars</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Group</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Theatre</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sub-Group</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bars</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Role</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Bartender</dd>
+</div>
+<div class="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50 col-span-3">
+<dt class="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Employee</dt>
+<dd class="mt-1 text-[13px] font-semibold break-words text-foreground">Viewer Person</dd>
+</div>
+</dl>
+<div class="space-y-4 mb-6">
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id7:-scheduled" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Scheduled</span>
+<span class="text-[13px] font-semibold text-muted-foreground tabular-nums">Thu, Oct 1, 2026</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(59, 130, 246, 0.145); color: rgb(59, 130, 246); border-color: rgba(59, 130, 246, 0.314);">Standard</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id7:-actual" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Actual</span>
+</div>
+<div class="flex items-center gap-2">
+<div class="flex items-center gap-1">
+<span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style="background-color: rgba(14, 165, 233, 0.145); color: rgb(14, 165, 233); border-color: rgba(14, 165, 233, 0.314);">Awaiting Check-In</span>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id7:-payroll" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Payroll</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pending</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+<div class="rounded-xl border border-border/60 bg-muted/10 overflow-hidden transition-all">
+<button type="button" aria-expanded="false" aria-controls=":id7:-variance" class="w-full flex items-center justify-between py-3 px-4 bg-muted/30 hover:bg-muted/50 transition-colors">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-semibold text-foreground">Variance</span>
+</div>
+<div class="flex items-center gap-2">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right w-4 h-4 text-muted-foreground" aria-hidden="true">
+<path d="m9 18 6-6-6-6">
+</path>
+</svg>
+</div>
+</button>
+</div>
+</div>
+<div class="pt-3 border-t border-border/40 flex items-center justify-center gap-3 w-full">
+<div class="flex-1 w-full min-w-0 flex items-center justify-center">
+<div class="flex gap-3 p-4 mt-auto">
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 shadow-sm px-6 text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex-1 h-12 rounded-2xl uppercase transition-colors active:scale-[0.98] bg-emerald-600 hover:bg-emerald-500 text-white" aria-label="Accept Bartender on 2026-10-01">Accept</button>
+<button class="inline-flex items-center justify-center whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border bg-transparent shadow-none px-6 text-[11px] font-semibold tracking-wide min-h-[44px] min-w-[44px] flex-1 h-12 rounded-2xl uppercase text-destructive border-destructive/30 hover:bg-destructive/10 transition-colors active:scale-[0.98]" aria-label="Decline Bartender on 2026-10-01">Decline</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<span data-radix-focus-guard="" tabindex="0" style="outline: none; opacity: 0; position: fixed; pointer-events: none;" data-aria-hidden="true" aria-hidden="true">
+</span>

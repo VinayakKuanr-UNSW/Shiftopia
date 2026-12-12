@@ -158,7 +158,7 @@ class ScenarioLoader {
             .select('start_date, end_date, status')
             .eq('employee_id', employeeId)
             .eq('status', 'approved')
-            .lte('start_date', `${windowEnd}T23:59:59`)
+            .lte('start_date', windowEnd)
             .gte('end_date', windowStart);
         if (error) {
             console.warn('[ScenarioLoader] Approved-leave fetch failed — V8_LEAVE_CONFLICT silent this run', error);

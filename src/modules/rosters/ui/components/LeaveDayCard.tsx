@@ -2,7 +2,7 @@
  * A day the employee is on approved leave — the People mode day cell on the
  * Rosters page (moved from the Office page's grid, 2026-10-04).
  *
- * NOT A SHIFT CARD, and deliberately does not look like one. `SharedShiftCard`
+ * NOT A SHIFT CARD, and deliberately does not look like one. The shift card
  * is the vocabulary for "here is work" — times, breaks, net hours, pay. A leave
  * day has none of those and borrowing the shift card for it would invite the
  * reader to look for figures that do not exist. What matters is the leave TYPE
@@ -90,7 +90,7 @@ export const LeaveDayCard: React.FC<LeaveDayCardProps> = ({ leave, hasConflictin
                  * — "`Tooltip` must be used within `TooltipProvider`" — so a
                  * cell rendered anywhere without an ancestor provider would take
                  * the whole grid down with it, and the error boundary on this
-                 * route is at the ROUTE. `SharedShiftCard` wraps its own for the
+                 * route is at the ROUTE. `ShiftDetail`'s Payroll pane wraps its own for the
                  * same reason.
                  */
                 <TooltipProvider>

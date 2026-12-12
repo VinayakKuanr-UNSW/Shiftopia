@@ -40,12 +40,7 @@ const TimeGrid: React.FC<TimeGridProps> = ({ days, renderShifts, jurisdiction: j
   const hasToday = days.some((day) => isTodayInTimezone(day));
   const nowTop = (now.getHours() + now.getMinutes() / 60) * HOUR_HEIGHT;
 
-  const formatHour = (h: number) => {
-    if (h === 0) return '12 AM';
-    if (h < 12) return `${h} AM`;
-    if (h === 12) return '12 PM';
-    return `${h - 12} PM`;
-  };
+  const formatHour = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
   return (
     <div className="h-full flex flex-col bg-card rounded-lg overflow-hidden border border-border">
@@ -132,7 +127,7 @@ const TimeGrid: React.FC<TimeGridProps> = ({ days, renderShifts, jurisdiction: j
                 style={{ width: TIME_LABEL_WIDTH }}
               >
                 <span className="text-[11px] font-bold text-red-500 bg-card px-1 rounded">
-                  {format(now, 'h:mm')}
+                  {format(now, 'HH:mm')}
                 </span>
               </div>
 

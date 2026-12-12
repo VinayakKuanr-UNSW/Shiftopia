@@ -2,6 +2,7 @@
    TimesheetRow.tsx - Migrated to new module
 ------------------------------------------------------------------- */
 
+import { formatWindowEnd, formatWindowStart } from '@/modules/core/lib/time-window';
 import { tableTokens } from '@/modules/core/ui/primitives/table';
 import React, { useState, useMemo } from "react";
 import {
@@ -48,6 +49,7 @@ import { getShiftDayType } from "@/modules/core/lib/holidays";
 import { useJurisdiction } from "@/modules/core/hooks/useJurisdiction";
 import { resolvePaymentMinEngagementMinutes } from '@/modules/rosters/domain/projections/utils/cost/min-engagement-floor';
 import { fmtToil } from '@/modules/toil/domain/toil-rules';
+import { toppedUpText } from '@/modules/core/ui/shift-card';
 
 /* Billable-time provenance icons (F16) — explicit iconography, not a bare `*`. */
 type BillableSource = 'manual' | 'snapped' | 'auto' | null | undefined;
@@ -511,8 +513,8 @@ export const TimesheetRow: React.FC<TimesheetRowProps> = ({
                 </td>
 
                 {/* Scheduled — always first to match header order */}
-                <td className={cellClass}>{entry.scheduledStart}</td>
-                <td className={`${cellClass} border-r border-border/30`}>{entry.scheduledEnd}</td>
+                <td className={cellClass}>{formatWindowStart(entry.scheduledStart)}</td>
+                <td className={`${cellClass} border-r border-border/30`}>{formatWindowEnd(entry.scheduledEnd)}</td>
 
                 {/* Clock (Actual) */}
                 <td className={cellClass}>
@@ -856,7 +858,7 @@ export const TimesheetRow: React.FC<TimesheetRowProps> = ({
                                             style={{ color: '#0891B2', backgroundColor: '#0891B210', borderColor: '#0891B220' }}
                                         >
                                             <TrendingUp className="h-2.5 w-2.5" />
-                                            Topped Up to Min
+                                            {toppedUpText(entry.requiredEngagementMinutes)}
                                         </span>
                                     </TooltipTrigger>
                                     <TooltipContent side="top" className="max-w-xs text-[11px]">

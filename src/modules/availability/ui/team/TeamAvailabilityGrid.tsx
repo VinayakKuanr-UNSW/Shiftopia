@@ -49,6 +49,7 @@ import {
 } from '../../model/team-availability.types';
 
 import { MemberContractsPopover } from './MemberContractsPopover';
+import { formatTimeWindow } from '@/modules/core/lib/time-window';
 
 type GridDensity = 'comfortable' | 'compact';
 
@@ -623,13 +624,13 @@ const TeamAvailabilityGrid: React.FC<Props> = ({
         const soft = stateSoft(cell.state, isDark);
         const detail =
             cell.state === 'available' && cell.windows.length > 0
-                ? ` ${cell.windows.map((w) => `${w.start}–${w.end}`).join(', ')}`
+                ? ` ${cell.windows.map((w) => formatTimeWindow(w.start, w.end)).join(', ')}`
                 : cell.state === 'assigned' && cell.shifts.length > 0
                   ? ` ${cell.shifts.map((s) => `${s.start}–${s.end}${s.roleName ? ` ${s.roleName}` : ''}`).join(', ')}`
                   : '';
 
         const windowText = cell.state === 'available' && cell.windows[0]
-            ? `${cell.windows[0].start}–${cell.windows[0].end}`
+            ? formatTimeWindow(cell.windows[0].start, cell.windows[0].end)
             : cell.state === 'assigned' && cell.shifts[0]
               ? `${cell.shifts[0].start}–${cell.shifts[0].end}`
               : TEAM_DAY_STATE_LABELS[cell.state];

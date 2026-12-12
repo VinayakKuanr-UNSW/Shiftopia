@@ -70,7 +70,10 @@ interface PaymentMinEngagementInput {
  */
 export function resolvePaymentMinEngagementMinutes(input: PaymentMinEngagementInput): number | null {
   const employmentType = input.employmentType || '';
-  const isFullTime = /full/i.test(employmentType);
+  // Profiles store words ('Full-Time', 'Part-Time'); shifts.target_employment_type
+  // stores codes ('FT', 'PT'), as the SQL floor (fn_eba_min_engagement_minutes) reads.
+  const code = employmentType.trim().toUpperCase();
+  const isFullTime = /full/i.test(employmentType) || code === 'FT';
   if (isFullTime) return null;
 
   const l = input.loadings ?? ICC_SYDNEY_EA_LOADINGS;
@@ -81,7 +84,7 @@ export function resolvePaymentMinEngagementMinutes(input: PaymentMinEngagementIn
   }
 
   const isCasual = /casual/i.test(employmentType);
-  const isPartTime = /part/i.test(employmentType);
+  const isPartTime = /part/i.test(employmentType) || code === 'PT';
   const isFlexible = /flex/i.test(employmentType);
 
   const isPlainPartTime = input.isSecurityRole

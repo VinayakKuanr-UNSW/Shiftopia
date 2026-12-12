@@ -1,97 +1,99 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 /**
- * Two facts about the shift cards that live in the JSX, not in exported logic,
- * and that have both regressed once already by being quietly reverted.
+ * Every shift card gets its data from the one card model.
  *
- * These read the source. That is a blunt instrument, so it is used only where
- * the alternative is mounting a ~1400-line component with a dozen providers to
- * assert one prop. **Comments are stripped before matching** — a previous
- * source-reading test in this repo passed against the comment describing the
- * bug it was meant to catch, see the `source-reading-tests-match-comments`
- * lesson.
+ * Each surface used to convert its own row into the shift card's props, and
+ * the copies drifted: times sliced, passed raw or formatted three ways; net
+ * from the billable window, the DB column or HH:mm arithmetic; a missing
+ * organisation printed as "ICC Sydney"; the group left out, so the card lost
+ * its Settings colour. `fromShift` / `fromTimesheetRow` now convert once and
+ * `toShiftDetailProps` hands `ShiftDetail` its data (groupRef and shiftData
+ * included), so a call site sets presentation only. The identity grid is no
+ * longer opt-in (Phase 6), so there is no prop left to forget. What the model computes is
+ * pinned in `core/ui/shift-card/__tests__/model.test.ts`.
+ *
+ * These read the source, with comments stripped first: a source-reading test
+ * in this repo once passed against the comment describing its own bug.
  */
 
-function sourceWithoutComments(relativePath: string): string {
-  const raw = readFileSync(resolve(process.cwd(), relativePath), 'utf8');
-  return raw
-    .replace(/\/\*[\s\S]*?\*\//g, '')   // block comments, incl. JSDoc
-    .replace(/(^|[^:])\/\/.*$/gm, '$1') // line comments, sparing "https://"
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, ''); // JSX comment expressions
+const ROOT = join(process.cwd(), 'src');
+
+const stripComments = (src: string) => src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+
+function sourceFiles(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) return name === '__tests__' || name === 'test' ? [] : sourceFiles(path);
+        return /\.tsx$/.test(name) && !/\.test\.tsx$/.test(name) ? [path] : [];
+    });
 }
 
-const CARDS = {
-  SmartShiftCard: 'src/modules/rosters/ui/components/SmartShiftCard.tsx',
-  ShiftDetailsDialog: 'src/modules/rosters/ui/my-roster/ShiftDetailsDialog.tsx',
-  TimesheetMobileCard: 'src/modules/timesheets/ui/components/TimesheetMobileCard.tsx',
-  MyOffersModal: 'src/modules/rosters/ui/my-roster/MyOffersModal.tsx',
-  ShiftExpandDialog: 'src/modules/rosters/ui/dialogs/ShiftExpandDialog.tsx',
-} as const;
-
-describe('shift card contracts', () => {
-  it('every timecard surface opts into the shared identity grid', () => {
-    // The drill-down panel rendered the old role heading for a while because
-    // this one prop had been dropped from SmartShiftCard.
-    for (const [name, path] of Object.entries(CARDS)) {
-      const src = sourceWithoutComments(path);
-      expect(src, `${name} renders a timecard`).toMatch(/variant="timecard"/);
-      expect(src, `${name} must pass identityGrid`).toMatch(/\bidentityGrid\b/);
+/** The text of each `<ShiftDetail …>` opening element, braces balanced. */
+function openingElements(src: string): string[] {
+    const out: string[] = [];
+    for (const match of src.matchAll(/<ShiftDetail\b/g)) {
+        let i = match.index + match[0].length;
+        let depth = 0;
+        for (; i < src.length; i++) {
+            const c = src[i];
+            if (c === '{') depth++;
+            else if (c === '}') depth--;
+            else if (depth === 0 && c === '>') break;
+        }
+        out.push(src.slice(match.index, i));
     }
-  });
+    return out;
+}
 
-  it('prices off the shift, never off the profile scalar first', () => {
-    // `profiles.employment_type` is a person-level summary and cannot describe
-    // someone holding several contracts at once. Reading it ahead of the
-    // shift's own basis drops the 25% casual loading — a ~20% understatement.
-    const smart = sourceWithoutComments(CARDS.SmartShiftCard);
-
-    const target = smart.indexOf('shift.target_employment_type');
-    const profile = smart.indexOf('assigned_profiles?.employment_type');
-
-    expect(target, 'SmartShiftCard reads the shift target').toBeGreaterThan(-1);
-    expect(profile, 'SmartShiftCard keeps the profile as a fallback').toBeGreaterThan(-1);
-    expect(
-      target,
-      'the shift target must be consulted BEFORE the profile scalar',
-    ).toBeLessThan(profile);
-  });
-
-  it('formats clock times through the one Sydney-pinned helper', () => {
-    // Three surfaces each had their own formatter for the same field and two
-    // were wrong: the roster card sliced the ISO string and never converted
-    // (a 00:25 clock-in that was really 10:25 AM), and the timesheet card read
-    // `new Date(t).getHours()`, i.e. the viewer's own timezone.
-    for (const [name, path] of Object.entries(CARDS)) {
-      const src = sourceWithoutComments(path);
-      if (!/\bclockIn=/.test(src)) continue;
-      expect(src, `${name} must use formatClockTime`).toMatch(/\bformatClockTime\b/);
-      expect(src, `${name} must not slice the time out of an ISO string`)
-        .not.toMatch(/split\(['"]T['"]\)\[1\]/);
-      expect(src, `${name} must not read clock times in the browser timezone`)
-        .not.toMatch(/\.getHours\(\)/);
+/** The element's own attributes: everything inside `{…}` (nested JSX, expressions) blanked out. */
+function topLevel(element: string): string {
+    let depth = 0;
+    let out = '';
+    for (const c of element) {
+        if (c === '{') depth++;
+        if (depth === 0) out += c;
+        if (c === '}') depth--;
     }
-  });
+    return out;
+}
 
-  it('feeds the min-engagement top-up to every surface that prices a shift', () => {
-    // The badge is the only sign a shift is PAID more hours than it was
-    // worked. The roster card computed the floor and threw the flag away.
-    for (const name of ['SmartShiftCard', 'ShiftDetailsDialog', 'TimesheetMobileCard'] as const) {
-      const src = sourceWithoutComments(CARDS[name]);
-      expect(src, `${name} passes wasToppedUpToMinEngagement`)
-        .toMatch(/wasToppedUpToMinEngagement=/);
-      expect(src, `${name} passes requiredEngagementMinutes`)
-        .toMatch(/requiredEngagementMinutes=/);
-    }
-  });
+/** The props `toShiftDetailProps` supplies; a call site that sets one by hand is converting a row again. */
+const DATA_PROPS = [
+    'organization', 'department', 'subDepartment', 'group', 'subGroup', 'role', 'employeeName',
+    'shiftDate', 'startTime', 'endTime', 'paidBreak', 'unpaidBreak',
+    'rosteredBreakStart', 'rosteredBreakEnd', 'actualBreakStart', 'actualBreakEnd',
+    'clockIn', 'clockOut', 'adjustedStart', 'adjustedEnd', 'adjustedStartSource', 'adjustedEndSource',
+    'arrivalVarianceReason', 'departureVarianceReason',
+    'wasToppedUpToMinEngagement', 'requiredEngagementMinutes', 'toilMinutes',
+    'lifecycleStatus', 'groupRef', 'shiftData',
+];
 
-  it('does not resolve pay from the viewer in the shift details dialog', () => {
-    const dialog = sourceWithoutComments(CARDS.ShiftDetailsDialog);
+const callSites = () => sourceFiles(ROOT).flatMap((file) =>
+    openingElements(stripComments(readFileSync(file, 'utf8')))
+        .map((element) => ({ file: file.slice(process.cwd().length + 1), element })),
+);
 
-    // Whatever it hands the estimator must start from the shift's own basis.
-    expect(dialog).toMatch(/target_employment_type\s*\?\?\s*user\?\.employmentType/);
-    // …and never the bare viewer value on its own.
-    expect(dialog).not.toMatch(/employmentType:\s*user\?\.employmentType\s*,/);
-  });
+describe('shift card contract', () => {
+    it('finds the call sites it checks', () => {
+        expect(callSites().length).toBeGreaterThan(10);
+    });
+
+    it('every ShiftDetail takes its data (and its group) from the card model', () => {
+        const bypassing = callSites()
+            .filter(({ element }) => !/\{\s*\.\.\.toShiftDetailProps\(/.test(element))
+            .map(({ file }) => file);
+        expect(bypassing).toEqual([]);
+    });
+
+    it('no call site sets a data prop by hand', () => {
+        const handSet = callSites().flatMap(({ file, element }) =>
+            DATA_PROPS.filter((prop) => new RegExp(`\\s${prop}=`).test(topLevel(element))).map((prop) => `${file}: ${prop}`),
+        );
+        expect(handSet).toEqual([]);
+    });
 });

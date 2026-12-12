@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useState, useEffect, useMemo, useRef, useCallback, startTransition } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { isPastInTimezone, hasStartedInTimezone, parseZonedDateTime } from '@/modules/core/lib/date.utils';
@@ -27,7 +28,7 @@ import { useAllTemplates } from '@/modules/templates/hooks/queries/useTemplateQu
 
 import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
-import { SmartShiftCard, type ComplianceInfo } from '@/modules/rosters/ui/components/SmartShiftCard';
+import { PlannerShiftTile } from '@/modules/rosters/ui/components/PlannerShiftTile';
 import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCardOverflowMenu';
 // Named import, not `import * as`: react-refresh cannot reliably re-bind a
 // React.memo() const through a namespace object, so on hot update the member
@@ -97,7 +98,7 @@ type DragItem = ShiftDragItem;
 // DRAGGABLE SHIFT CARD WRAPPER
 // ============================================================================
 
-interface DraggableShiftCardProps {
+interface DraggableShiftTileProps {
   shift: ShiftDisplay;
   groupId: string;
   subGroupId: string;
@@ -109,7 +110,7 @@ interface DraggableShiftCardProps {
   active?: boolean;
 }
 
-const DraggableShiftCardActive: React.FC<DraggableShiftCardProps> = React.memo(({
+const DraggableShiftCardActive: React.FC<DraggableShiftTileProps> = React.memo(({
   shift,
   groupId,
   subGroupId,
@@ -154,7 +155,7 @@ DraggableShiftCardActive.displayName = 'DraggableShiftCardActive';
 
 // Gate: only register useDrag when `active` (DnD mode on). Otherwise render the
 // card inert in a plain div, so populated grids don't mount a useDrag per card.
-const DraggableShiftCard: React.FC<DraggableShiftCardProps> = ({ active = true, ...props }) => {
+const DraggableShiftTile: React.FC<DraggableShiftTileProps> = ({ active = true, ...props }) => {
   if (!active) {
     return <div>{props.children}</div>;
   }
@@ -215,7 +216,7 @@ const DroppableCellActive: React.FC<DroppableCellProps> = ({
     [date],
   );
 
-  // canDrop reads isDnDModeActive imperatively — see DraggableShiftCard.
+  // canDrop reads isDnDModeActive imperatively — see DraggableShiftTile.
   const [{ isOver, canDrop }, drop] = useDrop(() => ({
     accept: DND_SHIFT_TYPE,
     drop: (item: DragItem) => {
@@ -386,8 +387,6 @@ interface GroupModeViewProps {
   shifts: Shift[];
   /** Loading state from parent */
   isShiftsLoading?: boolean;
-  /** Compliance data map for SmartShiftCard rendering */
-  complianceMap?: Record<string, ComplianceInfo>;
   selectedV8ShiftIds?: string[];
   onToggleShiftSelection?: (shiftId: string) => void;
   /** Centralized employee-to-shift assignment handler (from RostersPlannerPage) */
@@ -943,7 +942,7 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                                 style={{ '--i': shiftIdx, animationDelay: `calc(${shiftIdx} * 40ms)` } as React.CSSProperties}
                                 className="animate-[slideUpFade_0.25s_ease_forwards]"
                               >
-                                <DraggableShiftCard
+                                <DraggableShiftTile
                                   active={isDnDModeActive}
                                   shift={shift}
                                   groupId={group.id}
@@ -970,7 +969,7 @@ const GroupSection: React.FC<GroupSectionProps> = ({
                                   ) : (
                                     renderShiftCard(shift, group, subGroup, date)
                                   )}
-                                </DraggableShiftCard>
+                                </DraggableShiftTile>
                               </div>
                               )}
                             />
@@ -1039,7 +1038,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   // Data props from parent (required)
   shifts: externalShifts,
   isShiftsLoading = false,
-  complianceMap,
   projection,
   selectedV8ShiftIds: propsSelectedV8ShiftIds, // Destructure the prop and rename it
   onToggleShiftSelection,
@@ -1652,8 +1650,8 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   };
 
   const getShiftStatus = (shift: Shift): ShiftDisplay['status'] => {
-    if (shift.is_published) return 'Published';
-    if (shift.is_draft) return 'Draft';
+    if (shift.lifecycle_status === 'Published') return 'Published';
+    if (shift.lifecycle_status === 'Draft') return 'Draft';
     if (shift.assigned_employee_id) return 'Assigned';
     return 'Open';
   };
@@ -1972,7 +1970,7 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
         onCancel={() => setShiftToCancel({
           id: shift.rawShift.id,
           version: shift.rawShift.version,
-          label: `${shift.role} · ${shift.rawShift.shift_date} ${shift.startTime}–${shift.endTime}`,
+          label: `${shift.role} · ${shift.rawShift.shift_date} ${shift.startTime}–${formatWindowEnd(shift.endTime)}`,
         })}
       />
     );
@@ -1998,14 +1996,12 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
           }
         }}
       >
-        <SmartShiftCard
+        <PlannerShiftTile
           shift={{
             ...shift.rawShift,
             employeeName: shift.employeeName,
           } as Shift}
-          variant="compact"
           groupColor={group.isUnassigned ? undefined : group.id}
-          compliance={complianceMap?.[shift.id]}
           headerAction={!isBulkMode ? menu : undefined}
           isSelected={isBulkMode && selectedV8ShiftIdsSet.has(shift.id)}
           isLocked={isLocked || (isDnDModeActive && !shift.isDraft)}

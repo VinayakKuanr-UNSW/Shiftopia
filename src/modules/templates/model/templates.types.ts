@@ -446,46 +446,6 @@ export function validateShift(shift: Partial<TemplateShift>): ValidationResult {
 // Re-export for backward compatibility
 export { sanitizeString, sanitizeTemplateName } from '../utils/template-sanitizer';
 
-
-
-export function formatTimeDisplay(time: string): string {
-  if (!time) return '--:--';
-  if (time.includes('AM') || time.includes('PM')) return time;
-
-  const [hours, minutes] = time.split(':').map(Number);
-  if (isNaN(hours) || isNaN(minutes)) return time;
-
-  const period = hours >= 12 ? 'PM' : 'AM';
-  const displayHours = hours % 12 || 12;
-  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
-}
-
-export function calculateNetHours(
-  startTime: string,
-  endTime: string,
-  unpaidBreakMinutes: number = 0
-): number {
-  const [startH, startM] = startTime.split(':').map(Number);
-  const [endH, endM] = endTime.split(':').map(Number);
-
-  if (isNaN(startH) || isNaN(startM) || isNaN(endH) || isNaN(endM)) {
-    return 0;
-  }
-
-  const startMins = startH * 60 + startM;
-  let endMins = endH * 60 + endM;
-
-  if (endMins <= startMins) {
-    endMins += 24 * 60;
-  }
-
-  const totalMins = endMins - startMins;
-  const netMins = totalMins - (unpaidBreakMinutes || 0);
-
-  return Math.round((netMins / 60) * 100) / 100;
-}
-
-
 export function deepClone<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj));
 }

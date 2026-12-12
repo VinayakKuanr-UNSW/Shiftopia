@@ -12,7 +12,7 @@ import { Textarea } from '@/modules/core/ui/primitives/textarea';
 import { Label } from '@/modules/core/ui/primitives/label';
 import { AlertTriangle, Loader2, UserX } from 'lucide-react';
 import { Shift } from '@/modules/rosters';
-import { MobileShiftCard } from './MobileShiftCard';
+import { MyRosterShiftSummary } from './MyRosterShiftSummary';
 import { cn } from '@/modules/core/lib/utils';
 import { useCancellationReasons } from '@/modules/insights/hooks/useCancellationReasons';
 
@@ -88,7 +88,7 @@ export const DropShiftDrawer: React.FC<DropShiftDrawerProps> = ({
         <div className="flex-1 overflow-y-auto px-5 py-3 space-y-4">
           {/* 1. Compact Shift Card (Same as Template and MyRoster) */}
           <div className="rounded-xl overflow-hidden">
-            <MobileShiftCard
+            <MyRosterShiftSummary
               shiftData={{
                 shift,
                 groupName: groupName || shift.group_name || shift.shift_subgroup?.shift_groups?.name || '',

@@ -1,5 +1,6 @@
 // src/modules/planning/bidding/ui/views/OpenBidsView/index.tsx
 
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { PageState } from '@/modules/core/ui/components/PageState';
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -44,7 +45,7 @@ import { useManagerBidShifts } from './useOpenShifts';
 import { useShiftBids } from './useShiftBids';
 import { biddingApi } from '@/modules/planning/bidding/api/bidding.api';
 
-import { ShiftCard } from './ShiftCard';
+import { ManagerBidShiftDetail } from './ManagerBidShiftDetail';
 import { useTimeTicker } from './useTimeTicker';
 import { getAvailabilitySlots } from '@/modules/availability/api/availability.api';
 import {
@@ -371,7 +372,7 @@ const BidderRow: React.FC<BidderRowProps> = ({ bid, index, isSelected, isWinner,
   const theme = TONE_THEME;
   const toneStyle = groupToneStyle(useShiftGroupOf(groupRef)?.color);
 
-  const formattedTime = useMemo(() => formatClockTime(bid.submittedAt, 'h:mm a', '') ?? '', [bid.submittedAt]);
+  const formattedTime = useMemo(() => formatClockTime(bid.submittedAt, 'HH:mm', '') ?? '', [bid.submittedAt]);
 
   const sssColorCls = bid.sss >= 85
     ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
@@ -581,7 +582,7 @@ const RoleCard: React.FC<RoleCardProps> = ({
         {/* Time & Net */}
         <div className="flex flex-col shrink-0">
           <span className="text-[11px] font-mono font-bold text-foreground leading-none">
-            {shift.startTime}–{shift.endTime}
+            {shift.startTime}–{formatWindowEnd(shift.endTime)}
           </span>
           <span className="text-[11px] font-medium text-muted-foreground/50 mt-1 leading-none">
             Net: {netStr}
@@ -1291,7 +1292,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
                     {selectedBid && (
                       <div className="text-right text-[11px] font-mono text-muted-foreground/40">
                         <div>{expandedShift?.role}</div>
-                        <div>{expandedShift ? `${expandedShift.startTime} – ${expandedShift.endTime}` : ''}</div>
+                        <div>{expandedShift ? `${expandedShift.startTime} – ${formatWindowEnd(expandedShift.endTime)}` : ''}</div>
                       </div>
                     )}
                   </div>
@@ -1435,7 +1436,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
                       {group.items.map((s) => (
-                        <ShiftCard
+                        <ManagerBidShiftDetail
                           key={s.id}
                           shift={s}
                           isSelected={expandedV8ShiftId === s.id}
@@ -1476,7 +1477,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
                     {expandedShift?.role ?? 'Role Bid Review'}
                   </p>
                   <p className="text-[11px] text-muted-foreground/60 font-mono mt-0.5">
-                    {expandedShift ? `${expandedShift.department} · ${expandedShift.dayLabel} (${expandedShift.startTime}–${expandedShift.endTime})` : ''}
+                    {expandedShift ? `${expandedShift.department} · ${expandedShift.dayLabel} (${expandedShift.startTime}–${formatWindowEnd(expandedShift.endTime)})` : ''}
                   </p>
                 </div>
                 {expandedShift && (
@@ -1557,7 +1558,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
                             {[
                               ['Employee', selectedBid.employeeName],
                               ['Role', expandedShift?.role ?? '—'],
-                              ['Shift Timings', expandedShift ? `${expandedShift.startTime} – ${expandedShift.endTime}` : '—'],
+                              ['Shift Timings', expandedShift ? `${expandedShift.startTime} – ${formatWindowEnd(expandedShift.endTime)}` : '—'],
                               ['Date', expandedShift?.dayLabel ?? '—'],
                               ['Shift Suitability (SSS)', `${selectedBid.sss} pts`],
                             ].map(([k, v]) => (
@@ -1828,7 +1829,7 @@ export const OpenBidsView: React.FC<OpenBidsViewProps> = ({
                           {[
                             ['Employee', selectedBid.employeeName],
                             ['Role', expandedShift?.role ?? '—'],
-                            ['Shift', expandedShift ? `${expandedShift.startTime} – ${expandedShift.endTime}` : '—'],
+                            ['Shift', expandedShift ? `${expandedShift.startTime} – ${formatWindowEnd(expandedShift.endTime)}` : '—'],
                             ['Date', expandedShift?.dayLabel ?? '—'],
                           ].map(([k, v]) => (
                             <div key={k} className="flex justify-between items-baseline gap-2">

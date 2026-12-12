@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { PageState } from '@/modules/core/ui/components/PageState';
 import React, { useState, useMemo } from 'react';
 import { format, addDays, parse, isToday } from 'date-fns';
@@ -14,7 +15,7 @@ import { isPastInTimezone, todayISO } from '@/modules/core/lib/date.utils';
 import { getPublicHolidayName } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
 import { useShiftFormNav } from '@/modules/rosters/hooks/useShiftFormNav';
-import { SmartShiftCard } from '@/modules/rosters/ui/components/SmartShiftCard';
+import { PlannerShiftTile } from '@/modules/rosters/ui/components/PlannerShiftTile';
 import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCardOverflowMenu';
 import { RosterEmptyState } from '@/modules/rosters/ui/components/RosterEmptyState';
 import { RosterCellAddButton } from '@/modules/rosters/ui/components/RosterCellAddButton';
@@ -131,7 +132,7 @@ const DroppableShiftAssign: React.FC<DroppableShiftAssignProps> = ({
   );
 };
 
-interface RoleShiftCardProps {
+interface RoleShiftTileProps {
   shift: Shift;
   isDnDModeActive: boolean;
   onEdit: (shift: Shift) => void;
@@ -143,13 +144,13 @@ interface RoleShiftCardProps {
 }
 
 // Shared presentational card — identical output whether or not DnD is wired up.
-const RoleShiftCardView: React.FC<RoleShiftCardProps & { isDragging?: boolean }> = ({
+const RoleShiftCardView: React.FC<RoleShiftTileProps & { isDragging?: boolean }> = ({
   shift, isDnDModeActive, onEdit, isSelected, onToggleSelection, isBulkMode, headerAction, isDragging,
 }) => {
   const { isPast, isLocked: isManagementLocked } = resolveShiftStatus(shift);
   const isLocked = isManagementLocked || (isDnDModeActive && shift.lifecycle_status !== 'Published');
   return (
-    <SmartShiftCard
+    <PlannerShiftTile
       shift={{
         ...shift,
         roles: (shift as any).roles || { id: (shift as any).role_id || '', name: (shift as any).role_name || (shift as any).roles?.name || 'Shift' },
@@ -160,14 +161,13 @@ const RoleShiftCardView: React.FC<RoleShiftCardProps & { isDragging?: boolean }>
       isLocked={isLocked}
       isPast={isPast}
       isDnDActive={isDnDModeActive}
-      showStatusIcons={true}
       isSelected={isSelected}
       headerAction={headerAction}
     />
   );
 };
 
-const DraggableShiftCardActive: React.FC<RoleShiftCardProps> = (props) => {
+const DraggableShiftCardActive: React.FC<RoleShiftTileProps> = (props) => {
   const { shift, isDnDModeActive, onAssignEmployee } = props;
   const { isLocked: isManagementLocked } = resolveShiftStatus(shift);
   const isLocked = isManagementLocked || (isDnDModeActive && shift.lifecycle_status !== 'Published');
@@ -205,7 +205,7 @@ const DraggableShiftCardActive: React.FC<RoleShiftCardProps> = (props) => {
 };
 
 // Gate: only wire useDrag + the employee drop target when DnD mode is on.
-const DraggableShiftCard: React.FC<RoleShiftCardProps> = (props) => {
+const DraggableShiftTile: React.FC<RoleShiftTileProps> = (props) => {
   if (!props.isDnDModeActive) return <RoleShiftCardView {...props} />;
   return <DraggableShiftCardActive {...props} />;
 };
@@ -398,7 +398,7 @@ export const RolesModeView: React.FC<RolesModeViewProps> = ({
         onCancel={() => setShiftToCancel({
           id: shift.id,
           version: shift.version,
-          label: `${shift.roles?.name ?? 'Shift'} · ${shift.shift_date} ${shift.start_time?.slice(0, 5)}–${shift.end_time?.slice(0, 5)}`,
+          label: `${shift.roles?.name ?? 'Shift'} · ${shift.shift_date} ${shift.start_time?.slice(0, 5)}–${formatWindowEnd(shift.end_time?.slice(0, 5))}`,
         })}
       />
     );
@@ -563,7 +563,7 @@ export const RolesModeView: React.FC<RolesModeViewProps> = ({
                       <DroppableRoleCell key={`${role.id}-${dStr}`} date={dStr} roleId={role.id} roleName={role.name} onMove={onMoveShift || (() => {})} onAssignUnfilled={() => {}} isDnDModeActive={isDnDModeActive} hasShifts={cellShifts.length > 0} jurisdiction={jurisdiction}>
                         <div className={cn("flex flex-col gap-1 min-h-[80px] h-full relative", cellShifts.length === 0 && "justify-center items-center")}>
                           {cellShifts.map(s => (
-                            <DraggableShiftCard
+                            <DraggableShiftTile
                               key={s.id}
                               shift={s}
                               isDnDModeActive={isDnDModeActive}

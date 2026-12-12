@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { PageState } from '@/modules/core/ui/components/PageState';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useShiftFormNav } from '@/modules/rosters/hooks/useShiftFormNav';
@@ -20,7 +21,7 @@ import { shiftZone } from '@/modules/core/lib/venue';
 import { cn } from '@/modules/core/lib/utils';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { Checkbox } from '@/modules/core/ui/primitives/checkbox';
-import { SmartShiftCard } from './SmartShiftCard';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import { useToast } from '@/modules/core/hooks/use-toast';
 import { Shift } from '@/modules/rosters/domain/shift.entity';
 import {
@@ -33,6 +34,45 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/modules/core/ui/primitives/alert-dialog';
+
+/**
+ * One shift in the drill-down: the timecard. The panel states the org to
+ * sub-group scope once in its header, so the card carries only role and employee.
+ */
+const DrillDownShiftDetail: React.FC<{
+  shift: Shift;
+  groupName?: string;
+  isPast: boolean;
+  isSelected: boolean;
+  selectionSlot: React.ReactNode;
+  actions?: React.ReactNode;
+  onClick?: () => void;
+}> = ({ shift, groupName, isPast, isSelected, selectionSlot, actions, onClick }) => {
+  // An assignee whose profile did not embed still reads as assigned.
+  const model = useShiftCardModel(shift, {
+    employeeName: shift.assigned_employee_id && !(shift as Shift & { assigned_profiles?: unknown }).assigned_profiles ? 'Assigned' : undefined,
+    group: groupName,
+  });
+
+  return (
+    <ShiftDetail
+      identityFields={['role', 'employee']}
+      {...toShiftDetailProps(model)}
+      isPast={isPast}
+      moveTopContentToBottom
+      isFlat={false}
+      isExpired={isPast}
+      className={cn(isSelected && 'ring-2 ring-primary/60')}
+      topContent={
+        <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 shrink-0">
+          {selectionSlot}
+        </div>
+      }
+      footerActions={actions}
+      onClick={onClick}
+    />
+  );
+};
 
 interface DrillDownPanelProps {
   isOpen: boolean;
@@ -627,7 +667,7 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
                           onClick={() => setShiftToCancel({
                             id: shift.id,
                             version: shift.version,
-                            label: `${shift.roles?.name ?? 'Shift'} · ${shift.shift_date} ${shift.start_time?.slice(0, 5)}–${shift.end_time?.slice(0, 5)}`,
+                            label: `${shift.roles?.name ?? 'Shift'} · ${shift.shift_date} ${shift.start_time?.slice(0, 5)}–${formatWindowEnd(shift.end_time?.slice(0, 5))}`,
                           })}
                           className={cn(iconBtn, 'hover:text-rose-400')}
                         >
@@ -640,21 +680,17 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
                   const isSelected = selectedV8ShiftIds.has(shift.id);
                   return (
                     <li key={shift.id} className="min-w-0 animate-in fade-in slide-in-from-bottom-2" style={{ animationDelay: `${idx * 30}ms` }}>
-                      <SmartShiftCard
+                      <DrillDownShiftDetail
                         shift={shift}
-                        variant="comfortable"
-                        groupColor={groupColor ?? groupId}
                         groupName={groupName}
-                        // Org / Dept / Sub-Dept / Group / Sub-Group are stated
-                        // once in the scope strip above and are identical on
-                        // every card here, so the card carries only what varies.
-                        identityFields={['role', 'employee']}
-                        isLocked={isPast && !isUnassigned}
                         isPast={isPast}
-                        isDnDActive={false}
                         isSelected={isSelected}
-                        onClick={bulkModeActive ? () => toggleShiftSelection(shift.id) : () => openShiftForm(shift)}
-                        headerAction={bulkModeActive ? undefined : actions}
+                        actions={bulkModeActive ? undefined : actions}
+                        // The card does what its own controls allow: select in
+                        // bulk mode (as the checkbox), otherwise edit (as the button).
+                        onClick={bulkModeActive
+                          ? (isPast ? undefined : () => toggleShiftSelection(shift.id))
+                          : (canAssignOrEdit ? () => openShiftForm(shift) : undefined)}
                         selectionSlot={
                           <Checkbox
                             checked={isSelected}

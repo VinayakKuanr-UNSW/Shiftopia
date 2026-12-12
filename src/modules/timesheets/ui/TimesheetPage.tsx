@@ -38,6 +38,7 @@ import {
     type AttendanceInput,
 } from '@/modules/rosters/domain/attendance-metrics';
 import { AttendanceMetricsBar } from '@/modules/rosters/ui/components/AttendanceMetricsBar';
+import { formatWindowStart } from '@/modules/core/lib/time-window';
 
 /**
  * TimesheetPage
@@ -132,13 +133,8 @@ const TimesheetPage: React.FC = () => {
         const d = new Date(value);
         // ISO timestamps render as the VENUE's wall clock so every viewer
         // sees the same clock times the schedule columns are expressed in.
-        if (!isNaN(d.getTime())) return formatInTimezone(d, timezone, 'h:mm a');
-        const parts = value.split(':').map(Number);
-        if (parts.length >= 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-            const h = parts[0], m = parts[1];
-            return `${h % 12 || 12}:${m.toString().padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
-        }
-        return value;
+        if (!isNaN(d.getTime())) return formatInTimezone(d, timezone, 'HH:mm');
+        return formatWindowStart(value);
     };
 
     // ── Data transform ─────────────────────────────────────────────────────────

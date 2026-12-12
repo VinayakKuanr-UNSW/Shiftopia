@@ -305,7 +305,7 @@ export async function getTeamMembers(scope: ScopeSelection): Promise<TeamMember[
  */
 const TEAM_SHIFT_SELECT =
     'id,organization_id,shift_date,start_time,end_time,assigned_employee_id,' +
-    'net_length_minutes,scheduled_length_minutes,unpaid_break_minutes,is_draft,lifecycle_status,target_employment_type,' +
+    'net_length_minutes,scheduled_length_minutes,unpaid_break_minutes,lifecycle_status,target_employment_type,' +
     'organizations(id,jurisdiction),roles(name),departments(name),sub_departments(name)';
 
 const SHIFT_PAGE_SIZE = 1000;
@@ -380,7 +380,7 @@ export async function getTeamShifts(
             assignedEmployeeId: row.assigned_employee_id ?? null,
             roleName: row.roles?.name ?? null,
             netMinutes: resolveNetMinutes(row),
-            isDraft: row.is_draft === true || row.lifecycle_status === 'Draft',
+            isDraft: row.lifecycle_status === 'Draft',
             deptName: row.departments?.name ?? null,
             subDeptName: row.sub_departments?.name ?? null,
             unpaidBreakMinutes: Math.max(0, Number(row.unpaid_break_minutes) || 0),
@@ -457,8 +457,8 @@ export async function getTeamLeaveDays(
         .select('employee_id,start_date,end_date')
         .in('employee_id', ids)
         .eq('status', 'approved')
-        .lte('start_date', `${endStr}T23:59:59`)
-        .gte('end_date', `${startStr}T00:00:00`);
+        .lte('start_date', endStr)
+        .gte('end_date', startStr);
 
     if (error) {
         // Leave is an overlay, not the page's subject — degrade rather than fail.

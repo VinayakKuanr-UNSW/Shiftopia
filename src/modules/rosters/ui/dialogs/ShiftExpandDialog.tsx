@@ -12,15 +12,13 @@
  * card's status dot, its Live Rules badges and its payroll rows, which a
  * hand-built camelCase object would silently lose.
  *
- * TIMES GO THROUGH `formatClockTime`: a full timestamp is converted to Sydney,
- * a naive `HH:mm` is already Sydney and must not move.
+ * ITS DATA COMES FROM THE SHARED CARD MODEL (`fromShift`), as on every surface.
  */
 import React from 'react';
 import { format, parseISO } from 'date-fns';
 import { AlertTriangle, Layers, X } from 'lucide-react';
 
-import { formatClockTime } from '@/modules/core/lib/date.utils';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { useShiftCardModel, shiftTimes, toShiftDetailProps, formatMins, timeRangeText, ShiftDetail } from '@/modules/core/ui/shift-card';
 import type { Shift } from '@/modules/rosters/domain/shift.entity';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/modules/core/ui/primitives/dialog';
@@ -31,13 +29,6 @@ interface ShiftExpandDialogProps {
     /** Further shifts the same person holds that day — a cl 39.1 breach, said out loud. */
     alsoOnThisDay?: readonly Shift[];
     onOpenChange: (open: boolean) => void;
-}
-
-/** "7h 36m". */
-function formatDuration(mins: number): string {
-    const h = Math.floor(mins / 60);
-    const m = Math.round(mins % 60);
-    return m === 0 ? `${h}h` : h === 0 ? `${m}m` : `${h}h ${m}m`;
 }
 
 /** A second shift on the same day. Shown, never hidden. */
@@ -56,13 +47,14 @@ const SplitShiftBadge: React.FC<{ alsoOnThisDay: readonly Shift[] }> = ({ alsoOn
                     A full-time split shift is not permitted.
                 </p>
                 <ul className="mt-1.5 space-y-0.5">
-                    {alsoOnThisDay.map(s => (
-                        <li key={s.id} className="tabular-nums">
-                            {formatClockTime(s.start_time, 'h:mm a', s.start_time)}
-                            {' – '}
-                            {formatClockTime(s.end_time, 'h:mm a', s.end_time)}
-                        </li>
-                    ))}
+                    {alsoOnThisDay.map(s => {
+                        const times = shiftTimes(s);
+                        return (
+                            <li key={s.id} className="tabular-nums">
+                                {timeRangeText(times.start, times.end)}
+                            </li>
+                        );
+                    })}
                 </ul>
             </TooltipContent>
         </Tooltip>
@@ -72,20 +64,17 @@ const SplitShiftBadge: React.FC<{ alsoOnThisDay: readonly Shift[] }> = ({ alsoOn
 
 export const ShiftExpandDialog: React.FC<ShiftExpandDialogProps> = ({ shift, alsoOnThisDay = [], onOpenChange }) => {
     const row = (shift ?? {}) as unknown as Record<string, any>;
+    const model = useShiftCardModel(shift ? row : null, {
+        group: row.group_name ?? row.shift_subgroup?.shift_groups?.name,
+    });
 
-    if (!shift) return null;
+    if (!shift || !model) return null;
 
-    const start = formatClockTime(row.start_time, 'h:mm a', row.start_time) ?? '--:--';
-    const end = formatClockTime(row.end_time, 'h:mm a', row.end_time) ?? '--:--';
-    const unpaid = Number(row.unpaid_break_minutes ?? 0);
-    // The SCHEDULED net. `netLength` is documented on the card as the BILLABLE
-    // (post-floor) net, which for a shift nobody has clocked yet is the same
-    // number — and the only one that exists.
-    const net = Number(row.net_length_minutes ?? 0);
+    const unpaid = model.unpaidBreakMinutes;
+    // The header states the roster: the SCHEDULED net. Payroll below gets the billable one.
+    const net = model.scheduledNetMinutes;
     const dateLabel = row.shift_date ? format(parseISO(row.shift_date), 'EEE d MMM') : '';
-    const who = row.assigned_profiles
-        ? [row.assigned_profiles.first_name, row.assigned_profiles.last_name].filter(Boolean).join(' ')
-        : '';
+    const who = model.employeeName ?? '';
 
     return (
         <Dialog open onOpenChange={onOpenChange}>
@@ -94,47 +83,22 @@ export const ShiftExpandDialog: React.FC<ShiftExpandDialogProps> = ({ shift, als
                 className="max-h-[92dvh] w-[calc(100%-2rem)] overflow-y-auto border-0 p-0"
                 size="2xl"
             >
-                <SharedShiftCard
-                    variant="timecard"
+                <ShiftDetail
                     isFlat
-                    identityGrid
                     // The header states who and when; the panes carry what differs.
                     identityFields={[]}
-                    shiftData={row}
-                    organization={row.organizations?.name ?? ''}
-                    department={row.departments?.name ?? ''}
-                    subDepartment={row.sub_departments?.name ?? undefined}
-                    group={row.group_name ?? row.shift_subgroup?.shift_groups?.name ?? undefined}
-                    subGroup={row.sub_group_name ?? undefined}
-                    role={row.roles?.name ?? 'Shift'}
-                    shiftDate={row.shift_date}
-                    startTime={start}
-                    endTime={end}
-                    netLength={net}
-                    paidBreak={Number(row.paid_break_minutes ?? 0)}
-                    unpaidBreak={unpaid}
-                    clockIn={row.actual_start ?? null}
-                    clockOut={row.actual_end ?? null}
-                    adjustedStart={row.adjusted_start ?? null}
-                    adjustedEnd={row.adjusted_end ?? null}
-                    adjustedStartSource={row.adjusted_start_source ?? null}
-                    adjustedEndSource={row.adjusted_end_source ?? null}
-                    timesheetStatus={row.timesheet_status ?? undefined}
-                    lifecycleStatus={row.lifecycle_status ?? undefined}
-                    groupRef={row}
+                    {...toShiftDetailProps(model)}
                     sectionLayout="columns"
-                    hideBreadcrumbs
-                    hideSegmentedBox
                     className="w-full rounded-3xl text-left"
                     topContent={<>
                         <div className="mb-3 flex items-start justify-between gap-2">
                             {/* Radix requires the dialog be titled and described. */}
                             <div className="min-w-0">
                                 <DialogTitle className="tabular-nums">
-                                    {dateLabel} · {start} – {end}
+                                    {dateLabel} · {timeRangeText(model.start, model.end)}
                                 </DialogTitle>
                                 <DialogDescription className="mt-0.5 opacity-80 tabular-nums">
-                                    {[who, row.roles?.name ?? 'Shift', `Net ${formatDuration(net)}`, `Unpaid break ${unpaid}m`]
+                                    {[who, row.roles?.name ?? 'Shift', `Net ${formatMins(net)}`, `Unpaid break ${unpaid}m`]
                                         .filter(Boolean).join(' · ')}
                                 </DialogDescription>
                             </div>

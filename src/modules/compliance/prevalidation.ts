@@ -10,6 +10,7 @@
  * - VALID_RANGE: End time must be after start time (or overnight)
  */
 
+import { formatTimeWindow } from '@/modules/core/lib/time-window';
 import { format } from 'date-fns';
 import { ShiftTimeRange } from './types';
 import { parseTimeToMinutes, doShiftsOverlap } from './utils';
@@ -110,7 +111,7 @@ function validateNoOverlap(input: HardValidationInput): HardValidationError | nu
             return {
                 field: 'start_time',
                 rule: 'NO_OVERLAP',
-                message: `Overlaps with existing shift (${existing.start_time} - ${existing.end_time})`
+                message: `Overlaps with existing shift (${formatTimeWindow(existing.start_time, existing.end_time, ' - ')})`
             };
         }
     }
@@ -200,7 +201,7 @@ function validateFullTimeOnePerDay(input: HardValidationInput): HardValidationEr
     return {
         field: 'shift_date',
         rule: 'FT_ONE_SHIFT_PER_DAY',
-        message: `Already rostered that day (${other.start_time.slice(0, 5)}–${other.end_time.slice(0, 5)}). `
+        message: `Already rostered that day (${formatTimeWindow(other.start_time, other.end_time)}). `
             + `A full-time employee works ${limitPhrase}${citation ? ` (${citation})` : ''} — edit that shift instead.`,
     };
 }

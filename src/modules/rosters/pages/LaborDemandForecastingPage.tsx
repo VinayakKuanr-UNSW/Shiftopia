@@ -21,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import React, { useState, useMemo } from "react";
 import { format } from "date-fns";
 import { formatClockTime } from "@/modules/core/lib/date.utils";
+import { venueZone } from "@/modules/core/lib/venue";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ComposedChart,
@@ -1310,8 +1311,8 @@ const LaborDemandForecastingPage: React.FC = () => {
 
   // ── Data: events on the selected date (soft indicator for date picker) ──
   const { data: eventsOnDate = [], isLoading: eventsLoading } = useQuery({
-    queryKey: ["venueopsEvents", selectedDate],
-    queryFn: () => venueopsEventsQueries.fetchEventsForDate(selectedDate),
+    queryKey: ["venueopsEvents", selectedDate, organizationId],
+    queryFn: () => venueopsEventsQueries.fetchEventsForDate(selectedDate, venueZone(organizationId)),
     enabled: !!selectedDate,
     staleTime: 60_000,
   });

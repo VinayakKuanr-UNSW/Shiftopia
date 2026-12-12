@@ -28,6 +28,7 @@
  * apply mutation runs before it calls the RPC.
  */
 
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import {
     checkCompliance,
     isSecurityRoleName,
@@ -136,7 +137,7 @@ export function validateTemplateShapes(groups: Group[], ruleSet: ComplianceRuleS
 /** One line per failure, naming where it is and which clause it breaches. */
 export function describeTemplateShapeFailures(failures: TemplateShapeFailure[]): string[] {
     return failures.map(f =>
-        `${f.groupName} › ${f.subGroupName} › ${f.shiftName} (${f.startTime}–${f.endTime}): ` +
+        `${f.groupName} › ${f.subGroupName} › ${f.shiftName} (${f.startTime}–${formatWindowEnd(f.endTime)}): ` +
         f.hits.map(h => h.summary).join('; '),
     );
 }
@@ -314,7 +315,7 @@ export function describeTemplateApplicationFailures(
 ): string[] {
     return failures.map(f =>
         `${f.date} (${f.dayType}) — ${f.groupName} › ${f.subGroupName} › ${f.shiftName} ` +
-        `(${f.startTime}–${f.endTime}): ${f.hits.map(h => h.summary).join('; ')}`,
+        `(${f.startTime}–${formatWindowEnd(f.endTime)}): ${f.hits.map(h => h.summary).join('; ')}`,
     );
 }
 

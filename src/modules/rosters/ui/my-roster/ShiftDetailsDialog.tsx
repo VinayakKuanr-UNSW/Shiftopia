@@ -12,7 +12,7 @@ import {
   X,
   ArrowLeftRight,
 } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { cn } from '@/modules/core/lib/utils';
 import { text, touch } from '@/modules/core/ui/typography';
 import { ShiftWithDetails } from '@/modules/rosters';
@@ -24,29 +24,10 @@ import { CreateSwapRequestModal } from './CreateSwapRequestModal';
 import { DropShiftDrawer } from './DropShiftDrawer';
 import { AddToCalendar } from './AddToCalendar';
 import { useOnlineStatus } from '@/modules/core/hooks/useOnlineStatus';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
-import { formatClockTime } from '@/modules/core/lib/date.utils';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import { useAuth } from '@/platform/auth/useAuth';
 import { useClockValue, isShiftPast, type ClockSnapshot } from '@/modules/core/hooks/useClock';
-import { getShiftDayType } from '@/modules/core/lib/holidays';
-import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
-import { isSecurityRoleName } from '@/modules/compliance';
 import { resolveActionLockReason } from '@/modules/rosters/domain/shift-action-lock';
-import {
-    resolveBillableSide,
-    calculateNetMinutes,
-    applyMinEngagementFloor,
-    isShiftFinished as isShiftFinishedForBillable,
-} from '@/modules/timesheets/domain/billable-time';
-
-// Sydney-tz-safe "h:mm a" formatter for the raw actual-clock / resolved-billable
-// wall-clock values ('HH:MM' or ISO) — mirrors the Timesheets card's own
-// formatting so the two surfaces read identically, without the browser-local
-// `Date.getHours()` shortcut that other ad-hoc formatters in this codebase use.
-// The shared Sydney-pinned formatter. This file used to carry its own correct
-// copy while two other surfaces carried their own incorrect ones — see
-// `formatClockTime`.
-const formatWallClock = (value: string | null | undefined) => formatClockTime(value);
 
 interface ShiftDetailsDialogProps {
   isOpen: boolean;
@@ -139,95 +120,44 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
   });
   const isSelfEvidentLock = shiftData?.shift.is_cancelled || isShiftStarted || isActiveOrCommenced || hasCheckedIn || isPast;
 
-  const paidBreak = (shiftData?.shift as any)?.paid_break_minutes ?? 0;
-  const unpaidBreak = (shiftData?.shift as any)?.unpaid_break_minutes ?? shiftData?.shift.break_minutes ?? 0;
-
-  const netLengthMinutes = React.useMemo(() => {
-    if (!shiftData?.shift.start_time || !shiftData?.shift.end_time) return 0;
-    const [sh, sm] = shiftData.shift.start_time.split(':').map(Number);
-    const [eh, em] = shiftData.shift.end_time.split(':').map(Number);
-    let gross = (eh * 60 + em) - (sh * 60 + sm);
-    if (gross < 0) gross += 1440;
-    return Math.max(0, gross - unpaidBreak);
-  }, [shiftData?.shift.start_time, shiftData?.shift.end_time, unpaidBreak]);
-
   const swapLabel = 'Swap';
   const dropLabel = 'Drop';
 
-  // ── Billable window resolution ──────────────────────────────────────────
-  // Same three-tier rule (manager edit → snapped actual → missing) the
-  // Timesheets card uses — reusing the canonical resolver directly so the two
-  // surfaces can never diverge on what "billable" means for this shift.
-  const isFinishedForBillable = React.useMemo(() => {
-    if (!shiftData?.shift) return false;
-    return isShiftFinishedForBillable(
-      shiftData.shift.shift_date,
-      shiftData.shift.start_time,
-      shiftData.shift.end_time,
-      (shiftData.shift as any).actual_end ?? null,
-    );
-  }, [shiftData?.shift]);
+  const shiftRow = shiftData?.shift;
+  const assignedEmployeeName = !shiftRow ? undefined :
+    (shiftRow as any).employeeName ||
+    // `assigned_profiles` is the relation the query actually selects
+    // (`profiles!assigned_employee_id`). This read `shift.employees`, which no
+    // query has ever returned — a dead branch that always fell through to the
+    // `user` fallback, so a manager viewing someone else's shift saw their OWN
+    // name. Surfaced once the type-check gate was made real.
+    (shiftRow.assigned_profiles
+      ? `${shiftRow.assigned_profiles.first_name || ''} ${shiftRow.assigned_profiles.last_name || ''}`.trim()
+      : null) ||
+    // Only fall back to the viewer when the shift is actually theirs. An
+    // unconditional fallback printed your own name on an unfilled shift, which
+    // matters now that the card states "Unassigned" as a fact rather than
+    // leaving the slot blank.
+    ((shiftRow as any).assigned_employee_id && (shiftRow as any).assigned_employee_id === user?.id
+      ? user?.fullName || user?.name
+      : null) ||
+    undefined;
 
-  const resolvedBillableStart = React.useMemo(
-    () => resolveBillableSide(
-      (shiftData?.shift as any)?.adjusted_start ?? null,
-      (shiftData?.shift as any)?.actual_start ?? null,
-      isFinishedForBillable,
-    ),
-    [shiftData?.shift, isFinishedForBillable],
-  );
-  const resolvedBillableEnd = React.useMemo(
-    () => resolveBillableSide(
-      (shiftData?.shift as any)?.adjusted_end ?? null,
-      (shiftData?.shift as any)?.actual_end ?? null,
-      isFinishedForBillable,
-    ),
-    [shiftData?.shift, isFinishedForBillable],
-  );
-
-  const shiftJurisdiction = useJurisdiction({
-    jurisdiction: shiftData?.shift?.organizations?.jurisdiction,
-    organizationId: shiftData?.shift?.organization_id,
+  // The billable window, its EBA floor and the card's data, as every surface derives them.
+  // The viewer's basis only backs a row that carries none: My Roster shows the viewer's shifts.
+  const model = useShiftCardModel(shiftRow, {
+    employeeName: assignedEmployeeName,
+    group: shiftData?.groupName,
+    subGroup: shiftData?.subGroupName,
+    employmentType: user?.employmentType,
   });
-
-  // EBA minimum-engagement PAYMENT floor — same resolver the Timesheets card
-  // and the cost engines use, so a shift never shows a different billable
-  // floor decision depending which screen you view it from.
-  const billableFloor = React.useMemo(() => {
-    if (!shiftData?.shift) return null;
-    const rawNetMins = calculateNetMinutes(resolvedBillableStart, resolvedBillableEnd, unpaidBreak);
-    if (rawNetMins === null) return null;
-    const { isSunday, isPublicHoliday } = getShiftDayType(shiftData.shift.shift_date, shiftJurisdiction);
-    const isSecurityRoleForFloor = isSecurityRoleName(shiftData.shift.roles?.name);
-    return applyMinEngagementFloor(rawNetMins, {
-      isTraining: (shiftData.shift as any).is_training === true,
-      isSunday,
-      isPublicHoliday,
-      employmentType:
-        (shiftData.shift as any).target_employment_type ?? user?.employmentType ?? null,
-      isSecurityRole: isSecurityRoleForFloor,
-    });
-  }, [resolvedBillableStart, resolvedBillableEnd, unpaidBreak, shiftData?.shift, user?.employmentType, shiftJurisdiction]);
-
-  // Augmented shiftData passed to SharedShiftCard: the raw shift row's
-  // adjusted_start/end only carry a MANAGER EDIT (tier 1) — merge in the
-  // fully-resolved (tier 2 snapped) window so the Live/Payroll Rule badges
-  // read the same "billable" truth as the Timesheets card, not just tier 1.
-  const shiftDataForCard = React.useMemo(() => {
-    if (!shiftData?.shift) return shiftData?.shift;
-    return {
-      ...shiftData.shift,
-      adjusted_start: resolvedBillableStart.hhmm,
-      adjusted_end: resolvedBillableEnd.hhmm,
-      adjusted_start_source: resolvedBillableStart.source === 'missing' ? null : resolvedBillableStart.source,
-      adjusted_end_source: resolvedBillableEnd.source === 'missing' ? null : resolvedBillableEnd.source,
-    };
-  }, [shiftData?.shift, resolvedBillableStart, resolvedBillableEnd]);
 
   if (!shiftData) return null;
   const { shift, groupName, groupColor, subGroupName } = shiftData;
 
-  const shiftDate = new Date(shift.shift_date);
+  // A calendar date: parsed as local midnight. `new Date('yyyy-MM-dd')` is UTC
+  // midnight, which reads as the day before for a viewer west of UTC.
+  const shiftDate = parseISO(shift.shift_date);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
   const handleDropShift = () => setIsCancelConfirmOpen(true);
@@ -257,24 +187,6 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
     );
   };
 
-  const assignedEmployeeName =
-    (shift as any).employeeName ||
-    // `assigned_profiles` is the relation the query actually selects
-    // (`profiles!assigned_employee_id`). This read `shift.employees`, which no
-    // query has ever returned — a dead branch that always fell through to the
-    // `user` fallback, so a manager viewing someone else's shift saw their OWN
-    // name. Surfaced once the type-check gate was made real.
-    (shift.assigned_profiles
-      ? `${shift.assigned_profiles.first_name || ''} ${shift.assigned_profiles.last_name || ''}`.trim()
-      : null) ||
-    // Only fall back to the viewer when the shift is actually theirs. An
-    // unconditional fallback printed your own name on an unfilled shift, which
-    // matters now that the card states "Unassigned" as a fact rather than
-    // leaving the slot blank.
-    ((shift as any).assigned_employee_id && (shift as any).assigned_employee_id === user?.id
-      ? user?.fullName || user?.name
-      : null) ||
-    undefined;
 
   return (
     <>
@@ -289,41 +201,11 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
 
           {/* Shift Card Content */}
           <div className="p-0">
-            <SharedShiftCard
-              variant="timecard"
+            <ShiftDetail
               isFlat={true}
-              organization={shift.organizations?.name || ''}
-              department={shift.departments?.name || ''}
-              identityGrid
-              employeeName={assignedEmployeeName}
-              subDepartment={shift.sub_departments?.name}
-              group={shiftData?.groupName}
-              subGroup={subGroupName || (shift as any).sub_group_name}
-              role={shift.roles?.name || 'Shift'}
-              shiftDate={format(shiftDate, 'EEE, MMM d, yyyy')}
-              startTime={formatWallClock(shift.start_time) ?? shift.start_time?.slice(0, 5) ?? '--:--'}
-              endTime={formatWallClock(shift.end_time) ?? shift.end_time?.slice(0, 5) ?? '--:--'}
-              // The BILLABLE (post-floor) net, which is what this prop means —
-              // it feeds the Payroll section. This passed the SCHEDULED net, so
-              // a shift topped up to the EBA minimum read one net here and a
-              // different one on Timesheets.
-              netLength={billableFloor?.netMinutes ?? netLengthMinutes}
-              paidBreak={paidBreak}
-              unpaidBreak={unpaidBreak}
-              groupRef={shiftData?.shift ?? shiftData?.groupName}
+              {...toShiftDetailProps(model!)}
               isPast={isPast}
-              shiftData={shiftDataForCard}
-              lifecycleStatus={shift.lifecycle_status}
               className="pb-4"
-              clockIn={formatWallClock((shift as any).actual_start)}
-              clockOut={formatWallClock((shift as any).actual_end)}
-              adjustedStart={formatWallClock(resolvedBillableStart.hhmm)}
-              adjustedEnd={formatWallClock(resolvedBillableEnd.hhmm)}
-              adjustedStartSource={resolvedBillableStart.source === 'missing' ? null : resolvedBillableStart.source}
-              adjustedEndSource={resolvedBillableEnd.source === 'missing' ? null : resolvedBillableEnd.source}
-              wasToppedUpToMinEngagement={billableFloor?.wasToppedUp}
-              requiredEngagementMinutes={billableFloor?.requiredMins || null}
-              statusIcons={null}
               footerActions={
                 <div className="flex flex-col gap-2 w-full">
                   {isLockedFromActions && !isSelfEvidentLock && lockReason && (

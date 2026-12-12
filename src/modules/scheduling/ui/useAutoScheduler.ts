@@ -11,7 +11,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addWeeks, endOfMonth, format, startOfMonth } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/modules/core/hooks/use-toast';
-import { getSydneyToday } from '@/modules/core/lib/date.utils';
+import { formatInTimezone, getSydneyToday } from '@/modules/core/lib/date.utils';
+import { venueZone } from '@/modules/core/lib/venue';
 import { endOfWeekAU, startOfWeekAU } from '@/modules/core/lib/date/week';
 import { shiftKeys } from '@/modules/rosters/api/queryKeys';
 import { computeTTS } from '@/modules/rosters/domain/bidding-urgency';
@@ -661,7 +662,7 @@ export function useAutoScheduler({
 
             const lines: string[] = [
                 'AUTO-SCHEDULE AUDIT REPORT',
-                row('Generated', new Date().toLocaleString()),
+                row('Generated', formatInTimezone(new Date(), venueZone(), 'd MMM yyyy, HH:mm')),
                 row('Window', `${startDate} to ${endDate}`),
                 row(
                     'Mode',

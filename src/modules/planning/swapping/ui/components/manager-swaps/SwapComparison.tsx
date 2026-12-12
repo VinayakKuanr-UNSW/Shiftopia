@@ -4,7 +4,7 @@ import { Badge } from '@/modules/core/ui/primitives/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { cn } from '@/modules/core/lib/utils';
 import { useTheme } from '@/modules/core/contexts/ThemeContext';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail, useShiftCardModel, toShiftDetailProps } from '@/modules/core/ui/shift-card';
 import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 import type { ComplianceStatus, SwapRequestManagement } from '../../../model/manager-swap-view';
@@ -26,6 +26,8 @@ export const GroupTag: React.FC<{ tag: string }> = ({ tag }) => {
     );
 };
 
+const NO_ROW = {};
+
 /* ============================================================
    EMPLOYEE SHIFT PANE (within card)
    ============================================================ */
@@ -36,7 +38,13 @@ export const ShiftPane: React.FC<{
     isRequester: boolean;
 }> = ({ label, data, isRequester }) => {
     const { isDark } = useTheme();
-    if (!data) {
+    // A named recipient with no shift yet (`row` absent) still gets a card, just an empty one.
+    const model = useShiftCardModel(data ? (data.row ?? NO_ROW) : null, {
+        employeeName: data?.employeeName,
+        group: data?.groupName,
+        subGroup: data?.subGroupName,
+    });
+    if (!data || !model) {
         return (
             <div className="flex-1 min-h-[140px] rounded-[32px] border border-dashed border-border/40 flex flex-col items-center justify-center gap-3 bg-muted/5 opacity-40 grayscale">
                 <Circle className="h-6 w-6 text-muted-foreground/30" />
@@ -45,29 +53,11 @@ export const ShiftPane: React.FC<{
         );
     }
 
-    const startTimeRaw = data.time?.split(' - ')[0] || '00:00';
-    const endTimeRaw = data.time?.split(' - ')[1] || '00:00';
     return (
         <div className="flex-1 min-w-0">
-            <SharedShiftCard
-                variant="timecard"
+            <ShiftDetail
                 isFlat={false}
-                identityGrid
-                organization={data.orgName || 'ICC Sydney'}
-                department={data.deptName || 'Department'}
-                subDepartment={data.subDeptName}
-                group={data.groupName || undefined}
-                subGroup={data.subGroupName}
-                role={data.roleName || 'Shift'}
-                shiftDate={data.formattedDate || 'N/A'}
-                startTime={startTimeRaw.slice(0, 5)}
-                endTime={endTimeRaw.slice(0, 5)}
-                netLength={data.netLengthMinutes}
-                paidBreak={data.paidBreakMinutes}
-                unpaidBreak={data.unpaidBreakMinutes}
-                lifecycleStatus={data.lifecycleStatus}
-                groupRef={data.groupId || data.groupName || data.groupType}
-                employeeName={data.employeeName}
+                {...toShiftDetailProps(model)}
                 topContent={
                     <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-2">

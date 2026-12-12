@@ -4,6 +4,7 @@ import { PhoneCall, Calendar, Clock, AlertTriangle } from 'lucide-react';
 import { cn } from '@/modules/core/lib/utils';
 import { useTheme } from '@/modules/core/contexts/ThemeContext';
 import type { NearMiss } from '../../domain/team-coverage';
+import { formatTimeWindow } from '@/modules/core/lib/time-window';
 
 interface Props {
     nearMisses: ReadonlyArray<NearMiss>;
@@ -106,7 +107,7 @@ const NearMissPanel: React.FC<Props> = ({ nearMisses, limit = 40 }) => {
                                                     {nm.memberName}
                                                 </span>
                                                 <span className="block text-[11px] font-medium text-muted-foreground tabular-nums">
-                                                    Declared: {nm.windows.map((w) => `${w.start}–${w.end}`).join(', ')}
+                                                    Declared: {nm.windows.map((w) => formatTimeWindow(w.start, w.end)).join(', ')}
                                                 </span>
                                             </div>
                                         </div>

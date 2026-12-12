@@ -11,17 +11,17 @@ describe('formatClockTime', () => {
   it('renders a timestamptz punch in Sydney, not UTC and not browser-local', () => {
     // The exact prod row: shown as 00:25 on the Rosters drill-down, 10:25 AM on
     // My Attendance. 10:25 AM is correct — AEST is UTC+10.
-    expect(formatClockTime('2026-08-20T00:25:05.674742+00:00')).toBe('10:25 AM');
+    expect(formatClockTime('2026-08-20T00:25:05.674742+00:00')).toBe('10:25');
   });
 
   it('accepts the space-separated form Postgres also emits', () => {
-    expect(formatClockTime('2026-08-20 00:25:05.674742+00')).toBe('10:25 AM');
+    expect(formatClockTime('2026-08-20 00:25:05.674742+00')).toBe('10:25');
   });
 
   it('leaves a naive wall-clock string alone — it is already Sydney', () => {
     // Converting "05:30" would move an authored roster time by the offset.
-    expect(formatClockTime('05:30:00')).toBe('5:30 AM');
-    expect(formatClockTime('16:30')).toBe('4:30 PM');
+    expect(formatClockTime('05:30:00')).toBe('05:30');
+    expect(formatClockTime('16:30')).toBe('16:30');
   });
 
   it('passes an already-formatted value straight through', () => {
@@ -31,6 +31,6 @@ describe('formatClockTime', () => {
   it('returns the fallback for empty, dash and unparseable input', () => {
     expect(formatClockTime(null)).toBeNull();
     expect(formatClockTime('-')).toBeNull();
-    expect(formatClockTime('nonsense', 'h:mm a', '—')).toBe('—');
+    expect(formatClockTime('nonsense', 'HH:mm', '—')).toBe('—');
   });
 });

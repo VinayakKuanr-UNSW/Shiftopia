@@ -66,6 +66,17 @@ describe('CalendarPane', () => {
     expect(screen.getByRole('gridcell', { name: /14 April 2026.*available all day/ })).toBeInTheDocument();
   });
 
+  it('announces an all-day slot (00:00–00:00, end = closing midnight) as available', () => {
+    renderPane({ slots: [slot('2026-04-14', '00:00:00', '00:00:00')] });
+    expect(screen.getByRole('gridcell', { name: /14 April 2026.*available all day/ })).toBeInTheDocument();
+  });
+
+  it('reads an until-midnight slot end as 24:00, not 00:00', () => {
+    renderPane({ slots: [slot('2026-04-14', '16:00:00', '00:00:00')] });
+    const cell = screen.getByRole('gridcell', { name: /14 April 2026.*partially available/ });
+    expect(cell).toHaveAccessibleName(/16:00 to 24:00/);
+  });
+
   it('announces partial coverage as partial, with the slot times', () => {
     renderPane({ slots: [slot('2026-04-14', '09:00:00', '12:00:00')] });
     const cell = screen.getByRole('gridcell', { name: /14 April 2026.*partially available/ });

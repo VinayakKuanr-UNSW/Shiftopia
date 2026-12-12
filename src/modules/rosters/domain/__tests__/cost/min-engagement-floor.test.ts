@@ -58,4 +58,13 @@ describe('resolvePaymentMinEngagementMinutes', () => {
   it('defaults to the standard 3h floor on a normal weekday', () => {
     expect(resolvePaymentMinEngagementMinutes({ employmentType: 'Casual' })).toBe(180);
   });
+
+  it('reads the codes shifts.target_employment_type stores (FT, PT) as the profile words do', () => {
+    // Callers pass the shift's own basis first. It is 'FT' | 'PT' | 'Casual',
+    // not 'Full-Time' | 'Part-Time', so an FT shift was topped up like a casual
+    // one, and a PT shift got the casual Sunday 4h.
+    expect(resolvePaymentMinEngagementMinutes({ employmentType: 'FT' })).toBeNull();
+    expect(resolvePaymentMinEngagementMinutes({ employmentType: 'PT', isSunday: true })).toBe(180);
+    expect(resolvePaymentMinEngagementMinutes({ employmentType: 'Casual', isSunday: true })).toBe(240);
+  });
 });

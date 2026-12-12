@@ -3,14 +3,21 @@ import { render } from '@testing-library/react';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
-/** Counts ShiftPill renders: it calls `cn` in its JSX on every render. */
+/** Counts tile renders: ShiftTile calls `cn` in its JSX on every render. */
 const cnSpy = vi.fn();
 vi.mock('@/modules/core/lib/utils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/modules/core/lib/utils')>();
   return { ...actual, cn: (...args: unknown[]) => { cnSpy(); return actual.cn(...(args as [])); } };
 });
 
-const ShiftPill = (await import('../ShiftPill')).default;
+const MyRosterShift = (await import('../MyRosterShift')).default;
+
+type ChipProps = { shift: never; groupName: string; groupColor: string; subGroupName: string; style?: { height: number } };
+/** One shift as My Roster lays it out: a month chip, or a grid tile when given a height. */
+const Chip = ({ shift, groupName, groupColor, subGroupName, style }: ChipProps) => (
+  <MyRosterShift data={{ shift, groupName, groupColor, subGroupName } as never} dateKey="2026-09-18" height={style?.height} />
+);
+const row = (s: never) => ({ shift: s, groupName: 'Theatre', groupColor: 'theatre', subGroupName: 'Stage' }) as never;
 
 /**
  * Hostile-input and render-volume cover for the My Roster card tree.
@@ -45,7 +52,7 @@ beforeEach(() => { delete (window as unknown as Record<string, unknown>).__pwned
 describe('shift text is rendered as TEXT, never as markup', () => {
   it.each(XSS_PAYLOADS)('neutralises a %s in the role name', (_label, payload) => {
     const { container } = render(
-      <ShiftPill shift={shift({ roles: { name: payload } })} groupName="Theatre" groupColor="theatre" subGroupName="Stage" />,
+      <Chip shift={shift({ roles: { name: payload } })} groupName="Theatre" groupColor="theatre" subGroupName="Stage" />,
     );
 
     expect((window as unknown as Record<string, unknown>).__pwned).toBeUndefined();
@@ -58,7 +65,7 @@ describe('shift text is rendered as TEXT, never as markup', () => {
 
   it.each(XSS_PAYLOADS)('neutralises a %s in the sub-group name', (_label, payload) => {
     const { container } = render(
-      <ShiftPill
+      <Chip
         shift={shift()}
         groupName="Theatre"
         groupColor="theatre"
@@ -73,7 +80,7 @@ describe('shift text is rendered as TEXT, never as markup', () => {
 
   it('does not let a payload reach an href or src attribute', () => {
     const { container } = render(
-      <ShiftPill shift={shift({ roles: { name: 'javascript:alert(1)' } })} groupName="x" groupColor="x" subGroupName="y" />,
+      <Chip shift={shift({ roles: { name: 'javascript:alert(1)' } })} groupName="x" groupColor="x" subGroupName="y" />,
     );
     for (const el of Array.from(container.querySelectorAll('*'))) {
       expect(el.getAttribute('href')).toBeNull();
@@ -96,7 +103,7 @@ describe('no raw-HTML sink exists in the My Roster tree', () => {
 });
 
 describe('one malformed row must not take down the calendar', () => {
-  // `ShiftPill` read `shift.start_time.slice(0, 5)` directly and threw on a null.
+  // The old `ShiftPill` read `shift.start_time.slice(0, 5)` directly and threw on a null.
   //
   // Not reachable from a normal fetch — `start_time`, `end_time` and `shift_date`
   // are all NOT NULL in the database, verified against production. The exposure
@@ -113,13 +120,13 @@ describe('one malformed row must not take down the calendar', () => {
     ['empty times',       { start_time: '', end_time: '' }],
   ])('renders with %s instead of throwing', (_label, patch) => {
     expect(() =>
-      render(<ShiftPill shift={shift(patch)} groupName="Theatre" groupColor="theatre" subGroupName="Stage" />),
+      render(<Chip shift={shift(patch)} groupName="Theatre" groupColor="theatre" subGroupName="Stage" />),
     ).not.toThrow();
   });
 
   it('survives a role object that is missing entirely', () => {
     expect(() =>
-      render(<ShiftPill shift={shift({ roles: null })} groupName="Theatre" groupColor="theatre" subGroupName="Stage" />),
+      render(<Chip shift={shift({ roles: null })} groupName="Theatre" groupColor="theatre" subGroupName="Stage" />),
     ).not.toThrow();
   });
 
@@ -132,7 +139,7 @@ describe('one malformed row must not take down the calendar', () => {
     ];
     for (const n of nasty) {
       expect(() =>
-        render(<ShiftPill shift={shift({ roles: { name: n } })} groupName={n} groupColor="x" subGroupName={n} style={{ height: 120 }} />),
+        render(<Chip shift={shift({ roles: { name: n } })} groupName={n} groupColor="x" subGroupName={n} style={{ height: 120 }} />),
       ).not.toThrow();
     }
   });
@@ -141,7 +148,7 @@ describe('one malformed row must not take down the calendar', () => {
 describe('render volume', () => {
   it('renders a full desktop month of chips (126) without error', () => {
     const chips = Array.from({ length: 126 }, (_, i) => (
-      <ShiftPill
+      <Chip
         key={i}
         shift={shift({ id: `s${i}`, roles: { name: `Role ${i}` } })}
         groupName="Theatre"
@@ -154,31 +161,24 @@ describe('render volume', () => {
   });
 
   it('is memoised, so a parent re-render does not re-render 126 chips', () => {
-    // Counts ShiftPill's OWN renders via the `cn` call it makes in its JSX on
+    // Counts the tile's OWN renders via the `cn` call it makes in its JSX on
     // every render. A memo bail-out skips the render entirely, so the count does
     // not move; an unstable prop reintroduced upstream makes it jump by ~126.
     //
     // An earlier version of this test counted a separate probe component, which
-    // would have passed whether or not ShiftPill was memoised at all.
+    // would have passed whether or not the tile was memoised at all.
     cnSpy.mockClear();
 
     // Hoisted, exactly as production does it: `useMyRoster`'s index builds each
     // ShiftWithDetails once per fetch, so `data.shift` keeps its identity across
     // parent re-renders. Building these inside the render would bust memo on the
     // `shift` prop and measure nothing about the component.
-    const rows = Array.from({ length: 126 }, (_, i) => shift({ id: `s${i}` }));
+    const rows = Array.from({ length: 126 }, (_, i) => row(shift({ id: `s${i}` })));
     const onSelect = () => {};
     const Parent = ({ tick }: { tick: number }) => (
       <div data-tick={tick}>
-        {rows.map((row, i) => (
-          <ShiftPill
-            key={i}
-            shift={row}
-            groupName="Theatre"
-            groupColor="theatre"
-            subGroupName="Stage"
-            onClick={onSelect}
-          />
+        {rows.map((data, i) => (
+          <MyRosterShift key={i} data={data} dateKey="2026-09-18" onSelect={onSelect} />
         ))}
       </div>
     );
@@ -194,18 +194,11 @@ describe('render volume', () => {
   it('DOES re-render the chips when an unstable prop is passed', () => {
     // The negative control: proves the counter above can detect a regression.
     cnSpy.mockClear();
-    const rows = Array.from({ length: 10 }, (_, i) => shift({ id: `s${i}` }));
+    const rows = Array.from({ length: 10 }, (_, i) => row(shift({ id: `s${i}` })));
     const Parent = ({ tick }: { tick: number }) => (
       <div>
-        {rows.map((row, i) => (
-          <ShiftPill
-            key={i}
-            shift={row}
-            groupName="Theatre"
-            groupColor="theatre"
-            subGroupName="Stage"
-            onClick={() => tick}
-          />
+        {rows.map((data, i) => (
+          <MyRosterShift key={i} data={data} dateKey="2026-09-18" onSelect={() => tick} />
         ))}
       </div>
     );

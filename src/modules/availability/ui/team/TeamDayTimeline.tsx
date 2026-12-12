@@ -16,6 +16,7 @@ import { format, parseISO } from 'date-fns';
 import { cn } from '@/modules/core/lib/utils';
 import { useTheme } from '@/modules/core/contexts/ThemeContext';
 import { normaliseInterval } from '../../domain/team-coverage';
+import { formatTimeWindow } from '@/modules/core/lib/time-window';
 import { CHROME, stateSoft } from './coverage-palette';
 import {
     TEAM_DAY_STATE_LABELS,
@@ -146,7 +147,7 @@ const TeamDayTimeline: React.FC<Props> = ({ members, date, cells, onSelectMember
                                                 backgroundColor: availSoft.bg,
                                                 border: `1px solid ${availSoft.border ?? 'transparent'}`,
                                             }}
-                                            title={`Available ${w.start}–${w.end}`}
+                                            title={`Available ${formatTimeWindow(w.start, w.end)}`}
                                         />
                                     );
                                 })}
@@ -193,7 +194,7 @@ const TeamDayTimeline: React.FC<Props> = ({ members, date, cells, onSelectMember
                                 <span className="sr-only">
                                     {`${member.fullName}: ${cell ? TEAM_DAY_STATE_LABELS[cell.state] : 'No data'}${
                                         cell?.windows.length
-                                            ? `, available ${cell.windows.map((w) => `${w.start} to ${w.end}`).join(', ')}`
+                                            ? `, available ${cell.windows.map((w) => formatTimeWindow(w.start, w.end, ' to ')).join(', ')}`
                                             : ''
                                     }${
                                         cell?.shifts.length

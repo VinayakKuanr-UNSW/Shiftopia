@@ -7,6 +7,7 @@
  *   - Rest Gap relaxed mode (Rule 10): 10h default → 8h relaxed
  */
 
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
     CheckCircle2,
@@ -915,7 +916,7 @@ function OverlapVisualization({ error }: { error: { message: string; context?: {
                 </div>
                 {(existingStart && existingEnd) && (
                     <div className="mt-2 text-[11px] font-black uppercase tracking-widest bg-red-500/10 p-2 rounded-lg border border-red-500/20 flex items-center gap-2">
-                        <Clock className="h-3 w-3" /> Conflicting Shift: {norm(existingStart)} - {norm(existingEnd)}
+                        <Clock className="h-3 w-3" /> Conflicting Shift: {norm(existingStart)} - {formatWindowEnd(norm(existingEnd))}
                     </div>
                 )}
             </div>

@@ -163,9 +163,9 @@ exports[`characterisation: UI compliance panel DOM dumps > DndAssignModal: rende
         <p>
           "Time"
         <p>
-          "8:00 AM"
+          "08:00"
           "–"
-          "12:00 PM"
+          "12:00"
   <div>
     <div>
       <div>
@@ -264,9 +264,9 @@ exports[`characterisation: UI compliance panel DOM dumps > DndAssignModal: rende
         <p>
           "Time"
         <p>
-          "9:00 AM"
+          "09:00"
           "–"
-          "1:00 PM"
+          "13:00"
   <div>
     <div>
       <div>

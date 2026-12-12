@@ -1,3 +1,4 @@
+import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Check, X, Ban, CheckCircle, Loader2 } from 'lucide-react';
@@ -142,7 +143,7 @@ export const BidOpportunityListItem: React.FC<Props> = ({
                 <div className="flex items-center gap-1 mt-1">
                     <span className="text-[11px] text-muted-foreground/60 font-medium">{format(parseISO(opp.date), 'EEE d MMM')}</span>
                     <span className="text-muted-foreground/25">·</span>
-                    <span className="text-[11px] text-muted-foreground/60 font-mono">{opp.startTime}–{opp.endTime}</span>
+                    <span className="text-[11px] text-muted-foreground/60 font-mono">{opp.startTime}–{formatWindowEnd(opp.endTime)}</span>
                     <span className="text-muted-foreground/25">·</span>
                     <span className="text-[11px] text-muted-foreground/50">{netStr}</span>
                 </div>

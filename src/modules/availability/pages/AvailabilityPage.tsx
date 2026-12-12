@@ -30,7 +30,7 @@ import { useScopeFilter } from '@/platform/auth/useScopeFilter';
 import { JurisdictionProvider, useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
 import { useTheme } from '@/modules/core/contexts/ThemeContext';
 import { cn } from '@/modules/core/lib/utils';
-import { formatEnvelopeDaysClause, formatEnvelopeTime } from '../ui/envelope-format';
+import { formatEnvelopeDaysClause, formatEnvelopeSpan } from '../ui/envelope-format';
 import { ContractBasisBanner } from '../ui/header/ContractBasisBanner';
 import { ExceptionsPanel } from '../ui/exceptions/ExceptionsPanel';
 
@@ -313,7 +313,7 @@ const AvailabilityPage: React.FC = () => {
                 </div>
                 <div className="text-[15px] font-black text-foreground">
                   {contractBasis.envelope.isConfigured
-                    ? `${formatEnvelopeTime(contractBasis.envelope.spanStart)}–${formatEnvelopeTime(contractBasis.envelope.spanEnd)}`
+                    ? formatEnvelopeSpan(contractBasis.envelope.spanStart, contractBasis.envelope.spanEnd)
                     : 'Any rosterable time'}
                 </div>
                 <div className="text-[11px] text-muted-foreground">

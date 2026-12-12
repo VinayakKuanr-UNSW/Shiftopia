@@ -63,8 +63,8 @@ export async function loadLeaveDays(
         .select(`${BASE_COLUMNS}, election_mode`)
         .in('employee_id', employeeIds as string[])
         .in('status', ['approved', 'pending'])
-        .lte('start_date', `${toDate}T23:59:59Z`)
-        .gte('end_date', `${fromDate}T00:00:00Z`);
+        .lte('start_date', toDate)
+        .gte('end_date', fromDate);
 
     if (withElection.error) {
         const fallback = await supabase
@@ -72,8 +72,8 @@ export async function loadLeaveDays(
             .select(BASE_COLUMNS)
             .in('employee_id', employeeIds as string[])
             .in('status', ['approved', 'pending'])
-            .lte('start_date', `${toDate}T23:59:59Z`)
-            .gte('end_date', `${fromDate}T00:00:00Z`);
+            .lte('start_date', toDate)
+            .gte('end_date', fromDate);
         if (fallback.error) throw fallback.error;
         rows = (fallback.data ?? []) as unknown as Array<Record<string, unknown>>;
     } else {

@@ -1,10 +1,11 @@
+import { formatWindowEnd, formatWindowStart } from '@/modules/core/lib/time-window';
 /**
  * Presentation formatters for the contract ordinary-hours envelope.
  *
  * Shared by `ContractBasisBanner` (shown to PT) and the Full-Time card on
  * `AvailabilityPage` (shown to FT). They describe the same contract field to two
  * different audiences, so they must render it identically — a span that reads
- * "6am–6pm" in one place and "06:00:00–18:00:00" in the other looks like two
+ * "06:00–18:00" in one place and "06:00:00–18:00:00" in the other looks like two
  * different pieces of data.
  *
  * Kept out of `domain/contract-basis.ts` on purpose: that module is pure domain
@@ -13,14 +14,9 @@
 
 const ISO_DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-/** '06:00:00' -> '6am'. Falls back to the raw value if it is not a time. */
-export function formatEnvelopeTime(value: string | null): string {
-    if (!value) return '';
-    const [h, m] = value.split(':').map(Number);
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return value;
-    const suffix = h < 12 ? 'am' : 'pm';
-    const hour12 = h % 12 === 0 ? 12 : h % 12;
-    return m === 0 ? `${hour12}${suffix}` : `${hour12}:${String(m).padStart(2, '0')}${suffix}`;
+/** ('06:00:00', '00:00:00') -> '06:00–24:00'. A missing end reads as nothing. */
+export function formatEnvelopeSpan(start: string | null, end: string | null): string {
+    return `${formatWindowStart(start ?? '')}–${formatWindowEnd(end ?? '')}`;
 }
 
 /** [1,2,3,4,5] -> 'Mon–Fri'; [1,3,5] -> 'Mon, Wed, Fri'; null -> 'any day'. */
