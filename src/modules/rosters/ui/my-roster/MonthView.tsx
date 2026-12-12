@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from '@/modules/core/ui/primitives/dialog';
 import { ShiftWithDetails } from '@/modules/rosters';
-import { MobileShiftCard } from './MobileShiftCard';
+import { MyRosterShiftSummary } from './MyRosterShiftSummary';
 import ShiftDetailsDialog from './ShiftDetailsDialog';
 import MyRosterShift from './MyRosterShift';
 import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
@@ -279,9 +279,8 @@ const MonthView: React.FC<MonthViewProps> = ({
                     key={shiftData.shift.id}
                     {...listItemSpring}
                   >
-                    <MobileShiftCard
+                    <MyRosterShiftSummary
                       shiftData={shiftData}
-                      selectedDay={selectedDay}
                       onClick={() => {
                         setIsDrawerOpen(false);
                         setSelectedShift({ data: shiftData, date: selectedDay });

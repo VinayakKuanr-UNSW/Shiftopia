@@ -2,7 +2,7 @@
  * DOM dumps: My Roster's shift (MyRosterShift) in its two layouts:
  *  - grid:           a time-grid pill (Day / 3-Day / Week), height set;
  *  - month-desktop:  the desktop month pill.
- * The mobile month shows dots and a drawer of MobileShiftCards instead
+ * The mobile month shows dots and a drawer of summary cards (ShiftSummary) instead
  * (my-roster-summary.dom.test.tsx).
  * See harness.tsx.
  */

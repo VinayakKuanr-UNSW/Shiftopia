@@ -1,16 +1,16 @@
-// src/modules/templates/ui/components/__tests__/ShiftCard.test.tsx
+// src/modules/templates/ui/components/__tests__/TemplateShiftSummary.test.tsx
 
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import ShiftCard from '../ShiftCard';
+import TemplateShiftSummary from '../TemplateShiftSummary';
 import { TemplateShift } from '@/modules/templates/model/templates.types';
 
 // No QueryClientProvider on purpose: the card used to call useSkills() and
 // useLicenses() and throw the results away, subscribing every card to two
 // queries. Rendering bare proves it no longer touches React Query.
 
-describe('ShiftCard', () => {
+describe('TemplateShiftSummary', () => {
   const mockShift: TemplateShift = {
     id: 'shift-1',
     name: 'Team Leader',
@@ -39,7 +39,7 @@ describe('ShiftCard', () => {
     const onEdit = vi.fn();
 
     render(
-      <ShiftCard
+      <TemplateShiftSummary
         shift={mockShift}
         isReadOnly={false}
         onEdit={onEdit}
@@ -71,7 +71,7 @@ describe('ShiftCard', () => {
 
   it('renders role and remuneration level together on row 1', () => {
     render(
-      <ShiftCard
+      <TemplateShiftSummary
         shift={mockShift}
         isReadOnly={false}
         onEdit={vi.fn()}
@@ -85,7 +85,7 @@ describe('ShiftCard', () => {
 
   it('renders timings and net hours on row 2', () => {
     render(
-      <ShiftCard
+      <TemplateShiftSummary
         shift={mockShift}
         isReadOnly={false}
         onEdit={vi.fn()}
@@ -99,7 +99,7 @@ describe('ShiftCard', () => {
 
   it('renders breaks on row 3', () => {
     render(
-      <ShiftCard
+      <TemplateShiftSummary
         shift={mockShift}
         isReadOnly={false}
         onEdit={vi.fn()}
@@ -113,7 +113,7 @@ describe('ShiftCard', () => {
 
   it('renders target employment type on row 4', () => {
     render(
-      <ShiftCard
+      <TemplateShiftSummary
         shift={mockShift}
         isReadOnly={false}
         onEdit={vi.fn()}
@@ -132,7 +132,7 @@ describe('ShiftCard', () => {
     };
 
     render(
-      <ShiftCard
+      <TemplateShiftSummary
         shift={ptShift}
         isReadOnly={false}
         onEdit={vi.fn()}
@@ -145,7 +145,7 @@ describe('ShiftCard', () => {
 
   it('renders Casual for a casual template shift (never Full-Time)', () => {
     render(
-      <ShiftCard
+      <TemplateShiftSummary
         shift={{ ...mockShift, targetEmploymentType: 'Casual' }}
         isReadOnly={false}
         onEdit={vi.fn()}
@@ -163,7 +163,7 @@ describe('ShiftCard', () => {
   // missing, not disguised as a real employment type.
   it('flags a missing target instead of falling back to Full-Time', () => {
     render(
-      <ShiftCard
+      <TemplateShiftSummary
         shift={{ ...mockShift, targetEmploymentType: null }}
         isReadOnly={false}
         onEdit={vi.fn()}
@@ -174,24 +174,47 @@ describe('ShiftCard', () => {
     expect(screen.queryByText('Full-Time')).not.toBeInTheDocument();
     expect(screen.getByText('Employment type not set')).toBeInTheDocument();
   });
-  // Regression: the role, time and employment text spelled their light-mode
-  // colour as a copy of the dark one (`text-slate-100 dark:text-slate-100`), so
-  // on the light theme's near-white row the text was invisible.
-  it('gives the role, time and employment text a readable light-theme colour', () => {
-    const lightShade = (el: HTMLElement | null): number => {
+  // Regression: the old row spelled its light-theme text colour as a copy of the
+  // dark one (`text-slate-100 dark:text-slate-100`), so on the light theme the
+  // role was invisible. The summary card takes its text colours from the theme.
+  it('gives the role, time and employment text no dark-only colour', () => {
+    const paleOnLight = (el: HTMLElement | null): string[] => {
+      const found: string[] = [];
       for (let node = el; node; node = node.parentElement) {
-        const token = Array.from(node.classList).find((c) => /^text-slate-\d+$/.test(c));
-        if (token) return Number(token.split('-')[2]);
+        found.push(...Array.from(node.classList).filter((c) => /^text-(slate|white|gray)-(50|100|200|300)$/.test(c)));
       }
-      throw new Error('no light-theme text colour on the element or its ancestors');
+      return found;
     };
 
-    const { container } = render(
-      <ShiftCard shift={mockShift} isReadOnly={false} onEdit={vi.fn()} onDelete={vi.fn()} />
-    );
+    render(<TemplateShiftSummary shift={mockShift} isReadOnly={false} onEdit={vi.fn()} onDelete={vi.fn()} />);
 
-    expect(lightShade(container.querySelector('[title^="Team Leader"]'))).toBeGreaterThanOrEqual(500);
-    expect(lightShade(screen.getByText('05:30 - 16:30'))).toBeGreaterThanOrEqual(500);
-    expect(lightShade(screen.getByText('Full-Time'))).toBeGreaterThanOrEqual(500);
+    expect(paleOnLight(screen.getByText('Team Leader'))).toEqual([]);
+    expect(paleOnLight(screen.getByText('05:30 - 16:30'))).toEqual([]);
+    expect(paleOnLight(screen.getByText('Full-Time'))).toEqual([]);
+  });
+
+  // The menu sits inside the card, which edits on click: choosing Delete must
+  // delete, not also open the editor.
+  it('runs a menu action without also activating the card', async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn();
+    const onDelete = vi.fn();
+    render(<TemplateShiftSummary shift={mockShift} isReadOnly={false} onEdit={onEdit} onDelete={onDelete} />);
+
+    await user.click(screen.getByRole('button', { name: /actions for/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /delete shift/i }));
+
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it('opens the shift on click, and shows no menu when read-only', async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn();
+    render(<TemplateShiftSummary shift={mockShift} isReadOnly onEdit={onEdit} onDelete={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: /actions for/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /team leader/i }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
   });
 });

@@ -4,8 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import MobileRosterAgendaView from '../MobileRosterAgendaView';
 
 vi.mock('../ShiftDetailsDialog', () => ({ default: () => null }));
-vi.mock('../MobileShiftCard', () => ({
-  MobileShiftCard: ({ shiftData }: any) => <div>{shiftData.shift.id}</div>,
+vi.mock('../MyRosterShiftSummary', () => ({
+  MyRosterShiftSummary: ({ shiftData }: any) => <div>{shiftData.shift.id}</div>,
 }));
 
 const render = (ui: React.ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);

@@ -35,8 +35,8 @@ import { DEFAULT_JURISDICTION } from '@/modules/core/lib/holidays';
 
 import { SmartShiftCard } from '@/modules/rosters/ui/components/SmartShiftCard';
 import ShiftPill from '@/modules/rosters/ui/my-roster/ShiftPill';
-import { MobileShiftCard } from '@/modules/rosters/ui/my-roster/MobileShiftCard';
-import TemplateShiftCard from '@/modules/templates/ui/components/ShiftCard';
+import { MyRosterShiftSummary } from '@/modules/rosters/ui/my-roster/MyRosterShiftSummary';
+import TemplateShiftSummary from '@/modules/templates/ui/components/TemplateShiftSummary';
 import UnfilledShiftsPanel, { fromUnfilledShift } from '@/modules/rosters/ui/modes/UnfilledShiftsPanel';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
 import { BidOpportunityCard } from '@/modules/planning/bidding/ui/components/BidOpportunityCard';
@@ -190,10 +190,10 @@ const toTemplateShift = (s: Shift, i: number): TemplateShift => ({
 });
 
 const SummaryList: React.FC<{ kind: 'mobile' | 'template' }> = ({ kind }) => (
-    <div className={kind === 'mobile' ? 'space-y-2' : 'divide-y divide-border rounded-lg border border-border'}>
+    <div className={kind === 'mobile' ? 'space-y-2' : 'flex flex-col gap-1.5'}>
         {SUMMARY_CASES.map((c, i) => kind === 'mobile'
-            ? <MobileShiftCard key={c.key} shiftData={withDetails(c)} />
-            : <TemplateShiftCard key={c.key} shift={toTemplateShift(c.shift, i)} isReadOnly={false} onEdit={noop} onDelete={noop} />)}
+            ? <MyRosterShiftSummary key={c.key} shiftData={withDetails(c)} onClick={noop} />
+            : <TemplateShiftSummary key={c.key} shift={toTemplateShift(c.shift, i)} groupColor={groupOf(c.shift)?.color} isReadOnly={false} onEdit={noop} onDelete={noop} />)}
     </div>
 );
 
@@ -246,15 +246,15 @@ const Board: React.FC = () => (
             </Candidate>
         </Section>
 
-        <Section id="d2" title="D2 — Summary look" question="A shift in a list (scan, pick, tap). Recommended: A, My Roster's card, which carries the most facts; the template row (B) and the unfilled card (C) are near-copies of it.">
+        <Section id="d2" title="D2 — Summary look (picked: My Roster's card)" question="A shift in a list (scan, pick, tap). Since Phase 4 all three places render the one summary card, ShiftSummary.">
             <div className="grid gap-5 lg:grid-cols-3">
-                <Candidate label="A · MobileShiftCard (recommended)" note="today: /my-roster agenda, month drawer, drop drawer, swap request">
+                <Candidate label="A · My Roster" note="/my-roster agenda, month drawer, drop drawer, swap request">
                     <Frame context="/my-roster — agenda list"><SummaryList kind="mobile" /></Frame>
                 </Candidate>
-                <Candidate label="B · Template row" note="today: /templates editor">
+                <Candidate label="B · Templates" note="/templates editor">
                     <Frame context="/templates — shift list"><SummaryList kind="template" /></Frame>
                 </Candidate>
-                <Candidate label="C · Unfilled card" note="today: /rosters people mode side panel (320 px)">
+                <Candidate label="C · Unfilled panel" note="/rosters people mode side panel (320 px)">
                     <Frame context="/rosters — unfilled panel" className="h-[520px] overflow-hidden">
                         <UnfilledShiftsPanel unfilledShifts={SUMMARY_CASES.map((c) => fromUnfilledShift(c.shift))} />
                     </Frame>
@@ -284,7 +284,7 @@ const Board: React.FC = () => (
             </Candidate>
             <Candidate label="B · Summary">
                 <Frame context="/my-bids — card grid"><div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {BID_CASES.map((c) => <MobileShiftCard key={c.key} shiftData={withDetails(c)} />)}
+                    {BID_CASES.map((c) => <MyRosterShiftSummary key={c.key} shiftData={withDetails(c)} onClick={noop} />)}
                 </div></Frame>
             </Candidate>
         </Section>

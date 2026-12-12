@@ -169,7 +169,8 @@ describe('Swap and Drop Bottom Sheet Drawers', () => {
           isDropping={false}
         />
       );
-      const card = screen.getByText('Team Leader').closest('[role="button"]') as HTMLElement;
+      // The drawer's card is for reference: not a button, so find it by its tone variables.
+      const card = screen.getByText('Team Leader').closest('[style]') as HTMLElement;
       expect(card.style.getPropertyValue('--gc')).toBe('100 116 139');
     });
   });

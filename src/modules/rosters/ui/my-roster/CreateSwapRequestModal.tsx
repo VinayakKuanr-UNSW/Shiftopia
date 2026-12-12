@@ -15,7 +15,7 @@ import { ArrowLeftRight, Loader2, Send, ShieldCheck } from 'lucide-react';
 import { useToast } from '@/modules/core/hooks/use-toast';
 import { Shift } from '@/modules/rosters';
 import { useSwaps } from '@/modules/planning';
-import { MobileShiftCard } from './MobileShiftCard';
+import { MyRosterShiftSummary } from './MyRosterShiftSummary';
 
 interface CreateSwapRequestModalProps {
   isOpen: boolean;
@@ -109,7 +109,7 @@ export const CreateSwapRequestModal: React.FC<CreateSwapRequestModalProps> = ({
         <div className="flex-1 overflow-y-auto px-5 py-3 space-y-4">
           {/* 1. Compact Shift Card (Same as Template and MyRoster) */}
           <div className="rounded-xl overflow-hidden">
-            <MobileShiftCard
+            <MyRosterShiftSummary
               shiftData={{
                 shift,
                 groupName: groupName || shift.group_name || shift.shift_subgroup?.shift_groups?.name || '',

@@ -38,7 +38,6 @@ const sources = tsxFiles(SRC).map((f) => ({
 const GRID_CARDS = [
   'rosters/ui/components/SmartShiftCard.tsx',
   'rosters/ui/components/ShiftCardLegend.tsx',
-  'templates/ui/components/ShiftCard.tsx',
   'templates/ui/components/editor/TemplateGroupCard.tsx',
   'templates/ui/components/editor/TemplateSubgroupCard.tsx',
 ];
@@ -54,7 +53,8 @@ const KNOWN_OFFENDERS = [
 
 const DOMAIN_CARDS = sources.filter(
   (s) =>
-    /Card[s]?\.tsx$/.test(s.rel) &&
+    // ShiftSummary is THE list card (consolidation plan, Phase 4) though its name says otherwise.
+    /(Card[s]?|shift-card\/ShiftSummary)\.tsx$/.test(s.rel) &&
     !s.rel.includes('core/ui/primitives/') &&
     !GRID_CARDS.some((g) => s.rel.endsWith(g)) &&
     !KNOWN_OFFENDERS.some((k) => s.rel.endsWith(k)),

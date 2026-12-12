@@ -23,9 +23,8 @@ const CARD_FILES = [
     'planning/ui/components/SharedShiftCard.tsx',
     'rosters/ui/components/SmartShiftCard.tsx',
     'rosters/ui/modes/UnfilledShiftsPanel.tsx',
-    'rosters/ui/my-roster/MobileShiftCard.tsx',
+    'core/ui/shift-card/ShiftSummary.tsx',
     'rosters/ui/my-roster/ShiftPill.tsx',
-    'templates/ui/components/ShiftCard.tsx',
     'rosters/ui/dialogs/ShiftExpandDialog.tsx',
 ];
 
@@ -47,8 +46,8 @@ const stripComments = (src: string) => src
 const read = (file: string) => stripComments(readFileSync(join(ROOT, file), 'utf8'));
 
 describe('shift cards are parts plus layout', () => {
-    it.each(CARD_FILES)('%s takes its parts from core/ui/shift-card/parts', (file) => {
-        expect(read(file)).toMatch(/from '@\/modules\/core\/ui\/shift-card\/parts'/);
+    it.each(CARD_FILES)('%s takes its parts (or the summary card) from core/ui/shift-card', (file) => {
+        expect(read(file)).toMatch(/from '@\/modules\/core\/ui\/shift-card\/(parts|ShiftSummary)'/);
     });
 
     it.each(CARD_FILES)('%s formats no time itself', (file) => {

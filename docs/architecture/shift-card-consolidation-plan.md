@@ -349,6 +349,27 @@ and 1440 px, light and dark. **Work stops here until the picks are made.**
 
 **Exit:** the user has reviewed the visual diff; the old summary cards are deleted.
 
+#### Phase 4 results (2026-12-12)
+
+- **One summary card:** `core/ui/shift-card/ShiftSummary.tsx`, in My Roster's
+  look, over `summary.ts` (`ShiftSummaryFacts`, `summaryFromShift`,
+  `summaryFromTemplateShift`). Slots: `actions` (pinned to the corner, clicks
+  stay inside), a forwarded ref for drag, `showDate`, `groupColor` resolved by the
+  caller. No selection slot: no caller selects.
+- **Migrated:** My Roster's agenda, month drawer, drop drawer and swap request
+  (through `MyRosterShiftSummary`, which was `MobileShiftCard`: group colour plus
+  mapper); the template editor (`TemplateShiftSummary`, which was the templates
+  `ShiftCard`: mapper plus its Edit / Clone / Delete menu, now in the group's
+  Settings colour); the unfilled panel (its own card is gone; the panel makes
+  the summary a drag source). The mobile-month `nested` card was already deleted
+  in Phase 1. `ShiftPill.midnight.test` stays with the tile (Phase 5).
+- **Dumps:** the agenda and month drawer are byte-identical, so the shared card
+  is My Roster's card exactly. The drawers changed only by dropping a button role
+  that did nothing (flag #84). The template editor and unfilled panel changed to
+  the picked look.
+- **Guards:** `cardContract` now scans `ShiftSummary.tsx` (its name does not end
+  in `Card`); the formatting guard scans it in place of the two deleted cards.
+
 ### Phase 5 — Tile: 2 → 1 (L) — the risky one
 
 1. Build `ShiftTile.tsx` with two layouts:

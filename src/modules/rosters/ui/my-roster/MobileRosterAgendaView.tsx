@@ -10,7 +10,7 @@ import { ShiftWithDetails } from '@/modules/rosters';
 import { useNavigate } from 'react-router-dom';
 import { CalendarX2 } from 'lucide-react';
 import { PageState } from '@/modules/core/ui/components/PageState';
-import { MobileShiftCard } from './MobileShiftCard';
+import { MyRosterShiftSummary } from './MyRosterShiftSummary';
 import ShiftDetailsDialog from './ShiftDetailsDialog';
 import './MobileRosterAgendaView.css';
 
@@ -110,9 +110,8 @@ const MobileRosterAgendaView: React.FC<MobileRosterAgendaViewProps> = ({
                         key={shiftData.shift.id}
                         {...listItemSpring}
                       >
-                        <MobileShiftCard
+                        <MyRosterShiftSummary
                           shiftData={shiftData}
-                          selectedDay={day}
                           onClick={() => setSelectedShift({ data: shiftData, date: day })}
                         />
                       </motion.div>

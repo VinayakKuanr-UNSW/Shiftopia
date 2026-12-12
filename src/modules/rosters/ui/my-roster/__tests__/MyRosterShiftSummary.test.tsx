@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MobileShiftCard } from '../MobileShiftCard';
+import { MyRosterShiftSummary } from '../MyRosterShiftSummary';
+import { useAuth } from '@/platform/auth/useAuth';
 
 vi.mock('@/platform/auth/useAuth', () => ({
   useAuth: vi.fn().mockReturnValue({
@@ -10,7 +11,7 @@ vi.mock('@/platform/auth/useAuth', () => ({
   }),
 }));
 
-describe('MobileShiftCard — compacted layout matching template_shifts', () => {
+describe('MyRosterShiftSummary', () => {
   const sampleShiftData = {
     shift: {
       id: 'shift-101',
@@ -29,7 +30,7 @@ describe('MobileShiftCard — compacted layout matching template_shifts', () => 
   };
 
   it('renders role, remuneration level, timing, net hours, breaks, and employment type', () => {
-    render(<MobileShiftCard shiftData={sampleShiftData} />);
+    render(<MyRosterShiftSummary shiftData={sampleShiftData} />);
 
     // Row 1: Role & Level
     expect(screen.getByText('TM3')).toBeInTheDocument();
@@ -49,7 +50,7 @@ describe('MobileShiftCard — compacted layout matching template_shifts', () => 
   it('triggers onClick on click or Enter key', async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();
-    render(<MobileShiftCard shiftData={sampleShiftData} onClick={onClick} />);
+    render(<MyRosterShiftSummary shiftData={sampleShiftData} onClick={onClick} />);
 
     const card = screen.getByRole('button');
     await user.click(card);
@@ -62,16 +63,37 @@ describe('MobileShiftCard — compacted layout matching template_shifts', () => 
 
   it('marks a shift held in a trade (S6/S7), and nothing otherwise', () => {
     const { rerender } = render(
-      <MobileShiftCard shiftData={{ ...sampleShiftData, shift: { ...sampleShiftData.shift, trading_status: 'TradeRequested' } }} />,
+      <MyRosterShiftSummary shiftData={{ ...sampleShiftData, shift: { ...sampleShiftData.shift, trading_status: 'TradeRequested' } }} />,
     );
     expect(screen.getByText('Swap requested')).toBeInTheDocument();
 
     rerender(
-      <MobileShiftCard shiftData={{ ...sampleShiftData, shift: { ...sampleShiftData.shift, trading_status: 'TradeAccepted' } }} />,
+      <MyRosterShiftSummary shiftData={{ ...sampleShiftData, shift: { ...sampleShiftData.shift, trading_status: 'TradeAccepted' } }} />,
     );
     expect(screen.getByText('Swap awaiting approval')).toBeInTheDocument();
 
-    rerender(<MobileShiftCard shiftData={sampleShiftData} />);
+    rerender(<MyRosterShiftSummary shiftData={sampleShiftData} />);
     expect(screen.queryByText(/^Swap /)).not.toBeInTheDocument();
+  });
+
+  // A drawer shows the card for reference only: it used to announce itself as a
+  // button that did nothing.
+  it('is a button only when it does something', () => {
+    const { rerender } = render(<MyRosterShiftSummary shiftData={sampleShiftData} />);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+
+    rerender(<MyRosterShiftSummary shiftData={sampleShiftData} onClick={vi.fn()} />);
+    expect(screen.getByRole('button')).toBeInTheDocument();
+  });
+
+  it("falls back to the viewer's own employment type, and flags a shift naming neither", () => {
+    const shift = { ...sampleShiftData.shift, target_employment_type: null };
+    const { rerender } = render(<MyRosterShiftSummary shiftData={{ ...sampleShiftData, shift }} />);
+    expect(screen.getByText('Full-Time')).toBeInTheDocument();
+
+    vi.mocked(useAuth).mockReturnValue({ user: { id: 'test-user-1' } } as ReturnType<typeof useAuth>);
+    rerender(<MyRosterShiftSummary shiftData={{ ...sampleShiftData, shift: { ...shift, id: 'shift-102' } }} />);
+    expect(screen.queryByText('Full-Time')).not.toBeInTheDocument();
+    expect(screen.getByText('Employment type not set')).toBeInTheDocument();
   });
 });

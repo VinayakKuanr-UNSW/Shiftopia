@@ -1,5 +1,5 @@
 /**
- * DOM dumps: My Roster's summary cards (MobileShiftCard) through every surface
+ * DOM dumps: My Roster's summary cards (ShiftSummary, via MyRosterShiftSummary) through every surface
  * that renders one: the mobile agenda, the mobile month day drawer, the drop
  * drawer and the swap-request modal. See harness.tsx.
  */
