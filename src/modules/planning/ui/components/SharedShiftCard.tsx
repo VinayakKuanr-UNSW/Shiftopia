@@ -1,9 +1,6 @@
-import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { cardTokens } from '@/modules/core/ui/primitives/card';
 import React, { forwardRef } from 'react';
 import { cn } from '@/modules/core/lib/utils';
-import { formatInTimezone } from '@/modules/core/lib/date.utils';
-import { venueZone } from '@/modules/core/lib/venue';
 import {
     Clock,
     Calendar,
@@ -28,16 +25,28 @@ import {
     getLiveRuleBadges,
     getPayrollRuleBadges,
     isShiftAssigned,
+    type ShiftRuleBadge,
 } from '@/modules/rosters/domain/shift-ui';
 import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
-import { ShiftRuleHeader } from '@/modules/rosters/ui/components/ShiftRuleHeader';
-import { fmtToil } from '@/modules/toil/domain/toil-rules';
+import {
+    BreaksLine,
+    clockText,
+    ComplianceBadges,
+    endClockText,
+    formatSignedMins,
+    grossMinutes,
+    IdentityGrid,
+    NetHours,
+    PayFloorBadges,
+    PayLine,
+    RoleHeading,
+    RulePill,
+    TimeRange,
+    type ShiftIdentityField,
+} from '@/modules/core/ui/shift-card/parts';
 
-export type ShiftIdentityField =
-    | 'org' | 'dept' | 'subDept'
-    | 'group' | 'subGroup' | 'role'
-    | 'employee';
+export type { ShiftIdentityField };
 
 interface SharedShiftCardProps {
     organization: string;
@@ -91,7 +100,7 @@ interface SharedShiftCardProps {
     requiredEngagementMinutes?: number | null;
     /** Time in lieu the approved day earned (salaried contracts only), in minutes. Badge when > 0. */
     toilMinutes?: number;
-    /** When true, passes showPayrollRules to ShiftRuleHeader. */
+    /** When true, passes showPayrollRules to ComplianceBadges. */
     showPayrollRules?: boolean;
     /** Custom hex color (e.g. from groupColor) to style the department accent bar and theme */
     /** Timesheet approval status from database ('approved', 'auto_approved', 'pending', 'rejected', 'draft') */
@@ -200,49 +209,26 @@ const BillableSourceIcon: React.FC<{
     );
 };
 
-
-function parseTimeToMinutes(timeStr?: string | null): number | null {
-    if (!timeStr || timeStr === '--:--' || timeStr === '-' || timeStr === '—') return null;
-    if (timeStr.includes('T')) {
-        const d = new Date(timeStr);
-        if (!isNaN(d.getTime())) {
-            const [h, m] = formatInTimezone(d, venueZone(), 'HH:mm').split(':').map(Number);
-            return h * 60 + m;
-        }
-    }
-    const clean = timeStr.trim();
-    const match = clean.match(/(\d{1,2}):(\d{2})/);
-    if (!match) return null;
-    let h = parseInt(match[1], 10);
-    const m = parseInt(match[2], 10);
-    if (/pm/i.test(clean) && h < 12) h += 12;
-    if (/am/i.test(clean) && h === 12) h = 0;
-    return h * 60 + m;
-}
-
-function calculateGrossMinutes(startStr?: string | null, endStr?: string | null): number | null {
-    const s = parseTimeToMinutes(startStr);
-    let e = parseTimeToMinutes(endStr);
-    if (s === null || e === null) return null;
-    if (e < s) e += 1440;
-    return e - s;
-}
-
-function formatMins(mins: number | null): string {
-    if (mins === null || isNaN(mins) || mins < 0) return '--';
-    const h = Math.floor(mins / 60);
-    const m = Math.round(mins % 60);
-    if (h > 0) return `${h}h${m > 0 ? ` ${m}m` : ''}`;
-    return `${m}m`;
-}
-
-/** "+1h 30m" / "-45m" / "±0" — signed minute delta for the variance section. */
-function formatSignedMins(deltaMins: number | null): string {
-    if (deltaMins === null || isNaN(deltaMins)) return '--';
-    if (deltaMins === 0) return '±0';
-    const sign = deltaMins > 0 ? '+' : '-';
-    return `${sign}${formatMins(Math.abs(deltaMins))}`;
-}
+/** A payroll rule pill; when a variance reason stands behind it, the reason is its tooltip. */
+const PayrollRulePill: React.FC<{ badge: ShiftRuleBadge; reason?: string | null; reasonLabel: string }> = ({
+    badge,
+    reason,
+    reasonLabel,
+}) =>
+    reason ? (
+        <TooltipProvider>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <RulePill badge={badge} tone="payroll" explained />
+                </TooltipTrigger>
+                <TooltipContent className="bg-popover border border-border shadow-xl text-[11px] font-semibold text-foreground p-2 rounded-xl z-[999]">
+                    <span className="font-bold text-amber-500">{reasonLabel}:</span> {reason}
+                </TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
+    ) : (
+        <RulePill badge={badge} tone="payroll" />
+    );
 
 /**
  * A section's header row. A toggle normally; in the `columns` layout every
@@ -462,9 +448,9 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
     // section's own Net line for the bug this pattern was introduced to avoid.
     const varianceBillableStart = adjustedStart || clockIn || startTime;
     const varianceBillableEnd = adjustedEnd || clockOut || endTime;
-    const varianceSchedGrossMins = calculateGrossMinutes(startTime, endTime);
+    const varianceSchedGrossMins = grossMinutes(startTime, endTime);
     const varianceSchedNetMins = varianceSchedGrossMins !== null ? Math.max(0, varianceSchedGrossMins - unpaidBreak) : null;
-    const varianceBillGrossMins = calculateGrossMinutes(varianceBillableStart, varianceBillableEnd);
+    const varianceBillGrossMins = grossMinutes(varianceBillableStart, varianceBillableEnd);
     const varianceBillNetMins = varianceBillGrossMins !== null ? Math.max(0, varianceBillGrossMins - unpaidBreak) : null;
     const varianceRows: { label: string; delta: number | null; format: (d: number | null) => string }[] = [
         {
@@ -534,8 +520,6 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
     const isCardPast = isPast || isExpired;
 
     if (isTimecard) {
-        const displayRole = role || 'Shift';
-
         return (
             <div
                 ref={ref}
@@ -564,9 +548,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                 {!identityGridCells && (
                 <div className="flex items-start justify-between gap-4 mb-4 pt-1">
                     <div className="min-w-0 flex-1">
-                        <h2 className={cn(cardTokens.title, 'truncate')}>
-                            {displayRole}
-                        </h2>
+                        <RoleHeading as="h2" role={role} className={cn(cardTokens.title, 'truncate')} />
                         <div className="text-[13px] font-bold tracking-tight mt-0.5">
                             {employeeName ? (
                                 <span className={cn(isCardPast ? "text-muted-foreground" : "text-emerald-500 dark:text-emerald-400")}>{employeeName}</span>
@@ -614,50 +596,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                 )}
 
                 {/* Identity grid — three-up; the full seven read as 3+3+1, the last spanning. */}
-                {identityGridCells && identityGridCells.length > 0 && (
-                    <dl className={cn(
-                        'grid gap-2 mb-5',
-                        // The column count follows the selection rather than being
-                        // asserted — six read 3×2, four 2×2, and a lone cell left
-                        // over on a three-up row spans it — so none is ragged.
-                        identityGridCells.length % 3 === 0 ? 'grid-cols-3'
-                            : identityGridCells.length % 2 === 0 ? 'grid-cols-2'
-                            : 'grid-cols-3',
-                    )}>
-                        {/* Discrete cells rather than a divided box: Tailwind's
-                            `divide-*` is a `> * + *` rule, so in a grid it puts
-                            a left border on the first cell of every row and a
-                            top border across the first row. */}
-                        {identityGridCells.map(({ label, value }, i) => {
-                            // A lone cell left on a three-up last row spans it.
-                            const spansRow = identityGridCells.length % 3 === 1
-                                && i === identityGridCells.length - 1;
-                            return (
-                                <div
-                                    key={label}
-                                    className={cn(
-                                        'min-w-0 rounded-lg border border-border/60 bg-muted/20 p-2.5 dark:bg-zinc-900/50',
-                                        spansRow && 'col-span-3',
-                                    )}
-                                >
-                                    <dt className="block text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                                        {label}
-                                    </dt>
-                                    <dd className="mt-1 text-[13px] font-semibold break-words text-foreground">
-                                        {value == null ? (
-                                            <>
-                                                <span aria-hidden="true">—</span>
-                                                <span className="sr-only">Not set</span>
-                                            </>
-                                        ) : (
-                                            value
-                                        )}
-                                    </dd>
-                                </div>
-                            );
-                        })}
-                    </dl>
-                )}
+                {identityGridCells && <IdentityGrid cells={identityGridCells} />}
 
                 {/* Segmented Top Selector Box: DATES | ROLE | STATUS */}
                 {!hideSegmentedBox && !identityGridCells && (
@@ -703,11 +642,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                                 <span className="text-[15px] font-semibold text-foreground">Scheduled</span>
                             </div>
                             <div className="flex items-center gap-2">
-                                {timeRule && (
-                                    <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style={{ backgroundColor: `${timeRule.color}25`, color: timeRule.color, borderColor: `${timeRule.color}50` }}>
-                                        {timeRule.label}
-                                    </span>
-                                )}
+                                {timeRule && <RulePill badge={timeRule} tone="live" />}
                                 {!isColumns && (sectionsOpen.scheduled ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />)}
                             </div>
                         </SectionHeader>
@@ -715,17 +650,17 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                         {sectionsOpen.scheduled && (
                             <div id={`${sectionIdBase}-scheduled`} role="region" className="p-4 pt-3 space-y-1.5 border-t border-border/40">
                                 <div className="text-[13px] font-bold text-foreground/90">
-                                    Timings: {startTime} – {formatWindowEnd(endTime)}
+                                    Timings: <TimeRange start={startTime} end={endTime} />
                                 </div>
                                 <div className="text-[11px] font-mono font-bold text-muted-foreground">
-                                    Breaks: Paid {paidBreak}m · Unpaid {unpaidBreak}m{rosteredBreakStart && rosteredBreakEnd ? ` (${rosteredBreakStart}–${rosteredBreakEnd})` : ''}
+                                    Breaks: <BreaksLine variant="ledger" paid={paidBreak} unpaid={unpaidBreak} windowStart={rosteredBreakStart} windowEnd={rosteredBreakEnd} />
                                 </div>
                                 <div className="text-[13px] font-mono font-semibold text-emerald-600 dark:text-emerald-400">
                                     {/* The SCHEDULED net, derived from the SCHEDULED span — NOT the
                                         `netLength` prop, which carries the BILLABLE (post-floor) net
                                         and would make this line silently mirror the Payroll & Billable
                                         section's own Net below, masking any variance between them. */}
-                                    Gross: {formatMins(calculateGrossMinutes(startTime, endTime))} · Net: {formatMins(Math.max(0, (calculateGrossMinutes(startTime, endTime) || 0) - unpaidBreak))}
+                                    <PayLine start={startTime} end={endTime} unpaidBreak={unpaidBreak} />
                                 </div>
                             </div>
                         )}
@@ -746,16 +681,8 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                                 <div className="flex items-center gap-2">
                                     {liveBadges.arrival || liveBadges.departure ? (
                                         <div className="flex items-center gap-1">
-                                            {liveBadges.arrival && (
-                                                <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style={{ backgroundColor: `${liveBadges.arrival.color}25`, color: liveBadges.arrival.color, borderColor: `${liveBadges.arrival.color}50` }}>
-                                                    {liveBadges.arrival.label}
-                                                </span>
-                                            )}
-                                            {liveBadges.departure && (
-                                                <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shadow-sm" style={{ backgroundColor: `${liveBadges.departure.color}25`, color: liveBadges.departure.color, borderColor: `${liveBadges.departure.color}50` }}>
-                                                    {liveBadges.departure.label}
-                                                </span>
-                                            )}
+                                            {liveBadges.arrival && <RulePill badge={liveBadges.arrival} tone="live" />}
+                                            {liveBadges.departure && <RulePill badge={liveBadges.departure} tone="live" />}
                                         </div>
                                     ) : (
                                         <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -769,13 +696,13 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                             {sectionsOpen.actual && (
                                 <div id={`${sectionIdBase}-actual`} role="region" className="p-4 pt-3 space-y-1.5 border-t border-border/40">
                                     <div className="text-[13px] font-bold text-foreground/90">
-                                        Timings: {clockIn || '--:--'} – {clockOut || '--:--'}
+                                        Timings: <TimeRange start={clockIn} end={clockOut} />
                                     </div>
                                     <div className="text-[11px] font-mono font-bold text-muted-foreground">
-                                        Breaks: {clockIn || clockOut ? `Paid ${paidBreak}m · Unpaid ${unpaidBreak}m${actualBreakStart && actualBreakEnd ? ` (${actualBreakStart}–${actualBreakEnd})` : ''}` : '--'}
+                                        Breaks: {clockIn || clockOut ? <BreaksLine variant="ledger" paid={paidBreak} unpaid={unpaidBreak} windowStart={actualBreakStart} windowEnd={actualBreakEnd} /> : '--'}
                                     </div>
                                     <div className={cn("text-[13px] font-mono font-semibold", (clockIn && clockOut) ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground/40")}>
-                                        Gross: {clockIn && clockOut ? formatMins(calculateGrossMinutes(clockIn, clockOut)) : '--'} · Net: {clockIn && clockOut ? formatMins(Math.max(0, (calculateGrossMinutes(clockIn, clockOut) || 0) - unpaidBreak)) : '--'}
+                                        <PayLine start={clockIn} end={clockOut} unpaidBreak={unpaidBreak} available={!!(clockIn && clockOut)} />
                                     </div>
                                 </div>
                             )}
@@ -798,44 +725,18 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                                     {payrollBadges.arrival || payrollBadges.departure ? (
                                         <div className="flex items-center gap-1">
                                             {payrollBadges.arrival && (
-                                                (arrivalVarianceReason || shiftData?.arrival_variance_reason) ? (
-                                                    <TooltipProvider>
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border cursor-help shadow-sm" style={{ backgroundColor: `${payrollBadges.arrival.color}15`, color: payrollBadges.arrival.color, borderColor: `${payrollBadges.arrival.color}30` }}>
-                                                                    {payrollBadges.arrival.label}
-                                                                </span>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent className="bg-popover border border-border shadow-xl text-[11px] font-semibold text-foreground p-2 rounded-xl z-[999]">
-                                                                <span className="font-bold text-amber-500">Arrival Reason:</span> {arrivalVarianceReason || shiftData?.arrival_variance_reason}
-                                                            </TooltipContent>
-                                                        </Tooltip>
-                                                    </TooltipProvider>
-                                                ) : (
-                                                    <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border" style={{ backgroundColor: `${payrollBadges.arrival.color}15`, color: payrollBadges.arrival.color, borderColor: `${payrollBadges.arrival.color}30` }}>
-                                                        {payrollBadges.arrival.label}
-                                                    </span>
-                                                )
+                                                <PayrollRulePill
+                                                    badge={payrollBadges.arrival}
+                                                    reason={arrivalVarianceReason || shiftData?.arrival_variance_reason}
+                                                    reasonLabel="Arrival Reason"
+                                                />
                                             )}
                                             {payrollBadges.departure && (
-                                                (departureVarianceReason || shiftData?.departure_variance_reason) ? (
-                                                    <TooltipProvider>
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border cursor-help shadow-sm" style={{ backgroundColor: `${payrollBadges.departure.color}15`, color: payrollBadges.departure.color, borderColor: `${payrollBadges.departure.color}30` }}>
-                                                                    {payrollBadges.departure.label}
-                                                                </span>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent className="bg-popover border border-border shadow-xl text-[11px] font-semibold text-foreground p-2 rounded-xl z-[999]">
-                                                                <span className="font-bold text-amber-500">Departure Reason:</span> {departureVarianceReason || shiftData?.departure_variance_reason}
-                                                            </TooltipContent>
-                                                        </Tooltip>
-                                                    </TooltipProvider>
-                                                ) : (
-                                                    <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border" style={{ backgroundColor: `${payrollBadges.departure.color}15`, color: payrollBadges.departure.color, borderColor: `${payrollBadges.departure.color}30` }}>
-                                                        {payrollBadges.departure.label}
-                                                    </span>
-                                                )
+                                                <PayrollRulePill
+                                                    badge={payrollBadges.departure}
+                                                    reason={departureVarianceReason || shiftData?.departure_variance_reason}
+                                                    reasonLabel="Departure Reason"
+                                                />
                                             )}
                                         </div>
                                     ) : (
@@ -859,7 +760,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                                     ) : (
                                     <>
                                     <div className="text-[13px] font-bold text-foreground/90 flex items-center">
-                                        Timings:&nbsp;{adjustedStart || clockIn || startTime || '--:--'}
+                                        Timings:&nbsp;{clockText(adjustedStart || clockIn || startTime)}
                                         <BillableSourceIcon
                                             source={adjustedStartSource}
                                             hasValue={!!adjustedStart}
@@ -867,7 +768,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                                             labelPrefix="Arrival"
                                         />
                                         <span className="mx-1">–</span>
-                                        {adjustedEnd || clockOut || endTime || '--:--'}
+                                        {endClockText(adjustedEnd || clockOut || endTime)}
                                         <BillableSourceIcon
                                             source={adjustedEndSource}
                                             hasValue={!!adjustedEnd}
@@ -876,28 +777,26 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                                         />
                                     </div>
                                     <div className="text-[11px] font-mono font-bold text-muted-foreground">
-                                        Breaks: Paid {paidBreak}m · Unpaid {unpaidBreak}m{actualBreakStart && actualBreakEnd ? ` (${actualBreakStart}–${actualBreakEnd})` : (rosteredBreakStart && rosteredBreakEnd ? ` (${rosteredBreakStart}–${rosteredBreakEnd})` : '')}
+                                        Breaks: <BreaksLine
+                                            variant="ledger"
+                                            paid={paidBreak}
+                                            unpaid={unpaidBreak}
+                                            windowStart={actualBreakStart && actualBreakEnd ? actualBreakStart : rosteredBreakStart}
+                                            windowEnd={actualBreakStart && actualBreakEnd ? actualBreakEnd : rosteredBreakEnd}
+                                        />
                                     </div>
                                     <div className="text-[13px] font-mono font-semibold text-indigo-600 dark:text-indigo-400">
-                                        Gross: {formatMins(calculateGrossMinutes(adjustedStart || clockIn || startTime, adjustedEnd || clockOut || endTime))} · Net: {formatMins(Math.max(0, (calculateGrossMinutes(adjustedStart || clockIn || startTime, adjustedEnd || clockOut || endTime) || 0) - unpaidBreak))}
+                                        <PayLine
+                                            start={adjustedStart || clockIn || startTime}
+                                            end={adjustedEnd || clockOut || endTime}
+                                            unpaidBreak={unpaidBreak}
+                                        />
                                     </div>
-                                    {wasToppedUpToMinEngagement && (
-                                        <div
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold font-mono tracking-tight uppercase border w-fit"
-                                            style={{ color: '#0891B2', backgroundColor: '#0891B210', borderColor: '#0891B220' }}
-                                            title={`Clocked hours were below the EBA minimum engagement${requiredEngagementMinutes ? ` (${requiredEngagementMinutes / 60}h)` : ''} — pay was automatically topped up to the guaranteed minimum.`}
-                                        >
-                                            Topped Up to Min
-                                        </div>
-                                    )}
-                                    {(toilMinutes ?? 0) > 0 && (
-                                        <div
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold font-mono tracking-tight uppercase border w-fit text-emerald-700 bg-emerald-500/10 border-emerald-500/20 dark:text-emerald-300"
-                                            title="Billable time over 7.6h on this day, banked as time in lieu (salaried contract). Weekly top-ups are in the TOIL ledger."
-                                        >
-                                            +{fmtToil(toilMinutes ?? 0)} TOIL
-                                        </div>
-                                    )}
+                                    <PayFloorBadges
+                                        wasToppedUp={wasToppedUpToMinEngagement}
+                                        requiredMinutes={requiredEngagementMinutes}
+                                        toilMinutes={toilMinutes}
+                                    />
                                     {(arrivalVarianceReason || departureVarianceReason || shiftData?.notes) && (
                                         <div className="text-[11px] font-medium text-muted-foreground/90 italic pt-1 border-t border-border/20 font-mono flex items-start gap-1 flex-wrap">
                                             <span className="font-bold text-amber-500/90 not-italic uppercase tracking-wider text-[11px] shrink-0">NOTE:</span>
@@ -1010,9 +909,11 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                 {/* ROLE + PRIORITY */}
                 <div className="flex items-start justify-between gap-2 mb-2">
                     <div className="min-w-0 flex-1">
-                        <h3 className="font-semibold text-[13px] text-foreground/90 tracking-tight leading-tight uppercase font-mono truncate">
-                            {role}
-                        </h3>
+                        <RoleHeading
+                            as="h3"
+                            role={role}
+                            className="font-semibold text-[13px] text-foreground/90 tracking-tight leading-tight uppercase font-mono truncate"
+                        />
                         {employeeName && (
                             <p className="text-[11px] font-semibold text-primary/60 uppercase tracking-widest mt-0.5 font-mono">
                                 {employeeName}
@@ -1023,7 +924,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                 </div>
 
                 {shiftData && (
-                    <ShiftRuleHeader shift={shiftData} className="mb-2" showPayrollRules={showPayrollRules} />
+                    <ComplianceBadges shift={shiftData} className="mb-2" showPayrollRules={showPayrollRules} />
                 )}
 
                 {/* TIMING BOXES */}
@@ -1037,7 +938,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                     {/* Time */}
                     <div className="flex items-center gap-1.5 bg-muted/30 px-2 py-1 rounded-lg border border-border/50">
                         <Clock className="h-3 w-3 text-primary/60" />
-                        <span className="text-[11px] font-semibold font-mono tracking-tight leading-none uppercase">{startTime} – {formatWindowEnd(endTime)}</span>
+                        <span className="text-[11px] font-semibold font-mono tracking-tight leading-none uppercase"><TimeRange start={startTime} end={endTime} /></span>
                     </div>
 
                     {/* Clock In/Out compact */}
@@ -1045,7 +946,7 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                         <div className="flex items-center gap-1.5 bg-indigo-500/10 px-2 py-1 rounded-lg border border-indigo-500/20">
                             <Signal className="h-3 w-3 text-indigo-500/60" />
                             <span className="text-[11px] font-semibold font-mono tracking-tight leading-none uppercase text-indigo-500/80">
-                                {clockIn || '--:--'} – {clockOut || '--:--'}
+                                <TimeRange start={clockIn} end={clockOut} />
                             </span>
                         </div>
                     )}
@@ -1054,15 +955,11 @@ export const SharedShiftCard = forwardRef<HTMLDivElement, SharedShiftCardProps>(
                 {/* BREAKS & LENGTH */}
                 <div className="flex items-center gap-2 mb-3 text-[11px] tracking-widest text-muted-foreground/50 uppercase font-semibold">
                     <div className="flex items-center gap-1">
-                        <span className="font-semibold font-mono">Paid {paidBreak}m · Unpaid {unpaidBreak}m</span>
+                        <span className="font-semibold font-mono"><BreaksLine variant="ledger" paid={paidBreak} unpaid={unpaidBreak} /></span>
                     </div>
                     <span className="text-border">|</span>
                     <span className="text-primary font-semibold font-mono">
-                        Net Length: {(() => {
-                            const h = Math.floor(netLength / 60);
-                            const m = Math.round(netLength % 60);
-                            return h > 0 ? `${h}h${m > 0 ? ` ${m}m` : ''}` : `${m}m`;
-                        })()}
+                        Net Length: <NetHours minutes={netLength} format="hm" />
                     </span>
                 </div>
 

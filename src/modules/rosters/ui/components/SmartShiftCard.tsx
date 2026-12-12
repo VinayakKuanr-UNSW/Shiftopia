@@ -18,10 +18,10 @@ import { EditingPresenceBadge } from './EditingPresenceBadge';
 import { useShiftPresence } from '../presence/ShiftEditingPresenceProvider';
 import type { ShiftEditor } from '../hooks/useShiftEditingPresence';
 import { describeKickoffCancel } from '../../domain/shift-fsm';
-import { ShiftStateCircleBadge } from './ShiftStateCircleBadge';
 import { SharedShiftCard, type ShiftIdentityField } from '@/modules/planning/ui/components/SharedShiftCard';
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
 import { shiftTimes, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { LifecycleBadge, RoleHeading, timeRangeText } from '@/modules/core/ui/shift-card/parts';
 import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
@@ -143,7 +143,7 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
     editors,
 }) => {
     const times = shiftTimes(shift);
-    const timeLabel = `${times.start ?? '--:--'} – ${times.endLabel ?? '--:--'}`;
+    const timeLabel = timeRangeText(times.start, times.end);
 
     const employeeName = (shift as any).employeeName
         || (shift as any).employee_name
@@ -158,8 +158,7 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
     const roleName = shift.roles?.name
         || (shift as any).role_name
         || (shift as any).roleName
-        || (shift as any).role
-        || 'No Role';
+        || (shift as any).role;
 
     const ctx = useMemo(() => getShiftUIContext({
         lifecycle_status:   shift.lifecycle_status  ?? 'Draft',
@@ -187,16 +186,6 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
 
     const raw = (shift as any).rawShift || shift;
     const subDept = raw.sub_departments?.name || raw.sub_group_name || raw.subGroupName || raw.department_name;
-    const roleDisplay = useMemo(() => {
-        if (roleName.includes('·')) return roleName;
-        if (roleName.startsWith('Event Setup ') && roleName.length > 'Event Setup '.length) {
-            return `Event Setup · ${roleName.substring('Event Setup '.length)}`;
-        }
-        if (subDept && !roleName.toLowerCase().includes(subDept.toLowerCase())) {
-            return `${subDept} · ${roleName}`;
-        }
-        return roleName;
-    }, [roleName, subDept]);
 
     const tone = isPast ? PAST_ROW_TONE : GROUP_ROW_TONE;
 
@@ -230,16 +219,18 @@ const CompactCard: React.FC<SmartShiftCardProps> = ({
             >
                 {/* 1. Badge + Role */}
                 <div className="flex items-center gap-2 min-w-0">
-                    <ShiftStateCircleBadge
+                    <LifecycleBadge
                         stateId={ctx.state}
                         detail={ctx.state === 'S10' ? describeKickoffCancel(shift.kickoff_cancel_code, shift.last_modified_reason) : null}
                     />
-                    <span
+                    <RoleHeading
+                        role={roleName}
+                        fallback="No Role"
+                        joinScope
+                        subDepartment={subDept}
                         className={cn('font-medium truncate min-w-0 text-[11px] sm:text-[13px]', tone.primary)}
-                        title={roleDisplay}
-                    >
-                        {roleDisplay}
-                    </span>
+                        title
+                    />
                 </div>
 
                 {/* Divider */}

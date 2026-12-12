@@ -14,9 +14,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/modules/core/lib/utils';
-import { SHIFT_STATE_BADGE_TOKENS, type ShiftStateID } from '../../domain/shift-fsm';
+import { SHIFT_STATE_BADGE_TOKENS, type ShiftStateID } from '@/modules/rosters/domain/shift-fsm';
 
-interface ShiftStateCircleBadgeProps {
+interface LifecycleBadgeProps {
   stateId: ShiftStateID | string;
   className?: string;
   title?: string;
@@ -39,7 +39,7 @@ const STATE_ICONS: Record<ShiftStateID, LucideIcon> = {
 };
 
 /**
- * Small, circular status badge displaying the state icon inside the circle
+ * The shift's lifecycle state (S1–S10): a small, circular status badge displaying the state icon inside the circle
  * with semantic color tokens:
  * - Draft (S1): FileText
  * - Draft Assigned (S2): User
@@ -52,7 +52,7 @@ const STATE_ICONS: Record<ShiftStateID, LucideIcon> = {
  * - Completed (S9): Check
  * - Cancelled (S10): X
  */
-export const ShiftStateCircleBadge: React.FC<ShiftStateCircleBadgeProps> = ({
+export const LifecycleBadge: React.FC<LifecycleBadgeProps> = ({
   stateId,
   className,
   title,

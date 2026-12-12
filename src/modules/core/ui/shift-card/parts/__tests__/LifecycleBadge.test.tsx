@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { ShiftStateCircleBadge } from '../ShiftStateCircleBadge';
-import { SHIFT_STATE_BADGE_TOKENS, describeKickoffCancel, type ShiftStateID } from '../../../domain/shift-fsm';
+import { LifecycleBadge } from '../LifecycleBadge';
+import { SHIFT_STATE_BADGE_TOKENS, describeKickoffCancel, type ShiftStateID } from '@/modules/rosters/domain/shift-fsm';
 
-describe('ShiftStateCircleBadge', () => {
+describe('LifecycleBadge', () => {
   const allStates: ShiftStateID[] = [
     'S1',
     'S2',
@@ -18,7 +18,7 @@ describe('ShiftStateCircleBadge', () => {
   ];
 
   it.each(allStates)('renders state %s with expected icon, colors, and accessibility attributes', (stateId) => {
-    const { container } = render(<ShiftStateCircleBadge stateId={stateId} />);
+    const { container } = render(<LifecycleBadge stateId={stateId} />);
 
     const badge = screen.getByLabelText(`Shift state: ${stateId} (${SHIFT_STATE_BADGE_TOKENS[stateId].label})`);
     expect(badge).toBeInTheDocument();
@@ -38,7 +38,7 @@ describe('ShiftStateCircleBadge', () => {
   });
 
   it('keeps Gavel icon for bidding (S5)', () => {
-    const { container } = render(<ShiftStateCircleBadge stateId="S5" />);
+    const { container } = render(<LifecycleBadge stateId="S5" />);
     const badge = screen.getByLabelText('Shift state: S5 (Bidding)');
     expect(badge).toBeInTheDocument();
 
@@ -47,13 +47,13 @@ describe('ShiftStateCircleBadge', () => {
   });
 
   it('names why a cancelled shift was cancelled (kickoff code)', () => {
-    render(<ShiftStateCircleBadge stateId="S10" detail={describeKickoffCancel('B')} />);
+    render(<LifecycleBadge stateId="S10" detail={describeKickoffCancel('B')} />);
     const badge = screen.getByLabelText('Shift state: S10 (Cancelled: B — Bidding found no winner)');
     expect(badge).toHaveAttribute('title', 'S10 — Cancelled (B — Bidding found no winner)');
   });
 
   it('falls back gracefully on unknown state', () => {
-    render(<ShiftStateCircleBadge stateId="UNKNOWN" />);
+    render(<LifecycleBadge stateId="UNKNOWN" />);
     const badge = screen.getByLabelText('Shift state: UNKNOWN (Unknown)');
     expect(badge).toBeInTheDocument();
     expect(badge).toHaveStyle({

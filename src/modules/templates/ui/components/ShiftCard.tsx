@@ -18,10 +18,16 @@ import { cn } from '@/modules/core/lib/utils';
 import type { TemplateShift } from '@/modules/templates/model/templates.types';
 import { shiftTimes } from '@/modules/core/ui/shift-card/model';
 import {
-  TARGET_EMPLOYMENT_TYPE_LABELS,
-  toTargetEmploymentType,
-} from '@/modules/core/model/employment.types';
-import { ShiftStateCircleBadge } from '@/modules/rosters/ui/components/ShiftStateCircleBadge';
+  breakSplitText,
+  EmploymentBadge,
+  formatHours,
+  LifecycleBadge,
+  NetHours,
+  RoleHeading,
+  roleDisplayName,
+  TimeRange,
+  timeRangeText,
+} from '@/modules/core/ui/shift-card/parts';
 
 interface ShiftCardProps {
   shift: TemplateShift;
@@ -45,30 +51,10 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
 
   // A template shift has no date: its times only, through the same helper every card uses.
   const times = shiftTimes({ start_time: shift.startTime, end_time: shift.endTime });
-  const timeLabel = `${times.start ?? '--:--'} - ${times.endLabel ?? '--:--'}`;
-  const netHours =
-    Math.round(((times.lengthMinutes - (shift.unpaidBreakDuration || 0)) / 60) * 100) / 100;
-  const totalBreak =
-    (shift.paidBreakDuration || 0) + (shift.unpaidBreakDuration || 0);
-
-  const targetType = shift.targetEmploymentType
-    ? toTargetEmploymentType(shift.targetEmploymentType)
-    : null;
-
-  const employmentTypeLabel = targetType
-    ? (targetType === 'PT' && shift.targetRequiresFlexible
-        ? 'Flexible Part-Time'
-        : TARGET_EMPLOYMENT_TYPE_LABELS[targetType] || targetType)
-    : null;
-
-  const baseRole = shift.roleName || shift.name || 'Unnamed Shift';
-  const roleDisplay = React.useMemo(() => {
-    if (baseRole.includes('·')) return baseRole;
-    if (baseRole.startsWith('Event Setup ') && baseRole.length > 'Event Setup '.length) {
-      return `Event Setup · ${baseRole.substring('Event Setup '.length)}`;
-    }
-    return baseRole;
-  }, [baseRole]);
+  const paidBreak = shift.paidBreakDuration || 0;
+  const unpaidBreak = shift.unpaidBreakDuration || 0;
+  const netMinutes = times.lengthMinutes - unpaidBreak;
+  const roleTitle = `${roleDisplayName(roleLabel)}${remunerationLabel ? ` (${remunerationLabel})` : ''}`;
 
   return (
     <div
@@ -79,13 +65,13 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
     >
       {/* 1. Badge + Role */}
       <div className="flex items-center gap-3 min-w-0 flex-1">
-        <ShiftStateCircleBadge stateId="S1" />
-        <span
+        <LifecycleBadge stateId="S1" />
+        <RoleHeading
+          role={roleLabel}
+          joinScope
           className="font-medium text-slate-100 dark:text-slate-100 truncate text-[11px] sm:text-[13px]"
-          title={`${roleDisplay}${remunerationLabel ? ` (${remunerationLabel})` : ''}`}
-        >
-          {roleDisplay}
-        </span>
+          title={roleTitle}
+        />
         {remunerationLabel && (
           <span className="sr-only">
             {remunerationLabel}
@@ -99,22 +85,20 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
       {/* 2. Timings */}
       <div
         className="flex items-center gap-1.5 shrink-0 font-medium text-slate-300 dark:text-slate-300 text-[11px] sm:text-[13px] tabular-nums"
-        title={`${times.start ?? '--:--'} – ${times.endLabel ?? '--:--'} (${netHours}h net)`}
+        title={`${timeRangeText(times.start, times.end)} (${formatHours(netMinutes)} net)`}
       >
         <span>
-          {timeLabel}
+          <TimeRange start={times.start} end={times.end} separator=" - " />
         </span>
         <span className="sr-only">
-          {netHours}h net
+          <NetHours minutes={netMinutes} /> net
         </span>
       </div>
 
       {/* Accessible break duration text for screen readers & tests */}
-      {totalBreak > 0 && (
+      {paidBreak + unpaidBreak > 0 && (
         <span className="sr-only">
-          {shift.paidBreakDuration > 0 && `${shift.paidBreakDuration}m paid`}
-          {shift.paidBreakDuration > 0 && shift.unpaidBreakDuration > 0 && ' + '}
-          {shift.unpaidBreakDuration > 0 && `${shift.unpaidBreakDuration}m unpaid`}
+          {breakSplitText(paidBreak, unpaidBreak)}
         </span>
       )}
 
@@ -123,15 +107,16 @@ const ShiftCard: React.FC<ShiftCardProps> = React.memo(({
 
       {/* 3. Assignment */}
       <div className="flex items-center min-w-0 max-w-[180px] flex-1">
-        {employmentTypeLabel ? (
-          <span className="text-slate-300 dark:text-slate-300 truncate font-medium text-[11px] sm:text-[13px]">
-            {employmentTypeLabel}
-          </span>
-        ) : (
-          <span className="text-amber-400 font-medium text-[11px] sm:text-[13px] truncate">
-            Employment type not set
-          </span>
-        )}
+        <EmploymentBadge
+          type={shift.targetEmploymentType}
+          requiresFlexible={shift.targetRequiresFlexible}
+          className="text-slate-300 dark:text-slate-300 truncate font-medium text-[11px] sm:text-[13px]"
+          missing={
+            <span className="text-amber-400 font-medium text-[11px] sm:text-[13px] truncate">
+              Employment type not set
+            </span>
+          }
+        />
       </div>
 
       {/* 4. Three Dots Menu */}

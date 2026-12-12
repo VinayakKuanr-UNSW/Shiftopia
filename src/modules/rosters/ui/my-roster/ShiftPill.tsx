@@ -4,8 +4,7 @@ import { cn } from '@/modules/core/lib/utils';
 import { Shift } from '@/modules/rosters';
 import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { findShiftGroup, resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
-import { tradeChipLabel } from '@/modules/rosters/domain/shift-action-lock';
-import { ArrowLeftRight } from 'lucide-react';
+import { clockText, GroupAccent, RoleHeading, TimeRange, TradeLabel } from '@/modules/core/ui/shift-card/parts';
 
 interface ShiftPillProps {
   shift: Shift;
@@ -34,7 +33,6 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
   const theme = {
     bg: 'bg-[rgb(var(--gc)/0.10)] hover:bg-[rgb(var(--gc)/0.20)]',
     border: 'border-[rgb(var(--gc)/0.4)]',
-    accent: GROUP_TONE.dot,
     text: GROUP_TONE.text,
     time: GROUP_TONE.text,
   };
@@ -42,11 +40,8 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
   // `start_time` and `end_time` are NOT NULL in the database, but this object is
   // also built from optimistic cache writes and realtime payloads, and the
   // nearest error boundary is at the ROUTE. `shiftTimes` reads a missing time as
-  // null, so one bad chip shows `--:--` instead of unmounting the roster.
-  const tradeLabel = tradeChipLabel(shift.trading_status);
+  // null, so one bad chip shows a placeholder instead of unmounting the roster.
   const times = shiftTimes(shift);
-  const startTime = times.start ?? '--:--';
-  const endTime = times.endLabel ?? '--:--';
 
   // Check if we are in a tall container (Day/Week view) or short (Month view)
   // Day/Week views pass a style object with a numeric or string height.
@@ -69,24 +64,20 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
       )}
     >
       {/* Accent Bar */}
-      <div className={cn(
-        "absolute left-0 top-0 bottom-0 w-1",
-        theme.accent
-      )} />
+      <GroupAccent className="absolute left-0 top-0 bottom-0 w-1" />
       
       {isVertical ? (
         <div className="flex flex-col h-full min-w-0 w-full">
           <div className="flex items-center justify-between gap-1 mb-1">
             <span className={cn("text-[11px] font-bold font-mono tabular-nums shrink-0", theme.time)}>
-              {startTime} - {endTime}
+              <TimeRange start={times.start} end={times.end} separator=" - " />
             </span>
-            {tradeLabel && (
-              <ArrowLeftRight className={cn("h-3 w-3 shrink-0", theme.text)} aria-label={tradeLabel} role="img" />
-            )}
+            <TradeLabel tradingStatus={shift.trading_status} variant="icon" className={theme.text} />
           </div>
-          <span className={cn("text-[13px] font-bold leading-tight break-words uppercase tracking-tight", theme.text)}>
-            {shift.roles?.name || 'Shift'}
-          </span>
+          <RoleHeading
+            role={shift.roles?.name}
+            className={cn("text-[13px] font-bold leading-tight break-words uppercase tracking-tight", theme.text)}
+          />
 
           {/* Only show more info if there is enough height */}
           {parseInt(style?.height as string) > 70 && (
@@ -110,14 +101,13 @@ const ShiftPillImpl: React.FC<ShiftPillProps> = ({
       ) : (
         <div className="flex items-center gap-1.5 min-w-0 overflow-hidden w-full h-full">
           <span className={cn("text-[11px] font-bold font-mono tabular-nums shrink-0", theme.time)}>
-            {startTime}
+            {clockText(times.start)}
           </span>
-          <span className={cn("text-[11px] font-bold truncate uppercase tracking-tight flex-1", theme.text)}>
-            {shift.roles?.name || 'Shift'}
-          </span>
-          {tradeLabel && (
-            <ArrowLeftRight className={cn("h-3 w-3 shrink-0", theme.text)} aria-label={tradeLabel} role="img" />
-          )}
+          <RoleHeading
+            role={shift.roles?.name}
+            className={cn("text-[11px] font-bold truncate uppercase tracking-tight flex-1", theme.text)}
+          />
+          <TradeLabel tradingStatus={shift.trading_status} variant="icon" className={theme.text} />
         </div>
       )}
 

@@ -20,6 +20,7 @@ import { AlertTriangle, Layers, X } from 'lucide-react';
 
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
 import { shiftTimes, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { formatMins, timeRangeText } from '@/modules/core/ui/shift-card/parts';
 import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
 import type { Shift } from '@/modules/rosters/domain/shift.entity';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
@@ -31,13 +32,6 @@ interface ShiftExpandDialogProps {
     /** Further shifts the same person holds that day — a cl 39.1 breach, said out loud. */
     alsoOnThisDay?: readonly Shift[];
     onOpenChange: (open: boolean) => void;
-}
-
-/** "7h 36m". */
-function formatDuration(mins: number): string {
-    const h = Math.floor(mins / 60);
-    const m = Math.round(mins % 60);
-    return m === 0 ? `${h}h` : h === 0 ? `${m}m` : `${h}h ${m}m`;
 }
 
 /** A second shift on the same day. Shown, never hidden. */
@@ -56,13 +50,14 @@ const SplitShiftBadge: React.FC<{ alsoOnThisDay: readonly Shift[] }> = ({ alsoOn
                     A full-time split shift is not permitted.
                 </p>
                 <ul className="mt-1.5 space-y-0.5">
-                    {alsoOnThisDay.map(s => (
-                        <li key={s.id} className="tabular-nums">
-                            {shiftTimes(s).start}
-                            {' – '}
-                            {shiftTimes(s).endLabel}
-                        </li>
-                    ))}
+                    {alsoOnThisDay.map(s => {
+                        const times = shiftTimes(s);
+                        return (
+                            <li key={s.id} className="tabular-nums">
+                                {timeRangeText(times.start, times.end)}
+                            </li>
+                        );
+                    })}
                 </ul>
             </TooltipContent>
         </Tooltip>
@@ -78,8 +73,6 @@ export const ShiftExpandDialog: React.FC<ShiftExpandDialogProps> = ({ shift, als
 
     if (!shift || !model) return null;
 
-    const start = model.start ?? '--:--';
-    const end = model.endLabel ?? '--:--';
     const unpaid = model.unpaidBreakMinutes;
     // The header states the roster: the SCHEDULED net. Payroll below gets the billable one.
     const net = model.scheduledNetMinutes;
@@ -109,10 +102,10 @@ export const ShiftExpandDialog: React.FC<ShiftExpandDialogProps> = ({ shift, als
                             {/* Radix requires the dialog be titled and described. */}
                             <div className="min-w-0">
                                 <DialogTitle className="tabular-nums">
-                                    {dateLabel} · {start} – {end}
+                                    {dateLabel} · {timeRangeText(model.start, model.end)}
                                 </DialogTitle>
                                 <DialogDescription className="mt-0.5 opacity-80 tabular-nums">
-                                    {[who, row.roles?.name ?? 'Shift', `Net ${formatDuration(net)}`, `Unpaid break ${unpaid}m`]
+                                    {[who, row.roles?.name ?? 'Shift', `Net ${formatMins(net)}`, `Unpaid break ${unpaid}m`]
                                         .filter(Boolean).join(' · ')}
                                 </DialogDescription>
                             </div>

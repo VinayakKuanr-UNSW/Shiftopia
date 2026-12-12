@@ -292,6 +292,16 @@ shift. That is a choice for the Phase 3 design gate, not a bug.
 
 **Exit:** every card is parts plus layout; dumps identical.
 
+#### Phase 2 results (2026-12-12)
+
+- **The parts** live in `src/modules/core/ui/shift-card/parts/`:
+  - `format.ts` spells every time, duration, break, role and employment label once: `clockText`, `endClockText`, `timeRangeText`, `grossMinutes`, `formatMins`, `formatSignedMins`, `formatHours`, `breakLedgerText`, `breakSplitText`, `roleDisplayName`, `employmentLabel`.
+  - Eleven parts render from it: `TimeRange`, `NetHours`, `BreaksLine`, `PayLine` (+ `PayFloorBadges`), `RoleHeading`, `IdentityGrid`, `GroupAccent`, `TradeLabel`, `EmploymentBadge`, `LifecycleBadge` (was `rosters/ui/components/ShiftStateCircleBadge`) and `ComplianceBadges` (was `ShiftRuleHeader`, plus the timecard's `RulePill`).
+- **No `size` prop.** The cards' type classes differ in more than size (weight, case, tracking, colour), so a part renders the fact's text and its own inner markup, and the card passes its classes; where the markup itself differs, the part takes a `variant` (`BreaksLine` `ledger | split`, `TradeLabel` `icon | badge`, `NetHours` `hours | hm`). Phase 3 picks one look per fact; Phases 4–6 then drop the variants that lose.
+- **Every card rebuilt:** SharedShiftCard (1,118 → ~1,015 lines; its own time parser and formatters are gone), SmartShiftCard compact, ShiftPill, MobileShiftCard, the templates `ShiftCard`, the unfilled panel's card, and the expand dialog's header line.
+- **Guard:** `parts/__tests__/card-formatting-guard.test.ts`: each card imports the parts and none formats a time, slices one, does AM/PM arithmetic, spells `--:--`, rounds with `toFixed` or divides by 60. It fails on all seven files as they stood after Phase 1 (27 lines).
+- **Dumps byte-identical:** all 35 surfaces, no dump file changed. The few text changes a fixture does not reach are flag #82.
+
 ### Phase 3 — Design review (S) — gate
 
 Screenshots of the candidates for D1–D5 in every context from §2, at 375, 768

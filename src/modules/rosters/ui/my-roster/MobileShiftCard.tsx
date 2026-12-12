@@ -1,18 +1,21 @@
 import { cardTokens } from '@/modules/core/ui/primitives/card';
 import React from 'react';
-import { Clock, User, Coffee, Briefcase, ArrowLeftRight } from 'lucide-react';
+import { Clock, User, Coffee, Briefcase } from 'lucide-react';
 import { Badge } from '@/modules/core/ui/primitives/badge';
 import { cn } from '@/modules/core/lib/utils';
 import { Shift } from '@/modules/rosters';
 import { shiftTimes } from '@/modules/core/ui/shift-card/model';
 import {
-  TARGET_EMPLOYMENT_TYPE_LABELS,
-  toTargetEmploymentType,
-} from '@/modules/core/model/employment.types';
+  BreaksLine,
+  EmploymentBadge,
+  NetHours,
+  RoleHeading,
+  TimeRange,
+  TradeLabel,
+} from '@/modules/core/ui/shift-card/parts';
 import { useAuth } from '@/platform/auth/useAuth';
 import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { findShiftGroup, resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
-import { tradeChipLabel } from '@/modules/rosters/domain/shift-action-lock';
 
 interface MobileShiftCardProps {
   shiftData: {
@@ -37,7 +40,6 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
   const { shift, groupName, groupColor } = shiftData;
   const { user } = useAuth();
 
-  const tradeLabel = tradeChipLabel(shift.trading_status);
   const groupIndex = useShiftGroupIndex();
   // The group decides: the colour the row carries, else its group, else its group's name. Neutral when none.
   const toneStyle = groupToneStyle(
@@ -49,8 +51,7 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
     (shift as any).roleName ||
     shift.roles?.name ||
     (shift as any).role ||
-    (shift as any).name ||
-    'Unnamed Shift';
+    (shift as any).name;
 
   const remunerationLabel =
     (shift as any).remunerationLevelName ||
@@ -80,27 +81,15 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
     0;
   const totalBreak = paidBreak + unpaidBreak;
 
-  const netHours = Math.round(((times.lengthMinutes - unpaidBreak) / 60) * 100) / 100;
-
+  // The shift's target type, else the viewer's own; a shift naming neither reads Full-Time.
   const rawTargetType =
     (shift as any).targetEmploymentType ||
     (shift as any).target_employment_type ||
     user?.employmentType;
-  const targetType = rawTargetType ? toTargetEmploymentType(rawTargetType) : null;
   const targetRequiresFlexible = Boolean(
     (shift as any).targetRequiresFlexible ??
       (shift as any).target_requires_flexible,
   );
-
-  const employmentTypeLabel = targetType
-    ? targetType === 'PT' && targetRequiresFlexible
-      ? 'Flexible Part-Time'
-      : TARGET_EMPLOYMENT_TYPE_LABELS[targetType] || targetType
-    : user?.employmentType
-      ? TARGET_EMPLOYMENT_TYPE_LABELS[
-          toTargetEmploymentType(user.employmentType) || 'FT'
-        ] || user.employmentType
-      : 'Full-Time';
 
   return (
     <div
@@ -136,23 +125,18 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-1.5 flex-wrap">
-            <h4 className={cn(cardTokens.title, 'truncate')}>
-              {roleLabel}
-            </h4>
+            <RoleHeading
+              as="h4"
+              role={roleLabel}
+              fallback="Unnamed Shift"
+              className={cn(cardTokens.title, 'truncate')}
+            />
             {remunerationLabel && (
               <span className={cn(cardTokens.meta, 'shrink-0')}>
                 {remunerationLabel}
               </span>
             )}
-            {tradeLabel && (
-              <Badge
-                variant="outline"
-                className="text-[11px] px-1.5 py-0 shrink-0 border-indigo-500/40 text-indigo-700 dark:text-indigo-300"
-              >
-                <ArrowLeftRight className="h-3 w-3 mr-1" aria-hidden="true" />
-                {tradeLabel}
-              </Badge>
-            )}
+            <TradeLabel tradingStatus={shift.trading_status} variant="badge" />
           </div>
           {(shift as any).name && (shift as any).roleName && (shift as any).name !== (shift as any).roleName && (
             <p className={cn(cardTokens.meta, 'truncate')}>{(shift as any).name}</p>
@@ -164,14 +148,13 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
       <div className="flex items-center gap-2 mb-2">
         <Clock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         <span className="text-[13px] tabular-nums text-foreground/80">
-          {times.start ?? '--:--'} -{' '}
-          {times.endLabel ?? '--:--'}
+          <TimeRange start={times.start} end={times.end} separator=" - " />
         </span>
         <Badge
           variant="outline"
           className="text-[11px] px-1.5 py-0 text-muted-foreground border-border"
         >
-          {netHours}h net
+          <NetHours minutes={times.lengthMinutes - unpaidBreak} /> net
         </Badge>
       </div>
 
@@ -180,15 +163,7 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
         <div className="flex items-center gap-2 mb-2">
           <Coffee className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <span className={cardTokens.meta}>
-            {paidBreak > 0 && (
-              <span className="text-emerald-600 dark:text-emerald-400">
-                {paidBreak}m paid
-              </span>
-            )}
-            {paidBreak > 0 && unpaidBreak > 0 && ' + '}
-            {unpaidBreak > 0 && (
-              <span>{unpaidBreak}m unpaid</span>
-            )}
+            <BreaksLine variant="split" paid={paidBreak} unpaid={unpaidBreak} />
           </span>
         </div>
       )}
@@ -196,9 +171,12 @@ export const MobileShiftCard: React.FC<MobileShiftCardProps> = ({ shiftData, onC
       {/* Row 4: <target employment type> */}
       <div className="flex items-center gap-2">
         <Briefcase className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-        <span className={cardTokens.meta}>
-          {employmentTypeLabel}
-        </span>
+        <EmploymentBadge
+          type={rawTargetType}
+          requiresFlexible={targetRequiresFlexible}
+          className={cardTokens.meta}
+          missing={<span className={cardTokens.meta}>Full-Time</span>}
+        />
       </div>
     </div>
   );

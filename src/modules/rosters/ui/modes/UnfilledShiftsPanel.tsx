@@ -4,7 +4,8 @@ import { ScrollArea } from '@/modules/core/ui/primitives/scroll-area';
 import { cn } from '@/modules/core/lib/utils';
 import { formatCalendarDate } from '@/modules/core/lib/date.utils';
 import { shiftTimes, type ShiftRowLike } from '@/modules/core/ui/shift-card/model';
-import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
+import { GroupAccent, NetHours, RoleHeading, TimeRange } from '@/modules/core/ui/shift-card/parts';
 import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 import {
   Search,
@@ -156,8 +157,6 @@ const ShiftCard: React.FC<{ shift: UnfilledShift; onClick: () => void }> = ({ sh
   // Shared times: a shift ending at midnight or running overnight used to get
   // no hours (end minus start was zero or negative).
   const times = shiftTimes(shift.row ?? { start_time: shift.start, end_time: shift.end });
-  const hrs = times.lengthMinutes / 60;
-  const hoursLabel = hrs > 0 ? `${hrs % 1 === 0 ? hrs : hrs.toFixed(1)}h` : '';
 
   const isDnDModeActive = useRosterStore(s => s.isDnDModeActive);
   const [{ isDragging }, dragRef] = useDrag({
@@ -186,13 +185,15 @@ const ShiftCard: React.FC<{ shift: UnfilledShift; onClick: () => void }> = ({ sh
       )}
     >
       {/* Left colour bar */}
-      <div className={cn('w-1.5 flex-shrink-0', GROUP_TONE.dot)} />
+      <GroupAccent className="w-1.5 flex-shrink-0" />
 
       <div className="flex-1 p-2.5 min-w-0">
         {/* Role */}
-        <div className="text-[11px] font-semibold text-slate-800 dark:text-white truncate">
-          {shift.role}
-        </div>
+        <RoleHeading
+          as="div"
+          role={shift.role}
+          className="text-[11px] font-semibold text-slate-800 dark:text-white truncate"
+        />
         {/* Title / subgroup — only if distinct */}
         {shift.title && shift.title !== shift.role && (
           <div className="text-[11px] text-slate-500 dark:text-white/50 truncate mt-0.5">
@@ -203,9 +204,11 @@ const ShiftCard: React.FC<{ shift: UnfilledShift; onClick: () => void }> = ({ sh
         <div className="flex items-center gap-1.5 mt-1.5">
           <Clock className="h-3 w-3 text-slate-400 dark:text-white/30 flex-shrink-0" />
           <span className="text-[11px] text-slate-500 dark:text-white/60">
-            {times.start} – {times.endLabel}
-            {hoursLabel && (
-              <span className="ml-1.5 text-slate-400 dark:text-white/40">{hoursLabel}</span>
+            <TimeRange start={times.start} end={times.end} />
+            {times.lengthMinutes > 0 && (
+              <span className="ml-1.5 text-slate-400 dark:text-white/40">
+                <NetHours minutes={times.lengthMinutes} decimals={1} />
+              </span>
             )}
           </span>
         </div>
