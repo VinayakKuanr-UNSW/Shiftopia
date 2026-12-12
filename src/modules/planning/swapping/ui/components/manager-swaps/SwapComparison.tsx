@@ -4,9 +4,9 @@ import { Badge } from '@/modules/core/ui/primitives/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { cn } from '@/modules/core/lib/utils';
 import { useTheme } from '@/modules/core/contexts/ThemeContext';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import { GROUP_TONE, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { useShiftGroupOf } from '@/modules/shift-groups/state/shiftGroupStore';
 import type { ComplianceStatus, SwapRequestManagement } from '../../../model/manager-swap-view';
@@ -57,11 +57,9 @@ export const ShiftPane: React.FC<{
 
     return (
         <div className="flex-1 min-w-0">
-            <SharedShiftCard
-                variant="timecard"
+            <ShiftDetail
                 isFlat={false}
-                identityGrid
-                {...toSharedShiftCardProps(model, { dateFormat: 'EEE, MMM d, yyyy' })}
+                {...toShiftDetailProps(model)}
                 topContent={
                     <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-2">

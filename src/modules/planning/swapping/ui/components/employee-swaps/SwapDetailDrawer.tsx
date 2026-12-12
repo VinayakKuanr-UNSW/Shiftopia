@@ -3,9 +3,9 @@ import { Loader2, Eye, X, CheckCircle2, Ban, ThumbsUp } from 'lucide-react';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from '@/modules/core/ui/primitives/drawer';
 import { cn } from '@/modules/core/lib/utils';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import type { ShiftSwap } from '../../../api/swaps.api';
 import { getSwapClose, isWithdrawable } from '../../swap-timing';
 import { STATUS_CONFIG, type SwapItemContext, type TabType } from './employee-swaps.shared';
@@ -113,10 +113,8 @@ export const SwapDetailDrawer: React.FC<{
                                     <div className="w-12 h-1.5 rounded-full bg-border/40" />
                                 </div>
 
-                                <SharedShiftCard
-                                    variant="timecard"
-                                    identityGrid
-                                    {...toSharedShiftCardProps(model, { dateFormat: 'EEE, MMM d' })}
+                                <ShiftDetail
+                                    {...toShiftDetailProps(model)}
                                     timerText={isExpired ? 'Swap Closed' : `Closes in ${timerStr}`}
                                     isExpired={isExpired}
                                     footerActions={footerActions}

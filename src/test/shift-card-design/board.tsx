@@ -31,7 +31,7 @@ import type { Shift } from '@/modules/rosters/domain/shift.entity';
 import type { ShiftWithDetails } from '@/modules/rosters';
 import { calculateShiftLayout } from '@/modules/rosters/utils/shift-layout.utils';
 import { HOUR_HEIGHT } from '@/modules/rosters/ui/components/TimeGrid';
-import { fromShift, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { fromShift, toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import { DEFAULT_JURISDICTION } from '@/modules/core/lib/holidays';
 
 import { PlannerShiftTile } from '@/modules/rosters/ui/components/PlannerShiftTile';
@@ -39,7 +39,7 @@ import MyRosterShift from '@/modules/rosters/ui/my-roster/MyRosterShift';
 import { MyRosterShiftSummary } from '@/modules/rosters/ui/my-roster/MyRosterShiftSummary';
 import TemplateShiftSummary from '@/modules/templates/ui/components/TemplateShiftSummary';
 import UnfilledShiftsPanel, { fromUnfilledShift } from '@/modules/rosters/ui/modes/UnfilledShiftsPanel';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { BidOpportunityCard } from '@/modules/planning/bidding/ui/components/BidOpportunityCard';
 import { MySwapCard, SwapListItem } from '@/modules/planning/swapping/ui/components/employee-swaps/EmployeeSwapCards';
 import type { SwapItemContext } from '@/modules/planning/swapping/ui/components/employee-swaps/employee-swaps.shared';
@@ -199,8 +199,8 @@ const SummaryList: React.FC<{ kind: 'mobile' | 'template' }> = ({ kind }) => (
 
 /* ── D3 / #69: detail ───────────────────────────────────────────────────── */
 
-const detailProps = (c: ShiftCase) => toSharedShiftCardProps(fromShift(c.shift, { jurisdiction: DEFAULT_JURISDICTION }));
-const ALL_OPEN = { scheduled: true, actual: true, payroll: true, variance: true };
+const detailProps = (c: ShiftCase) => toShiftDetailProps(fromShift(c.shift, { jurisdiction: DEFAULT_JURISDICTION }));
+const ALL_OPEN = ['scheduled', 'actual', 'payroll', 'variance'] as const;
 
 /* ── D4: bids ───────────────────────────────────────────────────────────── */
 
@@ -266,10 +266,10 @@ const Board: React.FC = () => (
         <Section id="d3" title="D3 — Detail look" question="One shift, everything. Recommended: unchanged (today's timecard). Shown stacked (a list or drawer) and in columns (the expand dialog).">
             <div className="grid gap-5 xl:grid-cols-[420px_1fr]">
                 <Candidate label="Stacked" note="today: bids, swaps, offers, timesheet card, planner drill-down">
-                    <Frame context="drawer / list cell, sections open"><SharedShiftCard variant="timecard" identityGrid {...detailProps(caseByKey('salaried'))} defaultExpandedSections={ALL_OPEN} /></Frame>
+                    <Frame context="drawer / list cell, sections open"><ShiftDetail {...detailProps(caseByKey('salaried'))} openSections={ALL_OPEN} /></Frame>
                 </Candidate>
                 <Candidate label="Columns" note="today: /rosters ⋯ → Expand">
-                    <Frame context="expand dialog, full width"><SharedShiftCard variant="timecard" identityGrid {...detailProps(caseByKey('salaried'))} sectionLayout="columns" /></Frame>
+                    <Frame context="expand dialog, full width"><ShiftDetail {...detailProps(caseByKey('salaried'))} sectionLayout="columns" /></Frame>
                 </Candidate>
             </div>
         </Section>
@@ -290,9 +290,9 @@ const Board: React.FC = () => (
             </Candidate>
         </Section>
 
-        <Section id="d5" title="D5 — The one swap card in the old layout" question="/my-swaps list rows use SharedShiftCard's old `default` layout (A); its three sibling cards use the timecard (B). Recommended: B, like its siblings (probably a slip).">
+        <Section id="d5" title="D5 — The one swap card in the old layout" question="/my-swaps list rows used the old shared card's `default` layout (A); its three sibling cards use the timecard (B). Recommended: B, like its siblings (probably a slip).">
             <div className="grid gap-5 lg:grid-cols-2">
-                <Candidate label="A · SwapListItem (default layout, today)">
+                <Candidate label="A · SwapListItem (the timecard since Phase 6)">
                     <Frame context="/my-swaps — list"><div className="space-y-3">{SWAP_CASES.map((c) => <SwapListItem key={c.key} swap={swapOf(c.shift)} tab="my-swaps" ctx={swapCtx} />)}</div></Frame>
                 </Candidate>
                 <Candidate label="B · Timecard, like MySwapCard">
@@ -303,7 +303,7 @@ const Board: React.FC = () => (
 
         <Section id="f69" title="#69 — “Topped Up to Min” beside a Net that is not topped up" question="A casual rostered 10:00–12:00 clocked 10:05–12:00 against the 3h EBA minimum, so pay is topped up to 3h. The Payroll section's Net comes from the payroll times (snapped to the roster) and reads 2h right above the Topped Up badge. Should Net show the paid 3h (with the worked time beside it), or stay as worked time?">
             <div className="max-w-[420px]">
-                <Frame context="timecard, Payroll open"><SharedShiftCard variant="timecard" identityGrid {...detailProps(caseByKey('topped-up'))} defaultExpandedSections={ALL_OPEN} /></Frame>
+                <Frame context="timecard, Payroll open"><ShiftDetail {...detailProps(caseByKey('topped-up'))} openSections={ALL_OPEN} /></Frame>
             </div>
         </Section>
     </div>

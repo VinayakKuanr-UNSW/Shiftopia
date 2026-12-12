@@ -49,6 +49,7 @@ import { getShiftDayType } from "@/modules/core/lib/holidays";
 import { useJurisdiction } from "@/modules/core/hooks/useJurisdiction";
 import { resolvePaymentMinEngagementMinutes } from '@/modules/rosters/domain/projections/utils/cost/min-engagement-floor';
 import { fmtToil } from '@/modules/toil/domain/toil-rules';
+import { toppedUpText } from '@/modules/core/ui/shift-card/parts';
 
 /* Billable-time provenance icons (F16) — explicit iconography, not a bare `*`. */
 type BillableSource = 'manual' | 'snapped' | 'auto' | null | undefined;
@@ -857,7 +858,7 @@ export const TimesheetRow: React.FC<TimesheetRowProps> = ({
                                             style={{ color: '#0891B2', backgroundColor: '#0891B210', borderColor: '#0891B220' }}
                                         >
                                             <TrendingUp className="h-2.5 w-2.5" />
-                                            Topped Up to Min
+                                            {toppedUpText(entry.requiredEngagementMinutes)}
                                         </span>
                                     </TooltipTrigger>
                                     <TooltipContent side="top" className="max-w-xs text-[11px]">

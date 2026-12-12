@@ -18,8 +18,8 @@ import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/modules/core/ui/primitives/select';
 import type { TimesheetRow } from '../../model/timesheet.types';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
-import { fromTimesheetRow, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
+import { fromTimesheetRow, toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import { isShiftFinished, isEntryReviewable } from './TimesheetTable.utils';
 import { ARRIVAL_VARIANCE_REASONS, DEPARTURE_VARIANCE_REASONS, VARIANCE_GRACE_MIN } from '../../domain/variance-reasons';
 import { validateBillableEdit, parseHHMM } from '../../domain/billable-edit';
@@ -225,11 +225,8 @@ export const TimesheetMobileCard = forwardRef<HTMLDivElement, TimesheetMobileCar
 
     return (
         <>
-            <SharedShiftCard
-            variant="timecard"
-            identityGrid
-            {...toSharedShiftCardProps(model)}
-            showPayrollRules
+            <ShiftDetail
+            {...toShiftDetailProps(model)}
             topContent={
                 <div className="flex items-center gap-2">
                     {entry.hasBreakVarianceFlag && (

@@ -97,7 +97,7 @@ export function useManagerBidShifts(filters: ManagerBidFilters): UseManagerBidSh
           //   • `target_employment_type` / `remuneration_level` /
           //     `remuneration_rate` — so the cost engine had nothing to price
           //     from and fell back to a flat $33.70 default on every card;
-          //   • `sub_group_name` — so `SharedShiftCard`'s Sub-Group cell, which
+          //   • `sub_group_name` — so the shift detail's Sub-Group cell, which
           //     reads `shiftData.sub_group_name`, rendered "—" here while My
           //     Bids (which passes the raw row) showed it correctly.
           // Keeping the row intact means `shiftData` stays a real shift, and

@@ -435,6 +435,43 @@ and 1440 px, light and dark. **Work stops here until the picks are made.**
 
 **Exit:** `SharedShiftCard.tsx` is deleted; dumps match the Phase 3 sign-off.
 
+#### Phase 6 results (2026-12-12)
+
+- **One detail:** `core/ui/shift-card/ShiftDetail.tsx` (321 lines) lays out the
+  identity grid, the timer, the slots and the panes. Each pane is its own file in
+  `detail/`: `ScheduledSection`, `ActualSection`, `PayrollSection` and
+  `VarianceSection`, on one `DetailSection` shell. The longest file is 153 lines.
+  `SharedShiftCard.tsx` (1,015 lines) is deleted.
+- **Eleven switches → three choices:** `sections` (which panes, in order),
+  `openSections` (which start open) and `sectionLayout`. These props are gone:
+  `variant`, `identityGrid`, `hideActualClocking`, `hidePayrollSection`,
+  `hideBreadcrumbs`, `hideSegmentedBox`, `defaultExpandedSections`, `statusIcons`
+  and `showPayrollRules`. Every caller used the identity grid, so the heading,
+  breadcrumb and segmented-box branches were dead and went with them, as did the
+  `default` layout, whose one user was SwapListItem (D5).
+- **Mapper:** `toSharedShiftCardProps` → `toShiftDetailProps`. Its `dateFormat`
+  option, `netLength` and `timesheetStatus` are gone; the timecard read none of
+  them.
+- **D5:** SwapListItem is the timecard, like its three siblings.
+- **#69:** the badge reads "Topped up to 3h" (the paid amount) on the timecard
+  and on the desktop timesheet row. Net stays the worked time.
+- **Wrappers (step 3):** `BidOpportunityCard`, the bids `ShiftCard`,
+  `TimesheetMobileCard` and `AttendanceCard` were already model plus slots after
+  Phase 1, so no code changed. TimesheetMobileCard's other lines are its edit form
+  and variance dialog: timesheet behaviour, not card layout.
+- **Fixed on the way (flag #86):** no date on any detail card; dead card clicks
+  in UnifiedSwapModal and the drill-down (#85 part 1); UnifiedSwapModal's
+  eligibility badge never shown.
+- **Dumps:** 314 changed and 30 were written; every change was checked.
+  - 248 differ only by the date in the Scheduled header, and 12 by the date plus
+    the #69 wording.
+  - The remaining 54 are the intended behaviour changes: clickable cards in the
+    drill-down (unassigned) and UnifiedSwapModal, which also gained the badge,
+    and SwapListItem as the timecard. Its 30 new dumps are the expanded states a
+    timecard has.
+- **Gates:** tsc is clean; vitest passes 423 files and 5,088 tests. The board was
+  screenshot at 375, 768 and 1440 in both themes, with no console errors.
+
 ### Phase 7 — One entry point, guards, docs (S)
 
 1. Consumers import only `<ShiftCard density model … />` from the folder's

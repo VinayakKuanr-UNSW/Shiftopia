@@ -6,9 +6,9 @@ import {
   Square,
   Users,
 } from 'lucide-react';
-import { SharedShiftCard } from '../../../../ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { cn } from '@/modules/core/lib/utils';
 
@@ -70,13 +70,10 @@ export const ShiftCard: React.FC<ShiftCardProps> = ({
   );
 
   return (
-    <SharedShiftCard
-        variant="timecard"
-        hideActualClocking={true}
-        hidePayrollSection={true}
-        defaultExpandedSections={{ scheduled: true }}
-        identityGrid
-        {...toSharedShiftCardProps(model)}
+    <ShiftDetail
+        sections={['scheduled']}
+        openSections={['scheduled']}
+        {...toShiftDetailProps(model)}
         timerText={timeRemaining.isExpired ? 'Bidding Closed' : `Closes in ${formatTimeRemaining(timeRemaining)}`}
         isExpired={timeRemaining.isExpired}
         footerActions={footerActions}

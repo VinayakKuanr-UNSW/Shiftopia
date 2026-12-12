@@ -24,12 +24,12 @@ import { CreateSwapRequestModal } from './CreateSwapRequestModal';
 import { DropShiftDrawer } from './DropShiftDrawer';
 import { AddToCalendar } from './AddToCalendar';
 import { useOnlineStatus } from '@/modules/core/hooks/useOnlineStatus';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { useAuth } from '@/platform/auth/useAuth';
 import { useClockValue, isShiftPast, type ClockSnapshot } from '@/modules/core/hooks/useClock';
 import { resolveActionLockReason } from '@/modules/rosters/domain/shift-action-lock';
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 
 interface ShiftDetailsDialogProps {
   isOpen: boolean;
@@ -203,14 +203,11 @@ const ShiftDetailsDialog: React.FC<ShiftDetailsDialogProps> = ({
 
           {/* Shift Card Content */}
           <div className="p-0">
-            <SharedShiftCard
-              variant="timecard"
+            <ShiftDetail
               isFlat={true}
-              identityGrid
-              {...toSharedShiftCardProps(model!, { dateFormat: 'EEE, MMM d, yyyy' })}
+              {...toShiftDetailProps(model!)}
               isPast={isPast}
               className="pb-4"
-              statusIcons={null}
               footerActions={
                 <div className="flex flex-col gap-2 w-full">
                   {isLockedFromActions && !isSelfEvidentLock && lockReason && (

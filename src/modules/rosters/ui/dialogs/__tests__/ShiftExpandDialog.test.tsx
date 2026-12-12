@@ -2,9 +2,8 @@
  * The expanded view of a full-time shift, offered from a shift's ⋯ menu on the
  * Rosters page (moved from the Office card, 2026-10-04).
  *
- * `SharedShiftCard` is stubbed to echo the props that decide the expanded
- * layout — re-testing a 1400-line shared card through this one is not the
- * point.
+ * `ShiftDetail` is stubbed to echo the props that decide the expanded
+ * layout: re-testing the shared card through this one is not the point.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
@@ -16,8 +15,8 @@ import { resolve } from 'node:path';
 
 const cardProps = vi.hoisted(() => ({ last: {} as Record<string, unknown> }));
 
-vi.mock('@/modules/planning/ui/components/SharedShiftCard', () => ({
-    SharedShiftCard: (p: { sectionLayout?: string; topContent?: React.ReactNode }) => {
+vi.mock('@/modules/core/ui/shift-card/ShiftDetail', () => ({
+    ShiftDetail: (p: { sectionLayout?: string; topContent?: React.ReactNode }) => {
         cardProps.last = p as Record<string, unknown>;
         return (
             <div data-testid="full-card" data-layout={p.sectionLayout}>

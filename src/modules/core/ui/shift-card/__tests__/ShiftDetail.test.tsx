@@ -1,12 +1,11 @@
-import { describe, expect, it, afterEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
-import { SharedShiftCard } from '../SharedShiftCard';
+import { describe, expect, it, afterEach, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { ShiftDetail } from '../ShiftDetail';
 import { useShiftGroupStore } from '@/modules/shift-groups/state/shiftGroupStore';
 
 function renderCard(props: Record<string, unknown> = {}) {
   return render(
-    <SharedShiftCard
-      variant="timecard"
+    <ShiftDetail
       organization="ICC Sydney"
       department="Event Delivery"
       subDepartment="Set-up"
@@ -16,7 +15,6 @@ function renderCard(props: Record<string, unknown> = {}) {
       shiftDate="Thu, Aug 20, 2026"
       startTime="05:30"
       endTime="16:30"
-      netLength={630}
       paidBreak={0}
       unpaidBreak={30}
       {...props}
@@ -30,9 +28,9 @@ function cellValue(label: string) {
   return dt.parentElement?.querySelector('dd')?.textContent?.trim();
 }
 
-describe('SharedShiftCard — identity grid', () => {
+describe('ShiftDetail — identity grid', () => {
   it('renders seven cells in a fixed order, the lone last one spanning its row', () => {
-    renderCard({ identityGrid: true, employeeName: 'Kurry Admin' });
+    renderCard({ employeeName: 'Kurry Admin' });
 
     expect(
       screen.getAllByRole('term').map((t) => t.textContent?.trim()),
@@ -52,8 +50,8 @@ describe('SharedShiftCard — identity grid', () => {
     expect(cellValue('Employee')).toBe('Kurry Admin');
   });
 
-  it('replaces the heading, assignee and breadcrumbs', () => {
-    renderCard({ identityGrid: true, employeeName: 'Kurry Admin' });
+  it('leads with the identity grid: no heading, no old segmented box', () => {
+    renderCard({ employeeName: 'Kurry Admin' });
 
     expect(screen.queryByRole('heading', { name: 'Team Leader' })).not.toBeInTheDocument();
     expect(screen.queryByText('DATES')).not.toBeInTheDocument();
@@ -64,7 +62,6 @@ describe('SharedShiftCard — identity grid', () => {
     // An unfilled shift is a real state, not a missing value. The em-dash is
     // for facts the caller had nothing to say about.
     renderCard({
-      identityGrid: true,
       employeeName: undefined,
       shiftData: { assigned_employee_id: null },
     });
@@ -76,7 +73,7 @@ describe('SharedShiftCard — identity grid', () => {
     // The swap pickers select no profile at all, so they know nothing about
     // who holds the shift — and asserting "Unassigned" there would be the same
     // lie the offers inbox used to tell its own recipient.
-    renderCard({ identityGrid: true, employeeName: undefined, shiftData: {} });
+    renderCard({ employeeName: undefined, shiftData: {} });
 
     expect(cellValue('Employee')).toBe('—Not set');
   });
@@ -91,7 +88,6 @@ describe('SharedShiftCard — identity grid', () => {
       actualPay: '$401.00',
     };
     const { container } = renderCard({
-      identityGrid: true,
       sectionLayout: 'columns',
       clockIn: '05:28',
       clockOut: '16:31',
@@ -106,16 +102,13 @@ describe('SharedShiftCard — identity grid', () => {
   it('falls back to shiftData for facts the caller did not spell out', () => {
     // Adoption on a new surface should be one boolean, not six prop rewrites.
     render(
-      <SharedShiftCard
-        variant="timecard"
-        identityGrid
+      <ShiftDetail
         organization=""
         department=""
         role=""
         shiftDate="Thu, Aug 20, 2026"
         startTime="05:30"
         endTime="16:30"
-        netLength={630}
         paidBreak={0}
         unpaidBreak={30}
         shiftData={{
@@ -154,7 +147,6 @@ describe('SharedShiftCard — identity grid', () => {
     ]);
 
     renderCard({
-      identityGrid: true,
       group: undefined,
       subGroup: undefined,
       shiftData: {
@@ -172,16 +164,8 @@ describe('SharedShiftCard — identity grid', () => {
     expect(cellValue('Sub-Group')).toBe('Sunset Bar');
   });
 
-  it('keeps the heading and the segmented box for callers that opt out', () => {
-    renderCard({ employeeName: 'Kurry Admin' });
-
-    expect(screen.getByRole('heading', { name: 'Team Leader' })).toBeInTheDocument();
-    expect(screen.getByText('Kurry Admin')).toBeInTheDocument();
-    expect(screen.getByText('TIMESHEET STATUS')).toBeInTheDocument();
-  });
-
   it('renders a dash with a spoken fallback for a missing value', () => {
-    renderCard({ identityGrid: true, subGroup: '  ', group: '' });
+    renderCard({ subGroup: '  ', group: '' });
 
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Not set').length).toBeGreaterThanOrEqual(1);
@@ -191,7 +175,6 @@ describe('SharedShiftCard — identity grid', () => {
     // The roster drill-down states its org → sub-group scope once in the panel
     // header, so its cards carry only what differs between them.
     renderCard({
-      identityGrid: true,
       identityFields: ['role', 'employee'],
       employeeName: 'Kurry Admin',
     });
@@ -205,7 +188,6 @@ describe('SharedShiftCard — identity grid', () => {
 
   it('lays four cells out as 2×2 rather than leaving a ragged row', () => {
     const { container } = renderCard({
-      identityGrid: true,
       identityFields: ['org', 'dept', 'role', 'employee'],
     });
 
@@ -214,7 +196,7 @@ describe('SharedShiftCard — identity grid', () => {
   });
 
   it('marks each collapsible section as an expandable control', () => {
-    renderCard({ identityGrid: true });
+    renderCard({});
 
     const scheduled = screen.getByRole('button', { name: /scheduled/i });
     expect(scheduled).toHaveAttribute('aria-expanded');
@@ -229,26 +211,19 @@ describe('SharedShiftCard — identity grid', () => {
     // `.dept-card-glass-base` sets `border` with !important and the group class
     // colours it, so a flat card used to show a coloured hairline tracking its
     // own radius inside the container's. The override class must be present.
-    const { container } = renderCard({ identityGrid: true, isFlat: true });
+    const { container } = renderCard({ isFlat: true });
 
     const card = container.firstElementChild as HTMLElement;
     expect(card.className).toContain('dept-card-glass-flat');
     expect(card.className).not.toMatch(/\bborder-border\//);
   });
 
-  it('still shows the sub-department in the breadcrumb trail when not gridded', () => {
-    // Call sites moved sub-department off `subGroup` onto its own prop; the
-    // trail must read the same for anyone still using the heading layout.
-    const { container } = renderCard({ subDepartment: 'Set-up', subGroup: undefined });
-
-    expect(within(container).getByText('Set-up')).toBeInTheDocument();
-  });
 });
 
-describe('SharedShiftCard — columns layout (Office expand dialog)', () => {
+describe('ShiftDetail — columns layout (Office expand dialog)', () => {
   const columns = () => renderCard({
     sectionLayout: 'columns',
-    defaultExpandedSections: { scheduled: false, actual: false, payroll: false, variance: false },
+    openSections: [],
   });
 
   it('opens every section and offers no toggle, whatever the defaults say', () => {
@@ -271,7 +246,97 @@ describe('SharedShiftCard — columns layout (Office expand dialog)', () => {
   });
 
   it('the stacked layout is unchanged: toggles', () => {
-    const { container } = renderCard({ defaultExpandedSections: { actual: true } });
+    const { container } = renderCard({ openSections: ['actual'] });
     expect(container.querySelectorAll('button[aria-expanded]').length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('ShiftDetail — the date', () => {
+  it('names the day in the Scheduled header, so a collapsed card still says when', () => {
+    // Every identity-grid card (offers, bids, swaps, timesheets) used to show
+    // no date at all: only the old segmented box printed it.
+    renderCard({ shiftDate: '2026-08-20' });
+
+    const header = screen.getByRole('button', { name: /scheduled/i });
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(within(header).getByText('Thu, Aug 20, 2026')).toBeInTheDocument();
+  });
+});
+
+describe('ShiftDetail — sections', () => {
+  it('shows only the panes named, opening the ones asked', () => {
+    // The bids cards: Scheduled alone, open.
+    renderCard({ sections: ['scheduled'], openSections: ['scheduled'] });
+
+    expect(screen.getByRole('button', { name: /scheduled/i })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByText('Actual')).not.toBeInTheDocument();
+    expect(screen.queryByText('Payroll')).not.toBeInTheDocument();
+    expect(screen.queryByText('Variance')).not.toBeInTheDocument();
+  });
+});
+
+describe('ShiftDetail — clicking the card', () => {
+  it('a click on the card body calls onClick', () => {
+    const onClick = vi.fn();
+    renderCard({ onClick });
+
+    fireEvent.click(screen.getByText('Team Leader'));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('a section toggle opens its section and is not a card click', () => {
+    const onClick = vi.fn();
+    renderCard({ onClick });
+
+    // The card itself is a button too, named by all its text: match the toggle's own name.
+    const scheduled = screen.getByRole('button', { name: /^Scheduled/ });
+    fireEvent.click(scheduled);
+    expect(scheduled).toHaveAttribute('aria-expanded', 'true');
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('a control in a slot is that control, not a card click', () => {
+    const onClick = vi.fn();
+    const onAction = vi.fn();
+    renderCard({ onClick, footerActions: <button type="button" onClick={onAction}>Accept</button> });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('Enter on the focused card opens it; a card without onClick is not a button', () => {
+    const onClick = vi.fn();
+    const { container, unmount } = renderCard({ onClick });
+    const card = container.firstElementChild as HTMLElement;
+    expect(card).toHaveAttribute('role', 'button');
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(onClick).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const plain = renderCard().container.firstElementChild as HTMLElement;
+    expect(plain).not.toHaveAttribute('role');
+    expect(plain).not.toHaveAttribute('tabindex');
+  });
+});
+
+describe('ShiftDetail — the pay floor (#69)', () => {
+  it('states the paid amount; Net stays the worked time', () => {
+    renderCard({
+      startTime: '10:00',
+      endTime: '12:00',
+      unpaidBreak: 0,
+      clockIn: '10:00',
+      clockOut: '12:00',
+      wasToppedUpToMinEngagement: true,
+      requiredEngagementMinutes: 180,
+      openSections: ['payroll'],
+      shiftData: { actual_end: '2026-08-20T02:00:00Z' },
+    });
+
+    expect(screen.getByText('Topped up to 3h')).toBeInTheDocument();
+    expect(screen.queryByText(/Topped Up to Min/)).not.toBeInTheDocument();
+    const payroll = document.querySelector('[role="region"][id$="-payroll"]') as HTMLElement;
+    expect(payroll.textContent).toContain('Net: 2h');
   });
 });

@@ -5,9 +5,9 @@ import { getBiddingClosesAt } from '../utils/bid-participation';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { calculateTimeRemaining, formatTimeRemaining } from '../views/OpenBidsView/utils';
-import { SharedShiftCard } from '../../../../planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import type { ShiftOpportunity } from '../types';
 
 const NO_ROW = {};
@@ -175,13 +175,10 @@ export const BidOpportunityCard: React.FC<Props> = ({
 
     return (
         <motion.div key={opp.id} {...listItemSpring} whileHover={{ y: -2, transition: { duration: 0.15 } }} whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}>
-            <SharedShiftCard
-                variant="timecard"
-                hideActualClocking={true}
-                hidePayrollSection={true}
-                defaultExpandedSections={{ scheduled: true }}
-                identityGrid
-                {...toSharedShiftCardProps(model)}
+            <ShiftDetail
+                sections={['scheduled']}
+                openSections={['scheduled']}
+                {...toShiftDetailProps(model)}
                 timerText={timerDisplay}
                 isExpired={isTerminal ? false : tr.isExpired}
                 isPast={isPast}

@@ -48,12 +48,12 @@ import { swapsApi } from '../../api/swaps.api';
 import { shiftsApi } from '@/modules/rosters';
 import { checkCompliance, type QualificationViolation } from '@/modules/compliance';
 import { getSwapTimer } from '../swap-timing';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { GROUP_TONE_BOX, groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { formatWindowEnd, formatWindowStart } from '@/modules/core/lib/time-window';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
-import { fromShift, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { fromShift, toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 
 // =============================================================================
 // TYPES
@@ -343,17 +343,17 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                     const isUnavailable = isOfferedHere || isOfferedElsewhere || isLocked;
                                     const isSelected = selectedV8ShiftId === shift.id;
 
-                                    // Status override badge (urgency badges handled by SharedShiftCard)
+                                    // Why this shift can or cannot be offered; shown beside the radio
                                     const statusBadge = isOfferedHere ? (
-                                        <Badge className="text-[11px] h-3.5 px-1 font-black uppercase tracking-widest border-none bg-slate-500/10 text-slate-500">Offered</Badge>
+                                        <Badge className="text-[11px] px-1.5 font-black uppercase tracking-widest border-none bg-slate-500/10 text-slate-500">Offered</Badge>
                                     ) : isOfferedElsewhere ? (
-                                        <Badge className="text-[11px] h-3.5 px-1 font-black uppercase tracking-widest border-none bg-slate-500/10 text-slate-500">Elsewhere</Badge>
+                                        <Badge className="text-[11px] px-1.5 font-black uppercase tracking-widest border-none bg-slate-500/10 text-slate-500">Elsewhere</Badge>
                                     ) : isIneligible ? (
-                                        <Badge className="text-[11px] h-3.5 px-1 font-black uppercase tracking-widest border-none bg-amber-500/10 text-amber-500">Ineligible</Badge>
+                                        <Badge className="text-[11px] px-1.5 font-black uppercase tracking-widest border-none bg-amber-500/10 text-amber-500">Ineligible</Badge>
                                     ) : isUnchecked ? (
-                                        <Badge className="text-[11px] h-3.5 px-1 font-black uppercase tracking-widest border-none bg-amber-500/10 text-amber-400">Not checked</Badge>
+                                        <Badge className="text-[11px] px-1.5 font-black uppercase tracking-widest border-none bg-amber-500/10 text-amber-400">Not checked</Badge>
                                     ) : hasWarnings ? (
-                                        <Badge className="text-[11px] h-3.5 px-1 font-black uppercase tracking-widest border-none bg-amber-500/10 text-amber-400">
+                                        <Badge className="text-[11px] px-1.5 font-black uppercase tracking-widest border-none bg-amber-500/10 text-amber-400">
                                             <AlertTriangle className="w-2 h-2 mr-0.5 inline" />Warning
                                         </Badge>
                                     ) : eligibilityLoading && !elig ? (
@@ -362,20 +362,13 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
 
                                     return (
                                         <div key={shift.id} className="relative group">
-                                            <SharedShiftCard
-                                                variant="timecard"
-                                                identityGrid
-                                                {...toSharedShiftCardProps(fromShift(s, { jurisdiction }), { dateFormat: 'EEE, MMM d' })}
+                                            <ShiftDetail
+                                                {...toShiftDetailProps(fromShift(s, { jurisdiction }))}
                                                 onClick={isUnavailable ? undefined : () => setSelectedV8ShiftId(shift.id)}
                                                 className={cn(
                                                     isUnavailable && 'opacity-30 grayscale cursor-not-allowed pointer-events-none',
                                                     isSelected && 'ring-2 ring-indigo-500/50',
                                                 )}
-                                                statusIcons={statusBadge ? (
-                                                    <div className="col-span-3 flex items-center gap-1.5">
-                                                        {statusBadge}
-                                                    </div>
-                                                ) : undefined}
                                                 topContent={
                                                     <div className="flex items-center gap-2">
                                                         <input
@@ -389,6 +382,7 @@ export const UnifiedSwapModal: React.FC<UnifiedSwapModalProps> = ({
                                                         <span className="text-[11px] text-muted-foreground/60 font-bold uppercase tracking-wider">
                                                             {isSelected ? "Selected" : "Select"}
                                                         </span>
+                                                        {statusBadge}
                                                     </div>
                                                 }
                                             />

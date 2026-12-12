@@ -19,9 +19,9 @@ import { format, parseISO } from 'date-fns';
 import { AlertTriangle, Layers, X } from 'lucide-react';
 
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { shiftTimes, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { shiftTimes, toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import { formatMins, timeRangeText } from '@/modules/core/ui/shift-card/parts';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import type { Shift } from '@/modules/rosters/domain/shift.entity';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/modules/core/ui/primitives/tooltip';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/modules/core/ui/primitives/dialog';
@@ -86,16 +86,12 @@ export const ShiftExpandDialog: React.FC<ShiftExpandDialogProps> = ({ shift, als
                 className="max-h-[92dvh] w-[calc(100%-2rem)] overflow-y-auto border-0 p-0"
                 size="2xl"
             >
-                <SharedShiftCard
-                    variant="timecard"
+                <ShiftDetail
                     isFlat
-                    identityGrid
                     // The header states who and when; the panes carry what differs.
                     identityFields={[]}
-                    {...toSharedShiftCardProps(model)}
+                    {...toShiftDetailProps(model)}
                     sectionLayout="columns"
-                    hideBreadcrumbs
-                    hideSegmentedBox
                     className="w-full rounded-3xl text-left"
                     topContent={<>
                         <div className="mb-3 flex items-start justify-between gap-2">

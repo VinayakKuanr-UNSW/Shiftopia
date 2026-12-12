@@ -53,8 +53,8 @@ const KNOWN_OFFENDERS = [
 
 const DOMAIN_CARDS = sources.filter(
   (s) =>
-    // ShiftSummary is THE list card (consolidation plan, Phase 4) though its name says otherwise.
-    /(Card[s]?|shift-card\/ShiftSummary)\.tsx$/.test(s.rel) &&
+    // ShiftSummary and ShiftDetail (with its panes) are shift cards though their names say otherwise.
+    /(Card[s]?|shift-card\/(ShiftSummary|ShiftDetail|detail\/\w+))\.tsx$/.test(s.rel) &&
     !s.rel.includes('core/ui/primitives/') &&
     !GRID_CARDS.some((g) => s.rel.endsWith(g)) &&
     !KNOWN_OFFENDERS.some((k) => s.rel.endsWith(k)),

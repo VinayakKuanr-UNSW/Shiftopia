@@ -5,13 +5,14 @@ import { join } from 'node:path';
 /**
  * Every shift card gets its data from the one card model.
  *
- * Each surface used to convert its own row into SharedShiftCard's props, and
+ * Each surface used to convert its own row into the shift card's props, and
  * the copies drifted: times sliced, passed raw or formatted three ways; net
  * from the billable window, the DB column or HH:mm arithmetic; a missing
  * organisation printed as "ICC Sydney"; the group left out, so the card lost
  * its Settings colour. `fromShift` / `fromTimesheetRow` now convert once and
- * `toSharedShiftCardProps` hands the card its data (groupRef and shiftData
- * included), so a call site sets presentation only. What the model computes is
+ * `toShiftDetailProps` hands `ShiftDetail` its data (groupRef and shiftData
+ * included), so a call site sets presentation only. The identity grid is no
+ * longer opt-in (Phase 6), so there is no prop left to forget. What the model computes is
  * pinned in `core/ui/shift-card/__tests__/model.test.ts`.
  *
  * These read the source, with comments stripped first: a source-reading test
@@ -32,10 +33,10 @@ function sourceFiles(dir: string): string[] {
     });
 }
 
-/** The text of each `<SharedShiftCard …>` opening element, braces balanced. */
+/** The text of each `<ShiftDetail …>` opening element, braces balanced. */
 function openingElements(src: string): string[] {
     const out: string[] = [];
-    for (const match of src.matchAll(/<SharedShiftCard\b/g)) {
+    for (const match of src.matchAll(/<ShiftDetail\b/g)) {
         let i = match.index + match[0].length;
         let depth = 0;
         for (; i < src.length; i++) {
@@ -61,15 +62,15 @@ function topLevel(element: string): string {
     return out;
 }
 
-/** The props `toSharedShiftCardProps` supplies; a call site that sets one by hand is converting a row again. */
+/** The props `toShiftDetailProps` supplies; a call site that sets one by hand is converting a row again. */
 const DATA_PROPS = [
     'organization', 'department', 'subDepartment', 'group', 'subGroup', 'role', 'employeeName',
-    'shiftDate', 'startTime', 'endTime', 'netLength', 'paidBreak', 'unpaidBreak',
+    'shiftDate', 'startTime', 'endTime', 'paidBreak', 'unpaidBreak',
     'rosteredBreakStart', 'rosteredBreakEnd', 'actualBreakStart', 'actualBreakEnd',
     'clockIn', 'clockOut', 'adjustedStart', 'adjustedEnd', 'adjustedStartSource', 'adjustedEndSource',
     'arrivalVarianceReason', 'departureVarianceReason',
     'wasToppedUpToMinEngagement', 'requiredEngagementMinutes', 'toilMinutes',
-    'lifecycleStatus', 'timesheetStatus', 'groupRef', 'shiftData',
+    'lifecycleStatus', 'groupRef', 'shiftData',
 ];
 
 const callSites = () => sourceFiles(ROOT).flatMap((file) =>
@@ -82,9 +83,9 @@ describe('shift card contract', () => {
         expect(callSites().length).toBeGreaterThan(10);
     });
 
-    it('every SharedShiftCard takes its data (and its group) from the card model', () => {
+    it('every ShiftDetail takes its data (and its group) from the card model', () => {
         const bypassing = callSites()
-            .filter(({ element }) => !/\{\s*\.\.\.toSharedShiftCardProps\(/.test(element))
+            .filter(({ element }) => !/\{\s*\.\.\.toShiftDetailProps\(/.test(element))
             .map(({ file }) => file);
         expect(bypassing).toEqual([]);
     });
@@ -94,14 +95,5 @@ describe('shift card contract', () => {
             DATA_PROPS.filter((prop) => new RegExp(`\\s${prop}=`).test(topLevel(element))).map((prop) => `${file}: ${prop}`),
         );
         expect(handSet).toEqual([]);
-    });
-
-    it('every timecard surface opts into the shared identity grid', () => {
-        // The drill-down rendered the old role heading for a while because this
-        // one prop had been dropped from SmartShiftCard.
-        const missing = callSites()
-            .filter(({ element }) => /variant="timecard"/.test(element) && !/\bidentityGrid\b/.test(element))
-            .map(({ file }) => file);
-        expect(missing).toEqual([]);
     });
 });

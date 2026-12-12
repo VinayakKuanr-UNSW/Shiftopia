@@ -2,6 +2,10 @@ import React from 'react';
 import { fmtToil } from '@/modules/toil/domain/toil-rules';
 import { formatHours, formatMins, grossMinutes } from './format';
 
+/** "Topped up to 3h": the paid amount, when the minimum is known. Net above it stays the worked time (#69). */
+export const toppedUpText = (requiredMinutes?: number | null): string =>
+    requiredMinutes ? `Topped up to ${formatMins(requiredMinutes)}` : 'Topped up to min';
+
 interface PayLineProps {
     start?: string | null;
     end?: string | null;
@@ -40,7 +44,7 @@ export const PayFloorBadges: React.FC<PayFloorBadgesProps> = ({ wasToppedUp, req
                 style={{ color: '#0891B2', backgroundColor: '#0891B210', borderColor: '#0891B220' }}
                 title={`Clocked hours were below the EBA minimum engagement${requiredMinutes ? ` (${formatHours(requiredMinutes)})` : ''} — pay was automatically topped up to the guaranteed minimum.`}
             >
-                Topped Up to Min
+                {toppedUpText(requiredMinutes)}
             </div>
         )}
         {(toilMinutes ?? 0) > 0 && (

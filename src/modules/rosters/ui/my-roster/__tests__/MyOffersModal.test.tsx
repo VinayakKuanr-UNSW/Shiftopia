@@ -35,11 +35,10 @@ vi.mock('@/modules/rosters/state/useRosterShifts', () => ({
 
 // The card is exercised for real elsewhere; here we only need to see which
 // props the inbox hands it.
-vi.mock('@/modules/planning/ui/components/SharedShiftCard', () => ({
-  SharedShiftCard: (props: any) => (
+vi.mock('@/modules/core/ui/shift-card/ShiftDetail', () => ({
+  ShiftDetail: (props: any) => (
     <div
       data-testid="shift-card"
-      data-identity-grid={String(!!props.identityGrid)}
       data-employee={props.employeeName ?? ''}
       data-group={props.group ?? ''}
       data-sub-group={props.subGroup ?? ''}
@@ -100,7 +99,6 @@ describe('MyOffersModal', () => {
     render(<MyOffersModal isOpen onClose={vi.fn()} defaultViewMode="card" />);
 
     const card = screen.getByTestId('shift-card');
-    expect(card).toHaveAttribute('data-identity-grid', 'true');
     expect(card).toHaveAttribute('data-employee', 'Kurry Admin');
   });
 
@@ -225,7 +223,7 @@ describe('MyOffersModal', () => {
     expect(closers).toHaveLength(1);
   });
 
-  it('forwards subGroup to SharedShiftCard in card mode', () => {
+  it('forwards subGroup to ShiftDetail in card mode', () => {
     const o = offer();
     (o.shift as any).sub_group_name = 'AM Base';
     pending.data = [o];

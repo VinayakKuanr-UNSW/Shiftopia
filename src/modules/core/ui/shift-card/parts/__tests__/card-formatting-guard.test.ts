@@ -20,7 +20,11 @@ const ROOT = join(process.cwd(), 'src/modules');
 
 /** The shift cards, and the dialog that heads the timecard with its own summary line. */
 const CARD_FILES = [
-    'planning/ui/components/SharedShiftCard.tsx',
+    'core/ui/shift-card/ShiftDetail.tsx',
+    'core/ui/shift-card/detail/ScheduledSection.tsx',
+    'core/ui/shift-card/detail/ActualSection.tsx',
+    'core/ui/shift-card/detail/PayrollSection.tsx',
+    'core/ui/shift-card/detail/VarianceSection.tsx',
     'rosters/ui/components/PlannerShiftTile.tsx',
     'rosters/ui/modes/UnfilledShiftsPanel.tsx',
     'core/ui/shift-card/ShiftSummary.tsx',
@@ -47,7 +51,7 @@ const read = (file: string) => stripComments(readFileSync(join(ROOT, file), 'utf
 
 describe('shift cards are parts plus layout', () => {
     it.each(CARD_FILES)('%s takes its parts (or a shared card) from core/ui/shift-card', (file) => {
-        expect(read(file)).toMatch(/from '@\/modules\/core\/ui\/shift-card\/(parts|ShiftSummary|ShiftTile)'/);
+        expect(read(file)).toMatch(/from '@\/modules\/core\/ui\/shift-card\/(parts|ShiftSummary|ShiftTile|ShiftDetail)'/);
     });
 
     it.each(CARD_FILES)('%s formats no time itself', (file) => {

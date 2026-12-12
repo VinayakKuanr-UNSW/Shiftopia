@@ -11,7 +11,7 @@
  * is the midnight that closes the shift; `endLabel` is how it reads ("24:00").
  * Presentation (date format, which sections show) stays with the surface.
  */
-import { formatCalendarDate, formatClockTime, formatShiftTime } from '@/modules/core/lib/date.utils';
+import { formatClockTime, formatShiftTime } from '@/modules/core/lib/date.utils';
 import { formatWindowEnd } from '@/modules/core/lib/time-window';
 import { getShiftDayType } from '@/modules/core/lib/holidays';
 import { isSecurityRoleName } from '@/modules/compliance';
@@ -23,6 +23,7 @@ import {
     type BillableSide,
 } from '@/modules/timesheets/domain/billable-time';
 import type { TimesheetRow } from '@/modules/timesheets/model/timesheet.types';
+import type { ShiftDetailData } from './ShiftDetail';
 
 export type AdjustedSource = 'manual' | 'snapped' | 'auto' | null;
 
@@ -72,7 +73,6 @@ export interface ShiftCardModel {
     departureVarianceReason?: string | null;
 
     lifecycleStatus?: string;
-    timesheetStatus?: string;
 }
 
 /* ── Shared derivations ─────────────────────────────────────────────────── */
@@ -214,7 +214,6 @@ export function fromShift(row: ShiftRowLike, ctx: ShiftCardContext): ShiftCardMo
         adjustedStartSource: sourceOf(billStart),
         adjustedEndSource: sourceOf(billEnd),
         lifecycleStatus: text(row.lifecycle_status),
-        timesheetStatus: text(row.timesheet_status),
     };
 }
 
@@ -281,26 +280,20 @@ export function fromTimesheetRow(entry: TimesheetRow): ShiftCardModel {
         arrivalVarianceReason: entry.arrivalVarianceReason,
         departureVarianceReason: entry.departureVarianceReason,
         lifecycleStatus: text(entry.liveStatus),
-        timesheetStatus: text(entry.timesheetStatus),
     };
 }
 
 /* ── To the card ────────────────────────────────────────────────────────── */
 
-export interface ShiftCardPropOptions {
-    /** date-fns format for the date line; the calendar date (yyyy-MM-dd) when omitted. */
-    dateFormat?: string;
-}
-
 /**
  * A billable side not resolved (the shift is not over, or nobody clocked it).
- * SharedShiftCard falls back to the scheduled time for an empty side, which
+ * ShiftDetail falls back to the scheduled time for an empty side, which
  * would price an unworked shift as worked, so the gap is passed explicitly.
  */
 const UNRESOLVED_CLOCK = '--:--';
 
-/** SharedShiftCard's data props, from the model. Presentation props stay at the call site. */
-export function toSharedShiftCardProps(model: ShiftCardModel, options: ShiftCardPropOptions = {}) {
+/** ShiftDetail's data props, from the model. Presentation props stay at the call site. */
+export function toShiftDetailProps(model: ShiftCardModel): ShiftDetailData {
     return {
         organization: model.organization,
         department: model.department,
@@ -309,10 +302,9 @@ export function toSharedShiftCardProps(model: ShiftCardModel, options: ShiftCard
         subGroup: model.subGroup,
         role: model.role,
         employeeName: model.employeeName,
-        shiftDate: options.dateFormat ? formatCalendarDate(model.date, options.dateFormat, '') : (model.date ?? ''),
+        shiftDate: model.date ?? '',
         startTime: model.start ?? '--:--',
         endTime: model.end ?? '--:--',
-        netLength: model.netMinutes,
         paidBreak: model.paidBreakMinutes,
         unpaidBreak: model.unpaidBreakMinutes,
         rosteredBreakStart: model.rosteredBreakStart,
@@ -331,7 +323,6 @@ export function toSharedShiftCardProps(model: ShiftCardModel, options: ShiftCard
         requiredEngagementMinutes: model.requiredMinutes,
         toilMinutes: model.toilMinutes,
         lifecycleStatus: model.lifecycleStatus,
-        timesheetStatus: model.timesheetStatus,
         groupRef: model.groupRef,
         shiftData: model.raw,
     };

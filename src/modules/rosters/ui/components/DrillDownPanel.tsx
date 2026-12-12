@@ -21,9 +21,9 @@ import { shiftZone } from '@/modules/core/lib/venue';
 import { cn } from '@/modules/core/lib/utils';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { Checkbox } from '@/modules/core/ui/primitives/checkbox';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import { useToast } from '@/modules/core/hooks/use-toast';
 import { Shift } from '@/modules/rosters/domain/shift.entity';
 import {
@@ -48,7 +48,8 @@ const DrillDownShiftCard: React.FC<{
   isSelected: boolean;
   selectionSlot: React.ReactNode;
   actions?: React.ReactNode;
-}> = ({ shift, groupName, isPast, isSelected, selectionSlot, actions }) => {
+  onClick?: () => void;
+}> = ({ shift, groupName, isPast, isSelected, selectionSlot, actions, onClick }) => {
   // An assignee whose profile did not embed still reads as assigned.
   const model = useShiftCardModel(shift, {
     employeeName: shift.assigned_employee_id && !(shift as Shift & { assigned_profiles?: unknown }).assigned_profiles ? 'Assigned' : undefined,
@@ -56,15 +57,10 @@ const DrillDownShiftCard: React.FC<{
   });
 
   return (
-    <SharedShiftCard
-      variant="timecard"
-      identityGrid
+    <ShiftDetail
       identityFields={['role', 'employee']}
-      {...toSharedShiftCardProps(model)}
+      {...toShiftDetailProps(model)}
       isPast={isPast}
-      showPayrollRules
-      hideBreadcrumbs
-      hideSegmentedBox
       moveTopContentToBottom
       isFlat={false}
       isExpired={isPast}
@@ -75,6 +71,7 @@ const DrillDownShiftCard: React.FC<{
         </div>
       }
       footerActions={actions}
+      onClick={onClick}
     />
   );
 };
@@ -691,6 +688,11 @@ export const DrillDownPanel: React.FC<DrillDownPanelProps> = ({
                         isPast={isPast}
                         isSelected={isSelected}
                         actions={bulkModeActive ? undefined : actions}
+                        // The card does what its own controls allow: select in
+                        // bulk mode (as the checkbox), otherwise edit (as the button).
+                        onClick={bulkModeActive
+                          ? (isPast ? undefined : () => toggleShiftSelection(shift.id))
+                          : (canAssignOrEdit ? () => openShiftForm(shift) : undefined)}
                         selectionSlot={
                           <Checkbox
                             checked={isSelected}

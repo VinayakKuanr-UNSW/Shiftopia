@@ -7,7 +7,7 @@ export * from './format';
 export { TimeRange } from './TimeRange';
 export { NetHours } from './NetHours';
 export { BreaksLine } from './BreaksLine';
-export { PayLine, PayFloorBadges } from './PayLine';
+export { PayLine, PayFloorBadges, toppedUpText } from './PayLine';
 export { RoleHeading } from './RoleHeading';
 export { IdentityGrid, type IdentityCell, type ShiftIdentityField } from './IdentityGrid';
 export { GroupAccent } from './GroupAccent';

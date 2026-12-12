@@ -315,7 +315,7 @@ employee was still clocked in). Everything it did moves into §6.
 | The "Live" / "Closed" glow logic in `SmartShiftCard` | `lane` |
 
 Kept: `getPayrollRuleBadges`, now sharing the classifier. **Consumers to migrate** (today):
-`ShiftRuleHeader`, `SharedShiftCard`, `TimesheetRow`, `TimesheetMobileView`,
+`ShiftRuleHeader`, `ShiftDetail`, `TimesheetRow`, `TimesheetMobileView`,
 `TimesheetTable.utils`, `AttendancePage` (has its own local `getShiftTiming` — remove it or
 rebuild it on the engine), plus `bulk-action-engine.test.ts`. Replace the `shift-ui.test.ts`
 cases with the fixtures.

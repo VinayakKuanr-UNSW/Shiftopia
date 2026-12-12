@@ -3,9 +3,9 @@ import { motion } from 'framer-motion';
 import { ArrowLeftRight, Eye, X, Clock, XCircle, Ban, CheckCircle, Check } from 'lucide-react';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { cn } from '@/modules/core/lib/utils';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import type { ShiftSwap } from '../../../api/swaps.api';
 import { getSwapClose } from '../../swap-timing';
 import { listItemSpring, type SwapItemContext, type TabType } from './employee-swaps.shared';
@@ -49,10 +49,8 @@ export const MyOfferCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext }> = 
 
     return (
         <motion.div key={swap.id} {...listItemSpring} whileHover={{ y: -2, transition: { duration: 0.15 } }} whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}>
-            <SharedShiftCard
-                variant="timecard"
-                identityGrid
-                {...toSharedShiftCardProps(model, { dateFormat: 'EEE, MMM d' })}
+            <ShiftDetail
+                {...toShiftDetailProps(model)}
                 timerText={timerDisplay}
                 isExpired={isExpired}
 
@@ -99,10 +97,8 @@ export const MySwapCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext }> = (
 
     return (
         <motion.div key={swap.id} {...listItemSpring} whileHover={{ y: -2, transition: { duration: 0.15 } }} whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}>
-            <SharedShiftCard
-                variant="timecard"
-                identityGrid
-                {...toSharedShiftCardProps(model, { dateFormat: 'EEEE, MMM d, yyyy' })}
+            <ShiftDetail
+                {...toShiftDetailProps(model)}
                 timerText={timerDisplay}
                 isExpired={isExpired}
 
@@ -197,10 +193,8 @@ export const AvailableSwapCard: React.FC<{ swap: ShiftSwap; ctx: SwapItemContext
 
     return (
         <motion.div key={swap.id} {...listItemSpring} whileHover={{ y: -2, transition: { duration: 0.15 } }} whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}>
-            <SharedShiftCard
-            variant="timecard"
-            identityGrid
-            {...toSharedShiftCardProps(model, { dateFormat: 'EEE, MMM d' })}
+            <ShiftDetail
+            {...toShiftDetailProps(model)}
             timerText={timerText}
             isExpired={isExpired}
 
@@ -293,10 +287,9 @@ export const SwapListItem: React.FC<{ swap: ShiftSwap; tab: TabType; ctx: SwapIt
                 </button>
             )}
             <div className="flex-1 min-w-0">
-                <SharedShiftCard
-                    variant="default"
+                <ShiftDetail
                     isFlat={true}
-                    {...toSharedShiftCardProps(model, { dateFormat: 'EEE d MMM' })}
+                    {...toShiftDetailProps(model)}
                     timerText={isExpired ? 'Closed' : timerText}
                     isExpired={isExpired}
                     onClick={() => {

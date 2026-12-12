@@ -40,9 +40,9 @@ import {
 import { isShiftLocked } from '@/modules/rosters/domain/shift-locking.utils';
 import { findShiftGroup, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 import { groupColorClasses, isShiftGroupColor, NEUTRAL_COLOR_CLASSES } from '@/modules/shift-groups/domain/palette';
-import { SharedShiftCard } from '@/modules/planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import {
     Dialog,
     DialogClose,
@@ -187,7 +187,7 @@ function resolveOfferDeadline(offer: OfferData): number | null {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   OFFER ITEM — wraps SharedShiftCard with live expiry countdown
+   OFFER ITEM — wraps ShiftDetail with live expiry countdown
    ═══════════════════════════════════════════════════════════════════════ */
 
 const OfferItem: React.FC<{
@@ -312,11 +312,9 @@ const OfferItem: React.FC<{
 
     return (
         <div className="overflow-hidden rounded-2xl border border-border/40 bg-card/40">
-            <SharedShiftCard
-                variant="timecard"
+            <ShiftDetail
                 isFlat={true}
-                identityGrid
-                {...toSharedShiftCardProps(model, { dateFormat: 'EEE, MMM d, yyyy' })}
+                {...toShiftDetailProps(model)}
                 timerText={(showActions && !isProcessingThis && offer.status === 'Pending') ? timerText : null}
                 isExpired={isExpired || isLocked}
                 footerActions={footerActions}

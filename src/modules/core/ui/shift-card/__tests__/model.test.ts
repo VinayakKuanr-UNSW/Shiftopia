@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_JURISDICTION } from '@/modules/core/lib/holidays';
-import { fromShift, fromTimesheetRow, toSharedShiftCardProps } from '../model';
+import { fromShift, fromTimesheetRow, toShiftDetailProps } from '../model';
 
 const ctx = { jurisdiction: DEFAULT_JURISDICTION };
 
@@ -99,7 +99,7 @@ describe('a finished shift nobody clocked', () => {
     it('reads its billable window as missing, not as the schedule (My Roster priced it as worked)', () => {
         const m = fromShift({ ...finished, actual_start: null, actual_end: null }, ctx);
         expect(m.adjustedStart).toBeNull();
-        expect(toSharedShiftCardProps(m).adjustedStart).toBe('--:--');
+        expect(toShiftDetailProps(m).adjustedStart).toBe('--:--');
         expect(m.netMinutes).toBe(120);
     });
 });
@@ -120,10 +120,9 @@ describe('fromTimesheetRow', () => {
     });
 });
 
-describe('toSharedShiftCardProps', () => {
-    it('formats the date only when asked, from the calendar date', () => {
+describe('toShiftDetailProps', () => {
+    it('passes the calendar date; the detail spells it', () => {
         const m = fromShift(finished, ctx);
-        expect(toSharedShiftCardProps(m).shiftDate).toBe('2026-08-20');
-        expect(toSharedShiftCardProps(m, { dateFormat: 'EEE, MMM d' }).shiftDate).toBe('Thu, Aug 20');
+        expect(toShiftDetailProps(m).shiftDate).toBe('2026-08-20');
     });
 });

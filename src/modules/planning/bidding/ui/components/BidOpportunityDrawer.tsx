@@ -4,9 +4,9 @@ import { getBiddingClosesAt } from '../utils/bid-participation';
 import { Drawer, DrawerContent, DrawerTitle } from '@/modules/core/ui/primitives/drawer';
 import { Button } from '@/modules/core/ui/primitives/button';
 import { calculateTimeRemaining, formatTimeRemaining } from '../views/OpenBidsView/utils';
-import { SharedShiftCard } from '../../../../planning/ui/components/SharedShiftCard';
+import { ShiftDetail } from '@/modules/core/ui/shift-card/ShiftDetail';
 import { useShiftCardModel } from '@/modules/core/ui/shift-card/useShiftCardModel';
-import { toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
+import { toShiftDetailProps } from '@/modules/core/ui/shift-card/model';
 import type { ShiftOpportunity } from '../types';
 
 interface Props {
@@ -132,13 +132,10 @@ export const BidOpportunityDrawer: React.FC<Props> = ({
                                     <div className="w-12 h-1.5 rounded-full bg-border/40" />
                                 </div>
 
-                                <SharedShiftCard
-                                    variant="timecard"
-                                    hideActualClocking={true}
-                                    hidePayrollSection={true}
-                                    defaultExpandedSections={{ scheduled: true }}
-                                    identityGrid
-                                    {...toSharedShiftCardProps(model)}
+                                <ShiftDetail
+                                    sections={['scheduled']}
+                                    openSections={['scheduled']}
+                                    {...toShiftDetailProps(model)}
                                     timerText={isTerminal ? undefined : (isExpired ? 'Bidding Closed' : `Closes in ${timerStr}`)}
                                     isExpired={isTerminal ? false : isExpired}
                                     isPast={isPast}
