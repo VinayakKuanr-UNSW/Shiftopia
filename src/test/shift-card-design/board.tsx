@@ -28,13 +28,14 @@ import { useShiftGroupStore, findShiftGroup } from '@/modules/shift-groups/state
 import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { useRosterStore } from '@/modules/rosters/state/useRosterStore';
 import type { Shift } from '@/modules/rosters/domain/shift.entity';
+import type { ShiftWithDetails } from '@/modules/rosters';
 import { calculateShiftLayout } from '@/modules/rosters/utils/shift-layout.utils';
 import { HOUR_HEIGHT } from '@/modules/rosters/ui/components/TimeGrid';
 import { fromShift, toSharedShiftCardProps } from '@/modules/core/ui/shift-card/model';
 import { DEFAULT_JURISDICTION } from '@/modules/core/lib/holidays';
 
-import { SmartShiftCard } from '@/modules/rosters/ui/components/SmartShiftCard';
-import ShiftPill from '@/modules/rosters/ui/my-roster/ShiftPill';
+import { PlannerShiftTile } from '@/modules/rosters/ui/components/PlannerShiftTile';
+import MyRosterShift from '@/modules/rosters/ui/my-roster/MyRosterShift';
 import { MyRosterShiftSummary } from '@/modules/rosters/ui/my-roster/MyRosterShiftSummary';
 import TemplateShiftSummary from '@/modules/templates/ui/components/TemplateShiftSummary';
 import UnfilledShiftsPanel, { fromUnfilledShift } from '@/modules/rosters/ui/modes/UnfilledShiftsPanel';
@@ -115,21 +116,24 @@ const dayLabel = (ymd: string) => format(parseISO(ymd), 'EEE d');
 
 const TILE_CASES = CASES;
 
+const tileData = (c: ShiftCase) => ({
+    shift: c.shift, groupName: groupOf(c.shift)?.name ?? '', groupColor: groupOf(c.shift)?.color ?? 'default', subGroupName: c.shift.sub_group_name ?? '',
+}) as ShiftWithDetails;
+
 /**
  * The planner's week as GroupModeView lays it out: a 240 px sub-group column and
  * day columns of at least 280 px, scrolling sideways when the screen is narrower.
  */
-const PlannerWeek: React.FC<{ tile: 'compact' | 'pill' }> = ({ tile }) => (
+const PlannerWeek: React.FC = () => (
     <div className="overflow-x-auto">
     <div className="grid gap-1" style={{ gridTemplateColumns: '240px repeat(7, minmax(280px, 1fr))' }}>
         <div className="text-[11px] font-semibold text-muted-foreground">Bars</div>
         {WEEK_DATES.map((d) => (
             <div key={d} className="min-w-0 space-y-1">
                 <div className="text-[11px] font-semibold text-muted-foreground">{dayLabel(d)}</div>
-                {TILE_CASES.filter((c) => c.shift.shift_date === d).map((c) => tile === 'compact' ? (
-                    <SmartShiftCard key={c.key} shift={c.shift} variant="compact" groupColor={c.shift.group_id ?? undefined} isPast={isPast(c.shift)} />
-                ) : (
-                    <ShiftPill key={c.key} shift={c.shift} groupName={groupOf(c.shift)?.name ?? ''} groupColor={groupOf(c.shift)?.color ?? 'default'} subGroupName={c.shift.sub_group_name ?? ''} />
+                {TILE_CASES.filter((c) => c.shift.shift_date === d).map((c) => (
+                    <PlannerShiftTile key={c.key} shift={c.shift} groupColor={c.shift.group_id ?? undefined} isPast={isPast(c.shift)}
+                        headerAction={<span className="h-6 w-6 inline-flex items-center justify-center text-muted-foreground">⋮</span>} />
                 ))}
             </div>
         ))}
@@ -142,7 +146,7 @@ const PlannerWeek: React.FC<{ tile: 'compact' | 'pill' }> = ({ tile }) => (
  * each tile at its time and as tall as the shift. Overlapping shifts overlap, as
  * they do in the app.
  */
-const MyRosterWeek: React.FC<{ tile: 'compact' | 'pill' }> = ({ tile }) => (
+const MyRosterWeek: React.FC = () => (
     <div className="overflow-x-auto">
     <div className="grid grid-cols-7 gap-1 min-w-[560px]">
         {WEEK_DATES.map((d) => (
@@ -153,11 +157,7 @@ const MyRosterWeek: React.FC<{ tile: 'compact' | 'pill' }> = ({ tile }) => (
                         const { top, height } = calculateShiftLayout(c.shift, d, HOUR_HEIGHT, 32);
                         return (
                             <div key={c.key} className="absolute left-0.5 right-0.5 overflow-hidden" style={{ top, height }}>
-                                {tile === 'pill' ? (
-                                    <ShiftPill shift={c.shift} groupName={groupOf(c.shift)?.name ?? ''} groupColor={groupOf(c.shift)?.color ?? 'default'} subGroupName={c.shift.sub_group_name ?? ''} style={{ height }} />
-                                ) : (
-                                    <SmartShiftCard shift={c.shift} variant="compact" groupColor={c.shift.group_id ?? undefined} isPast={isPast(c.shift)} />
-                                )}
+                                <MyRosterShift data={tileData(c)} dateKey={d} height={height} onSelect={noop} />
                             </div>
                         );
                     })}
@@ -235,14 +235,15 @@ const swapCtx: SwapItemContext = {
 
 const Board: React.FC = () => (
     <div className="min-h-screen bg-background text-foreground divide-y divide-border">
-        <Section id="d1" title="D1 — Tile look" question="A shift on a time grid. Which tile becomes THE tile: the planner's compact row (A) or My Roster's pill (B)? Each is shown in both grids. Manager extras (assignee, lock, presence, menu) stay opt-ins either way.">
-            <Candidate label="A · Planner compact row" note="today: /rosters group, people, roles and events modes">
-                <Frame context="/rosters — group mode week (scrolls sideways)"><PlannerWeek tile="compact" /></Frame>
-                <Frame context="/my-roster — week grid, placed at its time"><MyRosterWeek tile="compact" /></Frame>
+        <Section id="d1" title="D1 — Tile look (picked: My Roster's pill)" question="A shift on a grid. Since Phase 5 every grid renders the one tile, ShiftTile: the planner adds its extras (lifecycle badge, assignee, menu, presence, lock) through slots.">
+            <Candidate label="Planner" note="/rosters group, people, roles and events modes">
+                <Frame context="/rosters — group mode week (scrolls sideways)"><PlannerWeek /></Frame>
             </Candidate>
-            <Candidate label="B · My Roster pill" note="today: /my-roster day, 3-day, week and desktop month">
-                <Frame context="/rosters — group mode week (scrolls sideways)"><PlannerWeek tile="pill" /></Frame>
-                <Frame context="/my-roster — week grid, placed at its time"><MyRosterWeek tile="pill" /></Frame>
+            <Candidate label="My Roster" note="/my-roster day, 3-day and week (fill), desktop month (fixed)">
+                <Frame context="/my-roster — week grid, placed at its time"><MyRosterWeek /></Frame>
+                <Frame context="/my-roster — desktop month cell"><div className="w-48 space-y-1">
+                    {pick('casual-level', 'salaried', 'midnight-end').map((c) => <MyRosterShift key={c.key} data={tileData(c)} dateKey={c.shift.shift_date} onSelect={noop} />)}
+                </div></Frame>
             </Candidate>
         </Section>
 

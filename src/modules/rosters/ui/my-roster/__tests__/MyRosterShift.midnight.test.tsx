@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import ShiftPill from '../ShiftPill';
+import MyRosterShift from '../MyRosterShift';
 
 /**
  * A shift is a half-open range, and an end of 00:00 is the midnight that closes
@@ -19,16 +19,14 @@ const shift = (start_time: string, end_time: string) => ({
 // The range is shown in the tall Day/Week layout (height > 30); Month shows the start only.
 const renderPill = (start: string, end: string) =>
     render(
-        <ShiftPill
-            shift={shift(start, end)}
-            groupName="Theatre"
-            groupColor="theatre"
-            subGroupName="Stage"
-            style={{ height: 120 }}
+        <MyRosterShift
+            data={{ shift: shift(start, end), groupName: 'Theatre', groupColor: 'theatre', subGroupName: 'Stage' } as never}
+            dateKey="2026-09-18"
+            height={120}
         />,
     );
 
-describe('ShiftPill time label', () => {
+describe('My Roster tile time label', () => {
     it('shows a shift ending at midnight as ending at 24:00', () => {
         renderPill('18:00:00', '00:00:00');
         expect(screen.getByText('18:00 - 24:00')).toBeInTheDocument();

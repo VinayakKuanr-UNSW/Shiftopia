@@ -17,9 +17,9 @@ import { render } from '@testing-library/react';
 
 const renderSpy = vi.fn();
 
-// Stub the leaves: this is about the memo boundary, not about pill markup.
-vi.mock('../ShiftPill', () => ({
-  default: (props: Record<string, unknown>) => { renderSpy(props); return <div data-testid="pill" />; },
+// Stub the leaf: this is about the memo boundary, not about tile markup.
+vi.mock('@/modules/core/ui/shift-card/ShiftTile', () => ({
+  ShiftTile: (props: Record<string, unknown>) => { renderSpy(props); return <div data-testid="tile" />; },
 }));
 
 const MyRosterShift = (await import('../MyRosterShift')).default;
@@ -91,8 +91,8 @@ describe('MyRosterShift memoisation', () => {
     rerender(<Parent tick={1} />);
     expect(renderSpy.mock.calls.length).toBe(afterFirst);
 
-    // …and it still reaches the pill as a style, so layout is unchanged.
-    expect(renderSpy).toHaveBeenCalledWith(expect.objectContaining({ style: { height: 64 } }));
+    // …and it still reaches the tile, which lays out to fill that height.
+    expect(renderSpy).toHaveBeenCalledWith(expect.objectContaining({ layout: 'fill', height: 64 }));
   });
 
   it('passes the clicked dateKey back, not the shift date', () => {
@@ -101,8 +101,8 @@ describe('MyRosterShift memoisation', () => {
     const onSelect = vi.fn();
     render(<MyRosterShift data={data} dateKey="2026-09-18" onSelect={onSelect} />);
 
-    const pillProps = renderSpy.mock.calls.at(-1)![0] as { onClick: () => void };
-    pillProps.onClick();
+    const tileProps = renderSpy.mock.calls.at(-1)![0] as { onClick: () => void };
+    tileProps.onClick();
 
     expect(onSelect).toHaveBeenCalledWith(data, '2026-09-18');
   });

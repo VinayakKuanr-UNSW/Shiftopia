@@ -15,7 +15,7 @@ import { isPastInTimezone, todayISO } from '@/modules/core/lib/date.utils';
 import { getPublicHolidayName } from '@/modules/core/lib/holidays';
 import { useJurisdiction } from '@/modules/core/hooks/useJurisdiction';
 import { useShiftFormNav } from '@/modules/rosters/hooks/useShiftFormNav';
-import { SmartShiftCard } from '@/modules/rosters/ui/components/SmartShiftCard';
+import { PlannerShiftTile } from '@/modules/rosters/ui/components/PlannerShiftTile';
 import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCardOverflowMenu';
 import { RosterEmptyState } from '@/modules/rosters/ui/components/RosterEmptyState';
 import { RosterCellAddButton } from '@/modules/rosters/ui/components/RosterCellAddButton';
@@ -150,7 +150,7 @@ const RoleShiftCardView: React.FC<RoleShiftCardProps & { isDragging?: boolean }>
   const { isPast, isLocked: isManagementLocked } = resolveShiftStatus(shift);
   const isLocked = isManagementLocked || (isDnDModeActive && shift.lifecycle_status !== 'Published');
   return (
-    <SmartShiftCard
+    <PlannerShiftTile
       shift={{
         ...shift,
         roles: (shift as any).roles || { id: (shift as any).role_id || '', name: (shift as any).role_name || (shift as any).roles?.name || 'Shift' },
@@ -161,7 +161,6 @@ const RoleShiftCardView: React.FC<RoleShiftCardProps & { isDragging?: boolean }>
       isLocked={isLocked}
       isPast={isPast}
       isDnDActive={isDnDModeActive}
-      showStatusIcons={true}
       isSelected={isSelected}
       headerAction={headerAction}
     />

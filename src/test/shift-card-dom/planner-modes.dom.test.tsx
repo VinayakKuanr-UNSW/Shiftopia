@@ -3,7 +3,7 @@
  *
  * Group, Roles and Events take `shifts` directly; with no `projection` each
  * builds its layout from them (the page passes the worker's projection when it
- * has one). Card CONTENT comes from the raw shift through SmartShiftCard, which
+ * has one). Card CONTENT comes from the raw shift through PlannerShiftTile, which
  * smart-shift-card.dom.test.tsx dumps per case; these dumps pin what each mode
  * adds around it (group colour, lock / past flags, the assignee name, which cell
  * a shift lands in). See harness.tsx.

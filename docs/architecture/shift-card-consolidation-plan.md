@@ -390,6 +390,34 @@ and 1440 px, light and dark. **Work stops here until the picks are made.**
 
 **Exit:** the perf gate passes; the old tiles are deleted.
 
+#### Phase 5 results (2026-12-12)
+
+- **One tile:** `core/ui/shift-card/ShiftTile.tsx` (memoised, primitive props),
+  in My Roster's pill look. `fill` follows the shift's length (a tile up to 30 px
+  tall lays out as one row); `fixed` is one row. Slots: `leading`, `trailing`
+  (clicks stay inside; a tile with `trailing` is a `div`, so no button nests in
+  a button), `overlay`; `showEndTime`, `muted` (past: neutral tone).
+- **Planner:** `rosters/ui/components/PlannerShiftTile.tsx` (was
+  `SmartShiftCard`) is the tile plus the manager extras: lifecycle badge, range,
+  assignee, overflow menu, editing presence (mounted only here), lock, drag and
+  selection states. The role no longer repeats the sub-group the row already
+  names, and a cut-off role is named on hover.
+- **My Roster:** `MyRosterShift` renders `ShiftTile` directly; `ShiftPill` is
+  deleted. Its grid and month dumps are byte-identical.
+- **Drill-down:** renders the timecard itself (`DrillDownShiftCard`); its dumps
+  are byte-identical. `ShiftDetail` arrives in Phase 6.
+- **Perf gate: passes.** Same machine, before → after: Group 7.2 s → 7.0 s,
+  Roles 6.8 s → 6.5 s, Events 0.43 s → 0.41 s, People 0.19 s → 0.18 s, My Roster
+  21 ms → 13 ms; every render count identical.
+- **Not done (deviation):** step 3's memo. The modes pass a fresh shift object,
+  click handler and menu on every render, so the planner still re-renders all
+  8,000 tiles on an unchanged refetch, as at baseline. A comparator that ignored
+  those props would leave menus calling stale handlers; making them stable is
+  per-mode work in the four mode views (flag #85).
+- **Dead code removed:** the never-supplied `complianceMap` / `ComplianceInfo`
+  plumbing through Group, Events and People modes (the tile never read it), and
+  the `variant`, `compliance` and `showStatusIcons` props.
+
 ### Phase 6 — Detail cleanup (M)
 
 1. `SharedShiftCard` becomes `ShiftDetail.tsx`, built on parts:

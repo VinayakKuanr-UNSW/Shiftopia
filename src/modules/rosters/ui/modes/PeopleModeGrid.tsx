@@ -13,7 +13,7 @@ import {
 import { Badge } from '@/modules/core/ui/primitives/badge';
 import { cn } from '@/modules/core/lib/utils';
 import { format } from 'date-fns';
-import { SmartShiftCard, type ComplianceInfo } from '@/modules/rosters/ui/components/SmartShiftCard';
+import { PlannerShiftTile } from '@/modules/rosters/ui/components/PlannerShiftTile';
 import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCardOverflowMenu';
 import { resolveShiftStatus } from '@/modules/rosters/utils/roster-utils';
 import { DroppableDateCell } from '@/modules/rosters/ui/components/DroppableDateCell';
@@ -85,8 +85,6 @@ interface PeopleModeGridProps {
   onToggleShiftSelection?: (shiftId: string) => void;
   onAddShift: (employee: PeopleModeEmployee, date: Date) => void;
   onViewShift?: (shift: PeopleModeShift) => void;
-  /** Compliance data map: shiftId -> ComplianceInfo */
-  complianceMap?: Record<string, ComplianceInfo>;
   onUnpublishShift?: (shiftId: string) => void;
 
   /** Called when an unfilled shift is drag-dropped onto an employee date cell */
@@ -213,7 +211,6 @@ const PeopleModeGrid: React.FC<PeopleModeGridProps> = ({
   onToggleShiftSelection,
   onAddShift,
   onViewShift,
-  complianceMap,
   onUnpublishShift,
 
   onAssignShift,
@@ -484,7 +481,6 @@ const PeopleModeGrid: React.FC<PeopleModeGridProps> = ({
                           canEdit={canEdit}
                           isBulkMode={isBulkMode}
                           showFatigueHeatmap={showFatigueHeatmap}
-                          complianceMap={complianceMap}
                           currentSelectedShifts={currentSelectedShiftsSet}
                           isDnDModeActive={isDnDModeActive}
                           getLeave={getLeave}
@@ -529,7 +525,6 @@ interface EmployeeRowProps {
   canEdit: boolean;
   isBulkMode: boolean;
   showFatigueHeatmap: boolean;
-  complianceMap?: Record<string, ComplianceInfo>;
   currentSelectedShifts: Set<string>;
   isDnDModeActive: boolean;
   getLeave: (employeeId: string, dateKey: string) => RawLeaveDay | undefined;
@@ -558,7 +553,6 @@ const EmployeeRowImpl = React.forwardRef<HTMLDivElement, EmployeeRowProps>(({
   canEdit,
   isBulkMode,
   showFatigueHeatmap,
-  complianceMap,
   currentSelectedShifts,
   isDnDModeActive,
   getLeave,
@@ -661,7 +655,6 @@ const EmployeeRowImpl = React.forwardRef<HTMLDivElement, EmployeeRowProps>(({
           isLastCol={dateIdx === dates.length - 1}
           canEdit={canEdit}
           isBulkMode={isBulkMode}
-          complianceMap={complianceMap}
           currentSelectedShifts={currentSelectedShifts}
           isDnDModeActive={isDnDModeActive}
           getLeave={getLeave}
@@ -693,7 +686,6 @@ interface EmployeeDateCellProps {
   isLastCol: boolean;
   canEdit: boolean;
   isBulkMode: boolean;
-  complianceMap?: Record<string, ComplianceInfo>;
   currentSelectedShifts: Set<string>;
   isDnDModeActive: boolean;
   getLeave: (employeeId: string, dateKey: string) => RawLeaveDay | undefined;
@@ -714,7 +706,6 @@ const EmployeeDateCellImpl: React.FC<EmployeeDateCellProps> = ({
   isLastCol,
   canEdit,
   isBulkMode,
-  complianceMap,
   currentSelectedShifts,
   isDnDModeActive,
   getLeave,
@@ -783,7 +774,7 @@ const EmployeeDateCellImpl: React.FC<EmployeeDateCellProps> = ({
                   employee={employee}
                   disabled={isManagementLocked}
                 >
-                   <SmartShiftCard
+                   <PlannerShiftTile
                     headerAction={
                       canEdit && !isBulkMode ? (
                         <ShiftRowMenu
@@ -796,13 +787,10 @@ const EmployeeDateCellImpl: React.FC<EmployeeDateCellProps> = ({
                       ) : undefined
                     }
                     shift={rawShift}
-                    variant="compact"
-                    compliance={complianceMap?.[shift.id]}
                     isSelected={currentSelectedShifts.has(shift.id)}
                     isLocked={isLocked}
                     isPast={isPast}
                     isDnDActive={isDnDModeActive}
-                    showStatusIcons={true}
                     onClick={() => onClickShift(shift)}
                   />
                 </DraggableShiftCard>

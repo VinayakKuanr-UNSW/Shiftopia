@@ -28,7 +28,7 @@ import { useAllTemplates } from '@/modules/templates/hooks/queries/useTemplateQu
 
 import { groupToneStyle } from '@/modules/shift-groups/domain/palette';
 import { useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
-import { SmartShiftCard, type ComplianceInfo } from '@/modules/rosters/ui/components/SmartShiftCard';
+import { PlannerShiftTile } from '@/modules/rosters/ui/components/PlannerShiftTile';
 import { ShiftCardOverflowMenu } from '@/modules/rosters/ui/components/ShiftCardOverflowMenu';
 // Named import, not `import * as`: react-refresh cannot reliably re-bind a
 // React.memo() const through a namespace object, so on hot update the member
@@ -387,8 +387,6 @@ interface GroupModeViewProps {
   shifts: Shift[];
   /** Loading state from parent */
   isShiftsLoading?: boolean;
-  /** Compliance data map for SmartShiftCard rendering */
-  complianceMap?: Record<string, ComplianceInfo>;
   selectedV8ShiftIds?: string[];
   onToggleShiftSelection?: (shiftId: string) => void;
   /** Centralized employee-to-shift assignment handler (from RostersPlannerPage) */
@@ -1040,7 +1038,6 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
   // Data props from parent (required)
   shifts: externalShifts,
   isShiftsLoading = false,
-  complianceMap,
   projection,
   selectedV8ShiftIds: propsSelectedV8ShiftIds, // Destructure the prop and rename it
   onToggleShiftSelection,
@@ -1999,14 +1996,12 @@ export const GroupModeView: React.FC<GroupModeViewProps> = ({
           }
         }}
       >
-        <SmartShiftCard
+        <PlannerShiftTile
           shift={{
             ...shift.rawShift,
             employeeName: shift.employeeName,
           } as Shift}
-          variant="compact"
           groupColor={group.isUnassigned ? undefined : group.id}
-          compliance={complianceMap?.[shift.id]}
           headerAction={!isBulkMode ? menu : undefined}
           isSelected={isBulkMode && selectedV8ShiftIdsSet.has(shift.id)}
           isLocked={isLocked || (isDnDModeActive && !shift.isDraft)}

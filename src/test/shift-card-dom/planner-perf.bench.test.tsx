@@ -48,10 +48,10 @@ const ROLES = 10;
 const EMPLOYEES = 800; // 10 shifts each at the cap
 const EVENTS = 40;
 
-vi.mock('@/modules/rosters/ui/components/SmartShiftCard', async (orig) => {
-    const real = await orig<typeof import('@/modules/rosters/ui/components/SmartShiftCard')>();
+vi.mock('@/modules/rosters/ui/components/PlannerShiftTile', async (orig) => {
+    const real = await orig<typeof import('@/modules/rosters/ui/components/PlannerShiftTile')>();
     const { countedMemo } = await import('./perf-counter');
-    return { ...real, SmartShiftCard: countedMemo(real.SmartShiftCard, () => { counter.cards++; }) };
+    return { ...real, PlannerShiftTile: countedMemo(real.PlannerShiftTile, () => { counter.cards++; }) };
 });
 vi.mock('@/modules/rosters/ui/my-roster/MyRosterShift', async (orig) => {
     const real = await orig<typeof import('@/modules/rosters/ui/my-roster/MyRosterShift')>();

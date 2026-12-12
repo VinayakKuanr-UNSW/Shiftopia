@@ -1,6 +1,8 @@
 import React from 'react';
 import { ShiftWithDetails } from '@/modules/rosters';
-import ShiftPill from './ShiftPill';
+import { ShiftTile } from '@/modules/core/ui/shift-card/ShiftTile';
+import { shiftTimes } from '@/modules/core/ui/shift-card/model';
+import { findShiftGroup, resolveGroupColor, useShiftGroupIndex } from '@/modules/shift-groups/state/shiftGroupStore';
 
 /**
  * Props are deliberately all primitives plus one referentially-stable object, so
@@ -13,7 +15,8 @@ import ShiftPill from './ShiftPill';
  * fresh identities per card per render, which defeat memo on their own.
  *
  * Hence `onSelect` + `dateKey` instead of a closure, and `height` as a number
- * instead of a style object.
+ * instead of a style object. The tile below is memoised too and takes only
+ * primitives, so it holds the same way.
  */
 interface MyRosterShiftProps {
   data: ShiftWithDetails;
@@ -38,19 +41,27 @@ const MyRosterShiftImpl: React.FC<MyRosterShiftProps> = ({
 }) => {
   const { shift, groupName, groupColor, subGroupName } = data;
   const handleClick = React.useCallback(() => onSelect?.(data, dateKey), [onSelect, data, dateKey]);
-  const style = React.useMemo<React.CSSProperties | undefined>(
-    () => (height == null ? undefined : { height }),
-    [height],
-  );
+  const groupIndex = useShiftGroupIndex();
+  // The group decides: the colour the shift carries, else its group, else its group's name. Neutral when none.
+  const color = resolveGroupColor(groupColor, shift, groupIndex) ?? findShiftGroup(groupName, groupIndex)?.color;
+  // `start_time` and `end_time` are NOT NULL in the database, but this object is
+  // also built from optimistic cache writes and realtime payloads, and the
+  // nearest error boundary is at the ROUTE. `shiftTimes` reads a missing time as
+  // null, so one bad tile shows a placeholder instead of unmounting the roster.
+  const times = shiftTimes(shift);
 
   return (
-    <ShiftPill
-      shift={shift}
+    <ShiftTile
+      layout={height == null ? 'fixed' : 'fill'}
+      height={height}
+      role={shift.roles?.name}
+      start={times.start}
+      end={times.end}
+      tradingStatus={shift.trading_status}
+      groupColor={color}
       groupName={groupName}
-      groupColor={groupColor}
       subGroupName={subGroupName}
       onClick={handleClick}
-      style={style}
     />
   );
 };
